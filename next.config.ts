@@ -59,6 +59,8 @@ const nextConfig: NextConfig = {
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   ...(PUBLIC_BASE_PATH ? { basePath: PUBLIC_BASE_PATH } : {}),
   output: 'standalone',
+  // ExcelJS reads local streams. Load unzipper's optional S3 adapter only when invoked.
+  serverExternalPackages: ['unzipper'],
   compress: true,
   allowedDevOrigins: [
     '127.0.0.1',
