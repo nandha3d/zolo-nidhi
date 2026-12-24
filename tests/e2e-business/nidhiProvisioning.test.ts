@@ -120,8 +120,10 @@ test('Developer registry request bootstraps a separate synthetic demo database',
   await page.getByText('Local plan validated. No deployment has been created.').waitFor();
 
   await fillDraft(customerSlug, 'Synthetic Cooperative');
-  await page.locator('input[name="id"]').first().evaluate((input, value) => {
-    (input as HTMLInputElement).value = value;
+  // Replay the original request ID when the form is serialized. Hydration can
+  // replace a hidden input's value between filling the draft and clicking Save.
+  await page.locator('form').filter({ has: page.getByRole('button', { name: 'Save draft' }) }).evaluate((form, value) => {
+    form.addEventListener('formdata', event => (event as FormDataEvent).formData.set('id', value), { once: true });
   }, id);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await page.getByText('Customer draft saved.').waitFor();

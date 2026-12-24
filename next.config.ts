@@ -88,7 +88,11 @@ const nextConfig: NextConfig = {
     root: process.cwd(),
   },
   experimental: {
-    ...(process.env.NEXT_TEST_TSCONFIG ? { webpackMemoryOptimizations: true } : {}),
+    // Isolated browser tests start and stop their own server. A mid-request restart
+    // can interrupt the download of a page chunk before the client hydrates.
+    ...(process.env.NEXT_TEST_TSCONFIG
+      ? { webpackMemoryOptimizations: true, devMemoryThresholdRestart: false }
+      : {}),
     serverActions: {
       // Forms post camera photos and PDF documents inline. Images are shrunk
       // client-side first (lib/imageCompression.ts), but PDFs cannot be, so this

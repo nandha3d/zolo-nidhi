@@ -1912,8 +1912,8 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
     async function loginCustomer(username: string, authenticatorSecret?: string, password = passwordPlain) {
       const customerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const customerPage = await customerContext.newPage();
-      await customerPage.goto(customerOrigin + '/nidhi/login');
-      await customerPage.waitForSelector('form[data-hydrated="1"]');
+      await gotoStable(customerPage, customerOrigin + '/nidhi/login');
+      await customerPage.waitForSelector('form[data-hydrated="1"]', { timeout: 90_000 });
       await customerPage.fill('#nidhi-username', username);
       await customerPage.fill('#nidhi-password', password);
       if (authenticatorSecret) {
