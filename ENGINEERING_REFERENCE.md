@@ -740,7 +740,7 @@ RBI IRACP asset classification. Runs nightly per tenant via `/api/cron/npa-class
 
 ## 11. Background jobs
 
-Endpoints under `app/api/cron/`: `accrue-penalties`, `dunning`, `npa-classify`, `nach-present`, `send-reminders`, `send-reports`, `reports`, `recompute-balances`, `subscription-reminders`, `trial-expiry`, `chit-auction-reminders`, `gps-purge`, `affiliate-sync`. Triggered by GitHub Actions (`.github/workflows/daily-cron.yml`, 18:30 UTC = midnight IST) and/or host cron.
+Endpoints under `app/api/cron/`: `accrue-penalties`, `dunning`, `npa-classify`, `nach-present`, `send-reminders`, `send-reports`, `reports`, `recompute-balances`, `subscription-reminders`, `trial-expiry`, `chit-auction-reminders`, `gps-purge`, `affiliate-sync`. Standalone Zolo Nidhi CI does not schedule these endpoints. Any required schedule belongs to the host.
 
 - **CRON-1** — Every cron route starts with `authorizeCron(req)`.
 - **CRON-2** — Cron jobs MUST be **idempotent**. They will be re-run — manually, by retry, by overlapping schedules. Covered by `npm run test:e2e-cron`.
@@ -838,7 +838,7 @@ Key commands:
 - **TEST-2** — Write logic as a **pure function in `lib/`** so it can be tested without a database. If a rule can only be tested by standing up MySQL, it is in the wrong place. `calculateChitAuction`, `calculateProvisioning`, `determineCategory`, `buildOriginationPostingPlan`, `effectiveMinDiscountPct` are all pure for exactly this reason.
 - **TEST-3** — A bug fix MUST add the test that would have caught it, in the same commit.
 - **TEST-4** — New npm test scripts MUST be reachable from `test:ci` or `test:full-regression`. **An unreferenced test script does not exist** — 24 of them were orphaned at one point, including every origination and wallet test. Verify reachability, do not assume it.
-- **TEST-5** — CI (`.github/workflows/pr-quality.yml`) runs: `db:generate` → `typecheck` → `db:push` → `db:seed` → `test:ci` → `npm audit --audit-level=high` → `test:coverage`, plus gitleaks secret scanning. Do not merge red. Do not lower a coverage threshold to make a build pass.
+- **TEST-5** — Standalone CI (`.github/workflows/nidhi-ci.yml`) checks the proposed merge on PRs to `main`, pushes to `main` and manual runs. It generates Prisma during installation, checks types and locales, pushes and seeds a disposable schema, runs `test:coverage` (which runs `test:ci`), builds the web app and sandbox images, runs Gitleaks and enforces `npm audit --audit-level=high`. The reusable `nidhi-mysql.yml` tests migrations on separate empty MySQL instances, including browser evidence and WP28 restore verification. Do not merge red or lower coverage thresholds.
 - **TEST-6** — The pre-push hook (`npm run hooks:install` → `scripts/self-heal/healer.mjs`) is the local gate. Do not `--no-verify`.
 - **TEST-7** — Each migrated Nidhi sandbox suite generates a fresh Auth.js signing secret and passes it only to its test process and descendants. The test runner must not use a deployment signing secret. The application recovery path still requires explicit secret configuration.
 
