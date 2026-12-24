@@ -19,7 +19,9 @@ import { seedPhase2TenantWithCompletedPhase1 } from './helpers/phase2TestSeed';
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test') as typeof import('@playwright/test');
 
-const SHOT_DIR = join(process.cwd(), 'docs', 'NidhiCore_Phase3', 'evidence', 'screenshots');
+const SHOT_DIR = process.env.NIDHI_V4_EVIDENCE_DIR
+  ? join(process.env.NIDHI_V4_EVIDENCE_DIR, 'phase3')
+  : join(process.cwd(), 'docs', 'NidhiCore_Phase3', 'evidence', 'screenshots');
 
 async function gotoStable(page: Page, url: string) {
   try {
@@ -157,6 +159,8 @@ test('NidhiCore Phase 3 Chromium Maker/Checker & 18-Screen Browser E2E Suite', a
   try {
     // Maker session
     const mkCtx: BrowserContext = await browser.newContext({ viewport: { width: 1440, height: 920 } });
+    // Keep dev-server hot reloads from discarding unsaved modal state.
+    await mkCtx.routeWebSocket(url => url.pathname === '/_next/hmr', () => {});
     const mkPage = await mkCtx.newPage();
     attachListeners(mkPage, 'maker');
 
@@ -205,6 +209,9 @@ test('NidhiCore Phase 3 Chromium Maker/Checker & 18-Screen Browser E2E Suite', a
     await mkPage.getByTestId('submit-closure-policy-btn').waitFor({ state: 'hidden', timeout: 25_000 });
 
     // P3-S15..S18 Disclosure Template submit
+    // The previous submission closes its modal before router.refresh() finishes.
+    await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=3&branch=${branch.id}`);
+    await mkPage.waitForSelector('[data-phase3-hydrated="1"]', { timeout: 60_000 });
     await mkPage.getByTestId('phase3-tab-disclosures').last().click();
     await mkPage.getByTestId('open-tpl-dialog-btn').click();
     for (const sid of ['screen-p3-s15', 'screen-p3-s16', 'screen-p3-s17', 'screen-p3-s18']) {
@@ -237,6 +244,7 @@ test('NidhiCore Phase 3 Chromium Maker/Checker & 18-Screen Browser E2E Suite', a
 
     // Independent Checker session reviewing & approving submitted Phase 3 proposals
     const ckCtx: BrowserContext = await browser.newContext({ viewport: { width: 1440, height: 920 } });
+    await ckCtx.routeWebSocket(url => url.pathname === '/_next/hmr', () => {});
     const ckPage = await ckCtx.newPage();
     attachListeners(ckPage, 'checker');
 

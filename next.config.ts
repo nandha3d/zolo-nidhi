@@ -88,6 +88,7 @@ const nextConfig: NextConfig = {
     root: process.cwd(),
   },
   experimental: {
+    ...(process.env.NEXT_TEST_TSCONFIG ? { webpackMemoryOptimizations: true } : {}),
     serverActions: {
       // Forms post camera photos and PDF documents inline. Images are shrunk
       // client-side first (lib/imageCompression.ts), but PDFs cannot be, so this

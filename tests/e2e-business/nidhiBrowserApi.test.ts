@@ -67,11 +67,11 @@ async function gotoStable(page: import('@playwright/test').Page, url: string) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const transientNavigation = (err instanceof Error && err.name === 'TimeoutError') ||
-      /ERR_ABORTED|ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED/.test(msg);
+      /ERR_ABORTED|ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED|ERR_CONNECTION_REFUSED/.test(msg);
     if (!transientNavigation) throw err;
     // Read-only page navigation may be interrupted by the development server.
     // Retry once, keeping every downstream business and status assertion.
-    await new Promise((r) => setTimeout(r, 500));
+    await waitForServer(new URL('/nidhi/login', url).href);
     return await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90_000 });
   }
 }
