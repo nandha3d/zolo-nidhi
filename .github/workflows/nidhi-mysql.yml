@@ -79,6 +79,8 @@ jobs:
       - name: Apply migrations and run suite
         shell: bash
         env:
+          # Keep the Next.js dev server alive across browser navigation and compilation.
+          NODE_OPTIONS: --max-old-space-size=5120
           NIDHI_V4_EVIDENCE_DIR: ${{ runner.temp }}/evidence
           NIDHI_WP28_SCREENSHOT_DIR: ${{ runner.temp }}/evidence/wp28
         run: |
