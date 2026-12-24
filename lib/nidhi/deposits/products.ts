@@ -10,6 +10,7 @@ import {
   depositCalendarDay,
   depositQuoteHash,
 } from './calculation';
+import { requireV2DepositPublicationEvidence } from './v2Publication';
 import { DepositDecimal, depositKind, depositMonths, depositRate, depositTerms, validateDepositTerms } from './terms';
 
 const DEPOSIT_PRODUCT_RETIRE_ENTITY = 'nidhi_deposit_product_retire';
@@ -264,7 +265,7 @@ export function proposeNidhiDepositProduct(actor: Actor, input: z.input<typeof d
       maximumDepositMonths: limits.maximumMonths,
     });
     if (!bounds.valid) throw new Error(bounds.code);
-    validateDepositTerms(kind, terms, limits);
+    validateDepositTerms(kind, terms, limits, { proposalOnly: true });
     const where = { tenantId_appType_branchId_code: { tenantId, appType, branchId, code } };
     const product = await tx.nidhiDepositProduct.findUnique({ where }) ??
       await tx.nidhiDepositProduct.create({ data: { tenantId, appType, branchId, code, kind } });
@@ -298,7 +299,9 @@ export function approveNidhiDepositProduct(actor: Actor, id: string, decisionId:
       maximumDepositMonths: limits.maximumMonths,
     });
     if (!bounds.valid) throw new Error(bounds.code);
-    validateDepositTerms(depositKind.parse(version.product.kind), depositTerms.parse(version.terms), limits);
+    const validatedTerms = depositTerms.parse(version.terms);
+    validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits);
+    await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
     const makerId = await requireNidhiSandboxDecision(tx, actor, decisionId, id, 'publishDepositProduct',
       depositProductIntent(actor, version, version.product.code, version.product.kind));
     if (makerId !== version.makerId) throw new Error('NIDHI_DEPOSIT_VERSION_MAKER');
@@ -332,6 +335,7 @@ export async function quoteNidhiDepositInTx(
   const terms = depositTerms.parse(version.terms);
   const kind = depositKind.parse(version.product.kind);
   validateDepositTerms(kind, terms, limits);
+  await requireV2DepositPublicationEvidence(tx, actor, terms, date);
   const quote = calculateDepositPreview(terms, input);
   return {
     kind,

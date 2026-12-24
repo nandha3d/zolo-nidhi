@@ -2,62 +2,9 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { nidhiMoney, nidhiReference } from '../approvalIntent';
 import { depositCalendarDay, type DatedContribution } from './calculation';
-import { DepositDecimal, depositMonths, depositRate } from './terms';
+import { DepositDecimal, depositMonths, depositRate, depositCalculationV2Schema, type DepositCalculationV2Terms, type DepositCalculationV2Input } from './terms';
 
-/**
- * Pure V2 calculation foundation. Nothing in this module authorizes a quote,
- * scheme, ledger entry or payment. V1 serializers and callers remain unchanged.
- * Only ACTUAL_365 is implemented here; do not publish an unsupported method.
- */
-export const depositCalculationV2Schema = z.object({
-  calculationEngineVersion: z.literal('DEPOSIT_V2'),
-  kind: z.enum(['FD', 'RD']),
-  interestMethod: z.enum(['SIMPLE', 'COMPOUND']),
-  dayCountConvention: z.literal('ACTUAL_365'),
-  compoundingFrequency: z.enum(['NONE', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'CUSTOM']),
-  customCompoundingIntervalMonths: depositMonths.optional(),
-  payoutFrequency: z.enum(['MATURITY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'ANNUALLY']),
-  rounding: z.enum(['HALF_UP', 'HALF_EVEN']),
-  monthEnd: z.enum(['CLAMP', 'PRESERVE_END']),
-  contributionFrequency: z.enum(['LUMP_SUM', 'MONTHLY', 'DAILY']),
-  firstContribution: z.enum(['OPENING', 'NEXT_DUE']),
-  calendar: z.object({
-    version: nidhiReference,
-    holidays: z.array(z.iso.date()).max(1500),
-    nonWorkingWeekdays: z.array(z.number().int().min(0).max(6)).max(6),
-    maturityShift: z.enum(['NONE', 'NEXT_WORKING_DAY']),
-    contributionHolidays: z.enum(['INCLUDE', 'SKIP']),
-  }).strict(),
-}).strict().superRefine((terms, ctx) => {
-  const issue = (message: string, path: string[]) => ctx.addIssue({ code: 'custom', message, path });
-  if ((terms.interestMethod === 'SIMPLE') !== (terms.compoundingFrequency === 'NONE')) {
-    issue('NIDHI_DEPOSIT_METHOD_FREQUENCY_UNSUPPORTED', ['compoundingFrequency']);
-  }
-  if ((terms.compoundingFrequency === 'CUSTOM') !== (terms.customCompoundingIntervalMonths !== undefined)) {
-    issue('NIDHI_CUSTOM_INTERVAL_INVALID', ['customCompoundingIntervalMonths']);
-  }
-  if (terms.interestMethod === 'COMPOUND' && terms.payoutFrequency !== 'MATURITY') {
-    // Periodic compounding remains disabled until a separately approved,
-    // implemented within-payout-cycle convention is integrated.
-    issue('NIDHI_PERIODIC_COMPOUNDING_POLICY_REQUIRED', ['payoutFrequency']);
-  }
-  if (terms.kind === 'FD' && (terms.contributionFrequency !== 'LUMP_SUM' || terms.firstContribution !== 'OPENING')) {
-    issue('NIDHI_DEPOSIT_TERMS_UNSUPPORTED', ['contributionFrequency']);
-  }
-  if (terms.kind === 'RD' && (terms.contributionFrequency === 'LUMP_SUM' || terms.payoutFrequency !== 'MATURITY')) {
-    issue('NIDHI_DEPOSIT_TERMS_UNSUPPORTED', ['contributionFrequency']);
-  }
-}).transform((terms) => ({
-  ...terms,
-  calendar: {
-    ...terms.calendar,
-    holidays: [...new Set(terms.calendar.holidays)].sort(),
-    nonWorkingWeekdays: [...new Set(terms.calendar.nonWorkingWeekdays)].sort((a, b) => a - b),
-  },
-}));
-
-export type DepositCalculationV2Terms = z.output<typeof depositCalculationV2Schema>;
-export type DepositCalculationV2Input = z.input<typeof depositCalculationV2Schema>;
+export { depositCalculationV2Schema, type DepositCalculationV2Terms, type DepositCalculationV2Input } from './terms';
 
 const DAY_MS = 86_400_000;
 const ACTUAL_365_PERCENT_DENOMINATOR = 36_500;
@@ -158,6 +105,7 @@ type TraceStep = {
   contribution: string;
   fundedPrincipalAfter: string;
   retainedInterestAfter: string;
+  cumulativeGrossInterest: string;
 };
 
 /**
@@ -245,6 +193,7 @@ export function calculateDepositV2Position(config: DepositCalculationV2Input, in
       principalBefore: principalBefore.toFixed(2), retainedInterestBefore: retainedBefore.toFixed(2), eligibleBase: eligibleBase.toFixed(2),
       rawSegmentInterest: rawSegment.toString(), capitalization: capital.toFixed(2), payoutDesignated: payout.toFixed(2),
       contribution: contribution.toFixed(2), fundedPrincipalAfter: principal.toFixed(2), retainedInterestAfter: retained.toFixed(2),
+      cumulativeGrossInterest: (terms.interestMethod === 'COMPOUND' ? designated.plus(retained).plus(rounded(pending)) : rounded(pending)).toFixed(2),
     });
     previous = date;
   }

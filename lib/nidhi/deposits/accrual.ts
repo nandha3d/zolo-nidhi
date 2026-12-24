@@ -3,7 +3,7 @@ import { lockSandboxLedger, postNidhiSandboxEventInTx, runNidhiLedgerTransaction
 import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
 import type { NidhiPolicyActor } from '../policyStore';
 import { contractedDepositQuote, scopedDepositAccount } from './accounts';
-import { actualDepositInterest, compoundQuarterlyDepositInterest } from './calculation';
+import { cumulativeDepositInterest, actualDepositInterest, compoundQuarterlyDepositInterest } from './calculation';
 import { DepositDecimal } from './terms';
 
 type Tx = Prisma.TransactionClient;
@@ -106,7 +106,9 @@ async function accrualForDate(tx: Tx, actor: Actor, id: string, through: string)
   if (terms.calculation === 'SIMPLE_EQUAL_MONTHS' && !quote.payouts.some((payout) => payout.date === payoutThrough)) {
     throw new Error('NIDHI_DEPOSIT_ACCRUAL_BOUNDARY');
   }
-  const cumulative = terms.calculation === 'SIMPLE_EQUAL_MONTHS'
+  const cumulative = terms.calculation === 'DEPOSIT_V2'
+    ? cumulativeDepositInterest(terms, quote, through, contributions.map(row => ({ amount: row.amount.toFixed(2), valueDate: row.valueDate.toISOString().slice(0, 10) })))
+    : terms.calculation === 'SIMPLE_EQUAL_MONTHS'
     ? quote.payouts.filter((row) => row.date <= payoutThrough)
       .reduce((sum, row) => sum.plus(row.grossInterest), new DepositDecimal(0))
     : terms.calculation === 'COMPOUND_QUARTERLY_ACTUAL_365'

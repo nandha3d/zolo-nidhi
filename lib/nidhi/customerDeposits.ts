@@ -1,3 +1,4 @@
+import { quoteNidhiDeposit } from './deposits/products';
 import { fixedDepositFundingReference } from './deposits/accounts';
 import 'server-only';
 
@@ -637,6 +638,16 @@ export async function quoteNidhiCustomerDeposit(
   });
   if (retired) throw new Error('NIDHI_PRODUCT_RETIRED');
   const terms = depositTerms.parse(version.terms);
+  if (terms.calculation === 'DEPOSIT_V2') {
+    const resolved = await quoteNidhiDeposit(actor, input.productCode, {
+      openedOn: input.openedOn, tenureMonths: input.tenureMonths, amount: input.amount,
+    });
+    if (resolved.versionId !== version.id) throw new Error('NIDHI_DEPOSIT_REQUOTE');
+    return { productCode: version.product.code, name: version.name ?? version.product.code,
+      kind: resolved.kind, versionId: resolved.versionId, versionCode: resolved.versionCode,
+      payoutFrequency: resolved.terms.payoutFrequency, calculation: resolved.terms.calculation,
+      expiresAt: resolved.expiresAt, quoteHash: resolved.quoteHash, quoteOnlyDisclaimer: true as const, quote: resolved.quote };
+  }
   const quote = calculateDepositPreview(terms, {
     openedOn: input.openedOn,
     tenureMonths: input.tenureMonths,

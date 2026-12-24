@@ -30,6 +30,7 @@ import {
   acceptCollateralDualCustody,
   intakeGoldOrSilverAppraisal,
 } from '../../lib/nidhi/collateralCustody';
+import { previewCanonicalLoanScheme } from '../../lib/nidhi/loanSchemePreview';
 import { getPhase4SetupOverview } from '../../lib/nidhi/phase4Setup';
 import { NIDHI_ONBOARDING_FLAG } from '../../lib/nidhi/membership/onboardingContract';
 import { seedPhase2TenantWithCompletedPhase1 } from './helpers/phase2TestSeed';
@@ -338,6 +339,23 @@ test('NidhiCore Phase 4 Complete Migrated DB Lifecycle Suite (Savings, Lending S
   await reviewCanonicalLoanScheme(makerActor, { schemeVersionId: loanScheme.id, decision: 'SUBMIT' });
   const loanApproved = await reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: loanScheme.id, decision: 'APPROVE' });
   assert.equal(loanApproved.status, 'ACTIVE');
+
+  // V2 lending proposal may exceed policy limits, but cannot sanction via the legacy engine.
+  const v2Loan = await saveCanonicalLoanSchemeDraft(makerActor, {
+    schemeCode: 'gold-p4-v2', name: 'V2 proposed gold loan', lendingTermsId: terms.id,
+    collateralClass: 'GOLD', effectiveFrom: '2026-05-01', effectiveTo: '2028-05-01',
+    minPrincipal: '5000.00', maxPrincipal: '80000.00', minTenureMonths: 3, maxTenureMonths: 12,
+    annualRatePct: '12.123456', maxLtvPct: '80.00', pricingMethod: 'REDUCING_BALANCE_V2', repaymentFrequency: 'QUARTERLY',
+    calculationTerms: { calculationEngineVersion: 'LOAN_V2', interestMethod: 'REDUCING_BALANCE', interestAccrualBasis: 'EQUAL_MONTH', repaymentMethod: 'EMI', repaymentFrequency: 'QUARTERLY', rounding: 'HALF_EVEN', monthEnd: 'PRESERVE_END' },
+    evidenceHash: sha('loan-scheme-p4-v2'),
+  });
+  assert.equal(v2Loan.annualRatePct, '12.123456');
+  await reviewCanonicalLoanScheme(makerActor, { schemeVersionId: v2Loan.id, decision: 'SUBMIT' });
+  const preview = await previewCanonicalLoanScheme(makerActor, { schemeVersionId: v2Loan.id, startDate: day, principal: '50000.00', tenureMonths: 12 });
+  assert.equal(preview.liveExecutionAllowed, false);
+  assert.ok(preview.diagnostics.includes('NIDHI_LOAN_SCHEME_EXCEEDS_TERMS_BOUNDS'));
+  await assert.rejects(() => reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: v2Loan.id, decision: 'APPROVE' }), /NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED/);
+
 
   const goldIntake = await intakeGoldOrSilverAppraisal(makerActor, {
     packetBarcode: 'GLD-P4-001',

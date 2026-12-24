@@ -25,10 +25,12 @@ type ClosureTierDraft = {
   minMonths: number;
   maxMonths: number;
   annualRate: string;
+  sourceLabel?: string;
 };
 
 export function formatDepositCalcMethod(copy: DepositCopy, value: string): string {
   switch (value) {
+    case 'DEPOSIT_V2': return copy.uiCalcV2;
     case 'SIMPLE_ACTUAL_365': return copy.uiCalcSimple365;
     case 'COMPOUND_QUARTERLY_ACTUAL_365': return copy.uiCalcCompoundQ365;
     case 'SIMPLE_EQUAL_MONTHS': return copy.uiCalcSimpleMonths;
@@ -41,6 +43,7 @@ export function formatDepositPayoutFreq(copy: DepositCopy, value: string): strin
     case 'MATURITY': return copy.uiFreqMaturity;
     case 'MONTHLY': return copy.uiFreqMonthly;
     case 'QUARTERLY': return copy.uiFreqQuarterly;
+    case 'HALF_YEARLY': return copy.uiFreqHalfYearly;
     case 'ANNUALLY': return copy.uiFreqAnnually;
     default: return value;
   }
@@ -95,12 +98,29 @@ export default function DepositSchemeEditorModal({
   const [schMinAmt, setSchMinAmt] = useState(seedVersion?.terms.minimumAmount ?? '1000.00');
   const [schMaxAmt, setSchMaxAmt] = useState(seedVersion?.terms.maximumAmount ?? '500000.00');
   const [schIncrement, setSchIncrement] = useState(seedVersion?.terms.amountIncrement ?? '100.00');
-  const [schCalc, setSchCalc] = useState<'SIMPLE_ACTUAL_365' | 'COMPOUND_QUARTERLY_ACTUAL_365' | 'SIMPLE_EQUAL_MONTHS'>(
+  const [schCalc, setSchCalc] = useState<'SIMPLE_ACTUAL_365' | 'COMPOUND_QUARTERLY_ACTUAL_365' | 'SIMPLE_EQUAL_MONTHS' | 'DEPOSIT_V2'>(
     seedVersion?.terms.calculation ?? 'SIMPLE_ACTUAL_365',
   );
-  const [schPayoutFreq, setSchPayoutFreq] = useState<'MATURITY' | 'MONTHLY' | 'QUARTERLY' | 'ANNUALLY'>(
+  const [schPayoutFreq, setSchPayoutFreq] = useState<'MATURITY' | 'MONTHLY' | 'QUARTERLY' | 'HALF_YEARLY' | 'ANNUALLY'>(
     seedVersion?.terms.payoutFrequency ?? 'MATURITY',
   );
+  const seedV2 = seedVersion?.terms.calculation === 'DEPOSIT_V2' ? seedVersion.terms : null;
+  const [compound, setCompound] = useState<'NONE' | 'MONTHLY' | 'QUARTERLY' | 'HALF_YEARLY' | 'YEARLY' | 'CUSTOM'>(seedV2?.compoundingFrequency ?? 'NONE');
+  const [customMonths, setCustomMonths] = useState(seedV2?.customCompoundingIntervalMonths ?? 2);
+  const [rdFrequency, setRdFrequency] = useState<'MONTHLY' | 'DAILY'>(seedV2?.contributionFrequency === 'DAILY' ? 'DAILY' : 'MONTHLY');
+  const [rounding, setRounding] = useState<'HALF_UP' | 'HALF_EVEN'>(seedVersion?.terms.rounding ?? 'HALF_UP');
+  const [closureEvidence, setClosureEvidence] = useState(seedV2?.settlementPolicy?.evidenceHash ?? '');
+  const [calendarVersion, setCalendarVersion] = useState(seedVersion?.terms.calendar.version ?? '');
+  const [sourceLabel, setSourceLabel] = useState(seedV2?.closureChartDraft?.sourceLabel ?? '');
+  const [sourceRate, setSourceRate] = useState(seedV2?.closureChartDraft?.sourceRatePct ?? '');
+  const [rateInterpretation, setRateInterpretation] = useState<'PENDING_CLIENT_CONFIRMATION' | 'NOMINAL_ANNUAL_PCT'>(seedV2?.closureChartDraft?.rateInterpretation ?? 'PENDING_CLIENT_CONFIRMATION');
+  const [slabMode, setSlabMode] = useState<'PENDING_CLIENT_CONFIRMATION' | 'FINAL_ANNUAL_RATE'>(seedV2?.closureChartDraft?.slabMode ?? 'PENDING_CLIENT_CONFIRMATION');
+  const [boundaryConvention, setBoundaryConvention] = useState<'PENDING_CLIENT_CONFIRMATION' | 'LOWER_INCLUSIVE_UPPER_EXCLUSIVE'>(seedV2?.closureChartDraft?.boundaryConvention ?? 'PENDING_CLIENT_CONFIRMATION');
+  const [previewAmount, setPreviewAmount] = useState(seedVersion?.terms.minimumAmount ?? '1000.00');
+  const [previewMonths, setPreviewMonths] = useState(seedVersion?.terms.minimumMonths ?? 12);
+  const [previewClosureDate, setPreviewClosureDate] = useState('');
+  const [preview, setPreview] = useState<{ key: string; data: Record<string, unknown> } | null>(null);
+  const isV2 = schCalc === 'DEPOSIT_V2';
   const [schFirstContrib, setSchFirstContrib] = useState<'OPENING' | 'NEXT_DUE'>(
     seedVersion?.terms.firstContribution ?? 'OPENING',
   );
@@ -121,7 +141,7 @@ export default function DepositSchemeEditorModal({
   const [schLate, setSchLate] = useState(Boolean(seedVersion?.terms.lateContributions ?? true));
   const seedClosure = seedVersion?.terms.settlementPolicy?.prematureClosure;
   const [schPolicyMode, setSchPolicyMode] = useState<'STATUTORY_RULE_13_6' | 'CLIENT_CUSTOM_SLAB'>(
-    seedClosure?.policyMode ?? 'STATUTORY_RULE_13_6',
+    seedV2?.closureChartDraft ? 'CLIENT_CUSTOM_SLAB' : seedClosure?.policyMode ?? 'STATUTORY_RULE_13_6',
   );
   const [schLockIn, setSchLockIn] = useState(seedClosure?.minLockInMonths ?? 3);
   const [schNoIntBefore, setSchNoIntBefore] = useState(seedClosure?.noInterestBeforeMonths ?? 6);
@@ -138,7 +158,7 @@ export default function DepositSchemeEditorModal({
       : [{ minMonths: 12, maxMonths: 36, minAmount: '1000.00', maxAmount: '500000.00', annualRate: '' }],
   );
   const [schClosureTiers, setSchClosureTiers] = useState<ClosureTierDraft[]>(
-    seedClosure?.elapsedRates.length
+    seedV2?.closureChartDraft ? seedV2.closureChartDraft.rows.map(row => ({ minMonths: row.fromMonths, maxMonths: row.toMonths, annualRate: row.ratePct, sourceLabel: row.sourceLabel })) : seedClosure?.elapsedRates.length
       ? seedClosure.elapsedRates.map((t) => ({ minMonths: t.fromMonths, maxMonths: t.toMonths, annualRate: t.annualRate }))
       : [
           { minMonths: 6, maxMonths: 12, annualRate: '7.00' },
@@ -164,9 +184,11 @@ export default function DepositSchemeEditorModal({
       if (!b.annualRate.trim() || Number(b.annualRate) <= 0) issues.push(`#${i + 1}: ${d.annualRateShort}`);
       if (b.minMonths > b.maxMonths) issues.push(`#${i + 1}: ${d.minMonthsShort} > ${d.maxMonthsShort}`);
       if (Number(b.minAmount) > Number(b.maxAmount)) issues.push(`#${i + 1}: ${d.minAmountShort} > ${d.maxAmountShort}`);
-      if (Number(b.annualRate) > policyCeilingPct) issues.push(`#${i + 1}: ${b.annualRate}% > ${policyCeilingPct}%`);
+      if (!isV2 && Number(b.annualRate) > policyCeilingPct) issues.push(`#${i + 1}: ${b.annualRate}% > ${policyCeilingPct}%`);
     }
-    if (schPolicyMode === 'CLIENT_CUSTOM_SLAB') {
+    if (schPolicyMode === 'CLIENT_CUSTOM_SLAB' && isV2) {
+      if (!sourceLabel.trim() || !sourceRate.trim() || schClosureTiers.length === 0) issues.push(copy.uiClosureTierReq);
+    } else if (schPolicyMode === 'CLIENT_CUSTOM_SLAB') {
       if (schLockIn > schNoIntBefore || Number(schPenaltyPct) < 0 || Number(schPenaltyPct) > policyCeilingPct) {
         issues.push(copy.uiClosureTierInvalid);
       }
@@ -191,7 +213,7 @@ export default function DepositSchemeEditorModal({
       if (Number(schPenaltyPct) < 2) issues.push(copy.uiRule13PenaltyHint);
     }
     return issues;
-  }, [schCode, schName, schBands, schPolicyMode, schLockIn, schNoIntBefore, schPenaltyPct, schClosureTiers, policyCeilingPct, copy, d]);
+  }, [schCode, schName, schBands, schPolicyMode, schLockIn, schNoIntBefore, schPenaltyPct, schClosureTiers, policyCeilingPct, copy, d, isV2, sourceLabel, sourceRate]);
 
   function buildPayload() {
     return {
@@ -212,17 +234,26 @@ export default function DepositSchemeEditorModal({
         ...(schIncrement.trim() ? { amountIncrement: schIncrement.trim() } : {}),
         rateBands: schBands,
         calculation: schCalc,
-        rounding: 'HALF_UP' as const,
-        contributionFrequency: schKind === 'FD' ? ('LUMP_SUM' as const) : ('MONTHLY' as const),
+        ...(isV2 ? {
+          calculationEngineVersion: 'DEPOSIT_V2' as const, kind: schKind, rateBasis: 'NOMINAL_ANNUAL_PCT' as const,
+          dayCountConvention: 'ACTUAL_365' as const, interestMethod: compound === 'NONE' ? 'SIMPLE' as const : 'COMPOUND' as const,
+          compoundingFrequency: compound, ...(compound === 'CUSTOM' ? { customCompoundingIntervalMonths: customMonths } : {}),
+          ...(schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? { closureChartDraft: {
+            sourceLabel, sourceRatePct: sourceRate, rateInterpretation, slabMode, boundaryConvention,
+            rows: schClosureTiers.map(t => ({ sourceLabel: t.sourceLabel || `${t.minMonths}–${t.maxMonths}`, fromMonths: t.minMonths, toMonths: t.maxMonths, ratePct: t.annualRate })),
+          } } : {}),
+        } : {}),
+        rounding: isV2 ? rounding : 'HALF_UP' as const,
+        contributionFrequency: schKind === 'FD' ? ('LUMP_SUM' as const) : (isV2 ? rdFrequency : 'MONTHLY' as const),
         firstContribution: schKind === 'FD' ? ('OPENING' as const) : schFirstContrib,
-        payoutFrequency: schKind === 'RD' ? ('MATURITY' as const) : schPayoutFreq,
+        payoutFrequency: schKind === 'RD' || (isV2 && compound !== 'NONE') ? ('MATURITY' as const) : schPayoutFreq === 'HALF_YEARLY' && !isV2 ? 'MATURITY' as const : schPayoutFreq,
         monthEnd: schMonthEnd,
         calendar: {
-          version: 'cal-1',
-          holidays: [],
-          nonWorkingWeekdays: [],
+          version: isV2 ? calendarVersion.trim() : 'cal-1',
+          holidays: isV2 ? seedVersion?.terms.calendar.holidays ?? [] : [],
+          nonWorkingWeekdays: isV2 ? seedVersion?.terms.calendar.nonWorkingWeekdays ?? [] : [],
           maturityShift: schMaturityShift,
-          contributionHolidays: 'INCLUDE' as const,
+          contributionHolidays: isV2 ? seedVersion?.terms.calendar.contributionHolidays ?? 'INCLUDE' as const : 'INCLUDE' as const,
         },
         partialContributions: schKind === 'RD' ? schPartial : false,
         earlyContributions: schKind === 'RD' ? schEarly : false,
@@ -231,12 +262,12 @@ export default function DepositSchemeEditorModal({
         lateFeeRatePct: schLateFeeRate.trim(),
         maturityInstructionDefault: schMatInstruction,
         autoRenewOptIn: schAutoRenew,
-        closurePolicyRef: schClosurePolicyRef.trim() || (schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 'cls-client-custom' : 'cls-rule-13-6'),
-        taxPolicyRef: schTaxPolicyRef.trim() || 'tax-policy-v1',
-        disclosureVersionRef: schDisclosureVersionRef.trim() || 'disc-v1',
+        closurePolicyRef: isV2 ? schClosurePolicyRef.trim() : schClosurePolicyRef.trim() || (schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 'cls-client-custom' : 'cls-rule-13-6'),
+        taxPolicyRef: isV2 ? schTaxPolicyRef.trim() : schTaxPolicyRef.trim() || 'tax-policy-v1',
+        disclosureVersionRef: isV2 ? schDisclosureVersionRef.trim() : schDisclosureVersionRef.trim() || 'disc-v1',
         settlementPolicy: {
           taxTreatment: schTaxTreatment,
-          evidenceHash: '0'.repeat(64),
+          ...(isV2 ? (closureEvidence.trim() ? { evidenceHash: closureEvidence.trim() } : {}) : { evidenceHash: '0'.repeat(64) }),
           prematureClosure: {
             policyMode: schPolicyMode,
             minLockInMonths: schLockIn,
@@ -251,6 +282,19 @@ export default function DepositSchemeEditorModal({
         },
       },
     };
+  }
+
+  function previewRequest() {
+    const draft = buildPayload();
+    return { kind: draft.kind, terms: draft.terms, openedOn: businessDate, tenureMonths: previewMonths,
+      amount: previewAmount, ...(previewClosureDate ? { closureDate: previewClosureDate } : {}) };
+  }
+  function previewKey() { return JSON.stringify(previewRequest()); }
+  const closureResult = preview?.data.closure as { status?: string; diagnostics?: string[]; quote?: { proposedAnnualRatePct: string; proposedGrossInterest: string; hypotheticalGrossBeforeRecoveryTaxAndFees: string } | null } | null | undefined;
+  async function refreshPreview() {
+    const input = previewRequest();
+    const result = await runCommand({ command: 'previewDepositScheme', input }, { silent: true });
+    if (result) setPreview({ key: JSON.stringify(input), data: result });
   }
 
   async function save(submitAfterSave: boolean) {
@@ -324,21 +368,33 @@ export default function DepositSchemeEditorModal({
               <label className="workspace-field nidhi-span-2">
                 <span>{copy.customerCalcTraceTab}</span>
                 <select className="form-control" value={schCalc} onChange={(e) => setSchCalc(e.target.value as typeof schCalc)}>
+                  <option value="DEPOSIT_V2">{copy.uiCalcV2}</option>
                   <option value="SIMPLE_ACTUAL_365">{copy.uiCalcSimple365}</option>
-                  <option value="COMPOUND_QUARTERLY_ACTUAL_365">{copy.uiCalcCompoundQ365}</option>
-                  <option value="SIMPLE_EQUAL_MONTHS">{copy.uiCalcSimpleMonths}</option>
+                  <option disabled={schKind === 'RD'} value="COMPOUND_QUARTERLY_ACTUAL_365">{copy.uiCalcCompoundQ365}</option>
+                  <option disabled={schKind === 'RD'} value="SIMPLE_EQUAL_MONTHS">{copy.uiCalcSimpleMonths}</option>
                 </select>
               </label>
               <label className="workspace-field">
                 <span>{d.payoutFrequencyLabel}</span>
-                <select className="form-control" value={schKind === 'RD' ? 'MATURITY' : schPayoutFreq} disabled={schKind === 'RD'} onChange={(e) => setSchPayoutFreq(e.target.value as typeof schPayoutFreq)}>
+                <select className="form-control" value={schKind === 'RD' || (isV2 && compound !== 'NONE') ? 'MATURITY' : !isV2 && schPayoutFreq === 'HALF_YEARLY' ? 'MATURITY' : schPayoutFreq} disabled={schKind === 'RD' || (isV2 && compound !== 'NONE')} onChange={(e) => setSchPayoutFreq(e.target.value as typeof schPayoutFreq)}>
                   <option value="MATURITY">{copy.uiFreqMaturity}</option>
                   <option value="MONTHLY">{copy.uiFreqMonthly}</option>
                   <option value="QUARTERLY">{copy.uiFreqQuarterly}</option>
+                  {isV2 && <option value="HALF_YEARLY">{copy.uiFreqHalfYearly}</option>}
                   <option value="ANNUALLY">{copy.uiFreqAnnually}</option>
                 </select>
               </label>
             </div>
+            {isV2 && <div className="nidhi-modal-grid-3">
+              <label className="workspace-field"><span>{copy.uiCompoundFrequency}</span><select className="form-control" value={compound} onChange={e => setCompound(e.target.value as typeof compound)}>
+                <option value="NONE">{copy.uiCalcSimple365}</option><option value="MONTHLY">{copy.uiFreqMonthly}</option>
+                <option value="QUARTERLY">{copy.uiFreqQuarterly}</option><option value="HALF_YEARLY">{copy.uiFreqHalfYearly}</option>
+                <option value="YEARLY">{copy.uiFreqAnnually}</option><option value="CUSTOM">{copy.uiCustomInterval}</option>
+              </select></label>
+              {compound === 'CUSTOM' && <label className="workspace-field"><span>{copy.uiCustomInterval}</span><input type="number" min={1} max={120} className="form-control" value={customMonths} onChange={e => setCustomMonths(Number(e.target.value))} /></label>}
+              {schKind === 'RD' && <label className="workspace-field"><span>{copy.uiContributionFrequency}</span><select className="form-control" value={rdFrequency} onChange={e => setRdFrequency(e.target.value as typeof rdFrequency)}><option value="MONTHLY">{copy.uiFreqMonthly}</option><option value="DAILY">{copy.uiFreqDaily}</option></select></label>}
+              <label className="workspace-field"><span>{copy.uiV2Rounding}</span><select className="form-control" value={rounding} onChange={e => setRounding(e.target.value as typeof rounding)}><option value="HALF_UP">{copy.uiRoundHalfUp}</option><option value="HALF_EVEN">{copy.uiRoundHalfEven}</option></select></label>
+            </div>}
             <div className="dep-cardhead">
               <strong>{d.rateBandsHeading}</strong>
               <button
@@ -431,6 +487,8 @@ export default function DepositSchemeEditorModal({
                   <label className="workspace-field"><span>{d.lateFeeRateLabel}</span><input className="form-control" value={schLateFeeRate} onChange={(e) => setSchLateFeeRate(e.target.value)} /></label>
                 </>
               )}
+              {isV2 && <label className="workspace-field"><span>{copy.uiEvidenceDigest}</span><input className="form-control" value={closureEvidence} onChange={e => setClosureEvidence(e.target.value)} /></label>}
+              {isV2 && <label className="workspace-field"><span>{copy.uiV2CalendarVersion}</span><input className="form-control" value={calendarVersion} onChange={e => setCalendarVersion(e.target.value)} /></label>}
               <label className="workspace-field"><span>{d.closurePolicyRefLabel}</span><input className="form-control" value={schClosurePolicyRef} onChange={(e) => setSchClosurePolicyRef(e.target.value)} /></label>
               <label className="workspace-field"><span>{d.taxPolicyRefLabel}</span><input className="form-control" value={schTaxPolicyRef} onChange={(e) => setSchTaxPolicyRef(e.target.value)} /></label>
               <label className="workspace-field"><span>{d.disclosureRefLabel}</span><input className="form-control" value={schDisclosureVersionRef} onChange={(e) => setSchDisclosureVersionRef(e.target.value)} /></label>
@@ -445,6 +503,13 @@ export default function DepositSchemeEditorModal({
                 </>
               )}
             </div>
+            {isV2 && schPolicyMode === 'CLIENT_CUSTOM_SLAB' && <div className="nidhi-modal-grid-3">
+              <label className="workspace-field"><span>{copy.uiSourceLabel}</span><input className="form-control" value={sourceLabel} onChange={e => setSourceLabel(e.target.value)} /></label>
+              <label className="workspace-field"><span>{copy.uiSourceRate}</span><input className="form-control" value={sourceRate} onChange={e => setSourceRate(e.target.value)} /></label>
+              <label className="workspace-field"><span>{copy.uiRateInterpretation}</span><select className="form-control" value={rateInterpretation} onChange={e => setRateInterpretation(e.target.value as typeof rateInterpretation)}><option value="PENDING_CLIENT_CONFIRMATION">{copy.uiPendingConfirmation}</option><option value="NOMINAL_ANNUAL_PCT">{d.annualRateShort}</option></select></label>
+              <label className="workspace-field"><span>{copy.uiSlabInterpretation}</span><select className="form-control" value={slabMode} onChange={e => setSlabMode(e.target.value as typeof slabMode)}><option value="PENDING_CLIENT_CONFIRMATION">{copy.uiPendingConfirmation}</option><option value="FINAL_ANNUAL_RATE">{copy.uiFinalAnnualRate}</option></select></label>
+              <label className="workspace-field"><span>{copy.uiBoundaryConvention}</span><select className="form-control" value={boundaryConvention} onChange={e => setBoundaryConvention(e.target.value as typeof boundaryConvention)}><option value="PENDING_CLIENT_CONFIRMATION">{copy.uiPendingConfirmation}</option><option value="LOWER_INCLUSIVE_UPPER_EXCLUSIVE">{copy.uiLowerInclusive}</option></select></label>
+            </div>}
             {schPolicyMode === 'CLIENT_CUSTOM_SLAB' && (
               <InlineNotice tone="warning" message={copy.uiClosureClientCustomWarning} />
             )}
@@ -456,6 +521,12 @@ export default function DepositSchemeEditorModal({
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
+                      if (isV2) {
+                        setSourceLabel('Monthly Interest'); setSourceRate('10.25');
+                        setRateInterpretation('PENDING_CLIENT_CONFIRMATION'); setSlabMode('PENDING_CLIENT_CONFIRMATION'); setBoundaryConvention('PENDING_CLIENT_CONFIRMATION');
+                        setSchClosureTiers([{ minMonths: 1, maxMonths: 3, annualRate: '2.55', sourceLabel: '1 to 3 Months' }, { minMonths: 3, maxMonths: 6, annualRate: '5.10', sourceLabel: '3 to 6 Months' }, { minMonths: 6, maxMonths: 9, annualRate: '7.65', sourceLabel: '6 to 9 Months' }, { minMonths: 9, maxMonths: 12, annualRate: '8.25', sourceLabel: '9 to 12 Months' }]);
+                        return;
+                      }
                       setSchLockIn(1);
                       setSchNoIntBefore(1);
                       setSchPenaltyPct('0.00');
@@ -480,10 +551,11 @@ export default function DepositSchemeEditorModal({
             </div>
             <div className="nidhi-table-scroll">
               <table className="nidhi-table">
-                <thead><tr><th>{d.minMonthsShort}</th><th>{d.maxMonthsShort}</th><th>{d.annualRateShort}</th><th /></tr></thead>
+                <thead><tr>{isV2 && schPolicyMode === 'CLIENT_CUSTOM_SLAB' && <th>{copy.uiSourceLabel}</th>}<th>{d.minMonthsShort}</th><th>{d.maxMonthsShort}</th><th>{d.annualRateShort}</th><th /></tr></thead>
                 <tbody>
                   {schClosureTiers.map((tier, idx) => (
                     <tr key={idx}>
+                      {isV2 && schPolicyMode === 'CLIENT_CUSTOM_SLAB' && <td><input aria-label={copy.uiSourceLabel} className="form-control" value={tier.sourceLabel ?? ''} onChange={e => setSchClosureTiers(p => p.map((x, i) => i === idx ? { ...x, sourceLabel: e.target.value } : x))} /></td>}
                       <td><input type="number" className="form-control" value={tier.minMonths} onChange={(e) => setSchClosureTiers((p) => p.map((x, i) => i === idx ? { ...x, minMonths: Number(e.target.value) } : x))} /></td>
                       <td><input type="number" className="form-control" value={tier.maxMonths} onChange={(e) => setSchClosureTiers((p) => p.map((x, i) => i === idx ? { ...x, maxMonths: Number(e.target.value) } : x))} /></td>
                       <td><input className="form-control" value={tier.annualRate} onChange={(e) => setSchClosureTiers((p) => p.map((x, i) => i === idx ? { ...x, annualRate: e.target.value } : x))} /></td>
@@ -496,6 +568,24 @@ export default function DepositSchemeEditorModal({
           </div>
         )}
 
+        {isV2 && step === 3 && <div className="workspace-stack">
+          <InlineNotice tone="warning" message={copy.uiV2IllustrationNotice} />
+          <div className="nidhi-modal-grid-3">
+            <label className="workspace-field"><span>{d.minAmountShort}</span><input className="form-control" value={previewAmount} onChange={e => setPreviewAmount(e.target.value)} /></label>
+            <label className="workspace-field"><span>{d.minMonthsShort}</span><input type="number" className="form-control" value={previewMonths} onChange={e => setPreviewMonths(Number(e.target.value))} /></label>
+            {schPolicyMode === 'CLIENT_CUSTOM_SLAB' && <label className="workspace-field"><span>{copy.uiPreviewClosureDate}</span><input type="date" className="form-control" value={previewClosureDate} onChange={e => setPreviewClosureDate(e.target.value)} /></label>}
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void refreshPreview()}>{copy.uiRefreshIllustration}</button>
+          {preview && preview.key === previewKey() && <div className="nidhi-modal-grid-3">
+            <span>{copy.uiPreviewPrincipal}: {String(preview.data.principal ?? '—')}</span>
+            <span>{copy.uiPreviewInterest}: {String(preview.data.grossInterest ?? '—')}</span>
+            <span>{copy.uiPreviewGross}: {String(preview.data.lifetimeGross ?? '—')}</span>
+            {Array.isArray(preview.data.diagnostics) && preview.data.diagnostics.map(error => <InlineNotice key={String(error)} tone="warning" message={String(error)} />)}
+            {closureResult && <InlineNotice tone="warning" message={copy.uiClosureClientCustomWarning} />}
+            {closureResult?.quote && <><span>{d.annualRateShort}: {closureResult.quote.proposedAnnualRatePct}%</span><span>{copy.uiPreviewInterest}: {closureResult.quote.proposedGrossInterest}</span><span>{copy.uiPreviewGross}: {closureResult.quote.hypotheticalGrossBeforeRecoveryTaxAndFees}</span></>}
+            {closureResult?.diagnostics?.map(error => <InlineNotice key={error} tone="warning" message={error} />)}
+          </div>}
+        </div>}
         {step === 3 && (
           <div className="workspace-stack">
             <dl className="nidhi-kpi-grid-4">

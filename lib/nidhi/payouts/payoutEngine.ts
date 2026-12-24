@@ -20,7 +20,8 @@ import { effectiveAccrualsByCutoff } from '../deposits/accrual';
 import { getNidhiDepositPositionInTx } from '../deposits/settlement';
 import { requireNidhiMember } from '../membership/members';
 import { depositCalendarDay } from '../deposits/calculation';
-import { DepositDecimal } from '../deposits/terms';
+import { DepositDecimal, depositV2Config } from '../deposits/terms';
+import { calculateDepositV2Position } from '../deposits/calculationV2';
 import { loadDividendBeneficiary, readDividendPayoutSnapshot } from '../membership/dividendPayouts';
 
 type Tx = Prisma.TransactionClient;
@@ -177,15 +178,39 @@ export async function computeEntityWithholdingInTx(
   };
 }
 
+function actualV2PayoutRows(position: Awaited<ReturnType<typeof getNidhiDepositPositionInTx>>, cutoff: string) {
+  const { terms, quote, contributions } = position;
+  if (terms.calculation !== 'DEPOSIT_V2') return quote.payouts.filter(p => p.date <= cutoff);
+  if (cutoff < quote.openedOn) return [];
+  const through = cutoff > quote.maturityDate ? quote.maturityDate : cutoff;
+  return calculateDepositV2Position(depositV2Config(terms), {
+    openedOn: quote.openedOn, tenureMonths: quote.tenureMonths, annualRate: quote.annualRate,
+    through, contributions: contributions.filter(row => row.valueDate < through).map(({ valueDate, amount }) => ({ valueDate, amount })),
+  }).payouts.filter(p => p.date <= cutoff && new DepositDecimal(p.grossInterest).gt(0));
+}
+
+async function contractualPeriodicRows(tx: Tx, actor: Actor, accountId: string,
+  contract: ReturnType<typeof contractedDepositQuote>, cutoff: string) {
+  if (contract.terms.calculation !== 'DEPOSIT_V2') return contract.quote.payouts.filter(p => p.date <= cutoff);
+  return actualV2PayoutRows(await getNidhiDepositPositionInTx(tx, actor, accountId, depositCalendarDay(cutoff)), cutoff);
+}
+
 async function requirePeriodicPayoutBacking(tx: Tx, actor: Actor, accountId: string, cutoff: string, grossAmount: string, asOf: Date) {
   const position = await getNidhiDepositPositionInTx(tx, actor, accountId, asOf);
   const gross = new DepositDecimal(grossAmount);
-  const accruals = await effectiveAccrualsByCutoff(tx, actor, accountId);
+  const accruals = await effectiveAccrualsByCutoff(tx, actor, accountId, position.terms.calculation === 'DEPOSIT_V2' ? asOf : undefined);
   const earned = accruals.find(({ through }) =>
     through === cutoff || (cutoff === position.quote.maturityPayoutDate && through === position.quote.maturityDate),
   );
+  const v2 = position.terms.calculation === 'DEPOSIT_V2';
+  const contractualCutoff = cutoff === position.quote.maturityPayoutDate ? position.quote.maturityDate : cutoff;
+  const cumulativeAtCutoff = accruals.filter(row => row.through <= contractualCutoff)
+    .reduce((sum, row) => sum.plus(row.effectiveAmount), new DepositDecimal(0));
+  const dueRows = v2 ? actualV2PayoutRows(position, cutoff) : [];
+  const cumulativeDue = dueRows.reduce((sum, row) => sum.plus(row.grossInterest), new DepositDecimal(0));
+  const exactDue = dueRows.find(row => row.date === cutoff);
   if (position.account.status !== 'active' || position.activeReservation ||
-      !earned || earned.effectiveAmount.lt(gross) ||
+      !earned || (v2 ? (!exactDue || !gross.eq(exactDue.grossInterest) || cumulativeAtCutoff.lt(cumulativeDue)) : earned.effectiveAmount.lt(gross)) ||
       new DepositDecimal(position.recognizedGrossAccrual).minus(position.interestAlreadyPaid).lt(gross)) {
     throw new Error('NIDHI_PAYOUT_ACCRUED_LIABILITY_REQUIRED');
   }
@@ -253,7 +278,7 @@ export function previewNidhiPeriodicPayouts(actor: Actor, input: z.input<typeof 
         blocked.push({ accountId: account.id, accountNumber: account.accountNumber, reason: 'RESERVED_FOR_SETTLEMENT' });
         continue;
       }
-      const dueRows = quote.payouts.filter((p) => p.date <= parsed.cutoffDate);
+      const dueRows = await contractualPeriodicRows(tx, actor, account.id, { terms, quote }, parsed.cutoffDate);
       for (const due of dueRows) {
         const dueDate = depositCalendarDay(due.date);
         const existing = await tx.nidhiPayoutObligation.findUnique({
@@ -278,6 +303,7 @@ export function previewNidhiPeriodicPayouts(actor: Actor, input: z.input<typeof 
             asOfDate: dueDate,
             rounding: terms.rounding,
           }, pendingPreview);
+          if (terms.calculation === 'DEPOSIT_V2' && wh.policyId !== terms.taxPolicyRef) throw new Error('NIDHI_V2_APPROVED_POLICY_REFERENCES_REQUIRED');
           eligible.push({
             accountId: account.id,
             accountNumber: account.accountNumber,
@@ -361,7 +387,7 @@ export function createNidhiPayoutBatch(actor: Actor, input: z.input<typeof creat
       const reservation = await getActiveDepositReservation(tx, scope, account.id);
       if (reservation && ['SETTLEMENT', 'RENEWAL'].includes(reservation.reservationType)) continue;
 
-      for (const due of quote.payouts.filter((p) => p.date <= parsed.cutoffDate)) {
+      for (const due of await contractualPeriodicRows(tx, actor, account.id, { terms, quote }, parsed.cutoffDate)) {
         const dueDate = depositCalendarDay(due.date);
         const existingObl = await tx.nidhiPayoutObligation.findUnique({
           where: {
@@ -387,6 +413,7 @@ export function createNidhiPayoutBatch(actor: Actor, input: z.input<typeof creat
           asOfDate: dueDate,
           rounding: terms.rounding,
         });
+        if (terms.calculation === 'DEPOSIT_V2' && wh.policyId !== terms.taxPolicyRef) throw new Error('NIDHI_V2_APPROVED_POLICY_REFERENCES_REQUIRED');
 
         const obl = await tx.nidhiPayoutObligation.create({
           data: {

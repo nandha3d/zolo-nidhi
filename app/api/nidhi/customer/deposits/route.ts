@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { depositSchemePreviewInput, previewDepositScheme } from '@/lib/nidhi/deposits/schemePreview';
 import { fail, ok } from '@/lib/api/v1-envelope';
 import prisma from '@/lib/db';
 import { nidhiPostingIntentRef, reverseNidhiSandboxEventInTx, runNidhiLedgerTransaction, sandboxLedgerBusinessDay } from '@/lib/accounting/nidhiLedger';
@@ -111,6 +112,7 @@ import { approvedRequestKey, markWorkflowExecuted, resolveDecisionIdForOperation
 import { getNidhiCustomerProfile } from '@/lib/nidhi/edition';
 
 const commandSchema = z.discriminatedUnion('command', [
+  z.object({ command: z.literal('previewDepositScheme'), input: depositSchemePreviewInput }).strict(),
   z.object({ command: z.literal('proposeDepositLimits'), limits: depositLimitsInputSchema }).strict(),
   z.object({ command: z.literal('approveDepositLimits'), limitsId: nidhiReference, decisionId: nidhiReference.optional(), workflowRequestId: nidhiReference.optional() }).strict(),
   z.object({ command: z.literal('proposeDepositProduct'), version: depositProductVersionInputSchema }).strict(),
@@ -507,7 +509,7 @@ const commandSchema = z.discriminatedUnion('command', [
   }).strict(),
 ]);
 
-const READ_COMMANDS = new Set(['quoteDeposit', 'listMaturities', 'getRdScheduleStatus']);
+const READ_COMMANDS = new Set(['previewDepositScheme', 'quoteDeposit', 'listMaturities', 'getRdScheduleStatus']);
 const MAKER_COMMANDS = new Set([
   'applyDeposit', 'quoteRdReceipt', 'quoteAccrualCorrection', 'quoteSettlement',
   'proposeDepositLimits', 'proposeDepositProduct', 'draftProductFromVersion',
@@ -747,6 +749,9 @@ export async function POST(request: Request) {
         terms: { ...terms, rateBands: terms.rateBands.map((band, index) => ({ ...band, annualRate: input.rates[index] })) },
       });
       return withNoStore(ok({ id: record.id, versionCode: record.versionCode, approvedAt: record.approvedAt }));
+    }
+    if (input.command === 'previewDepositScheme') {
+      return withNoStore(ok(await previewDepositScheme(actor, input.input)));
     }
     if (input.command === 'quoteDeposit') {
       const { command: _cmd, ...rest } = input;

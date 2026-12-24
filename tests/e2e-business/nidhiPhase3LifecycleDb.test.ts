@@ -292,6 +292,21 @@ test('NidhiCore Phase 3 Financial Policies Complete Migrated DB Suite (J1–J6, 
   assert.equal(sim6m.allowed, true);
   assert.equal(sim6m.eligibleRatePct, '6.000000');
 
+  // V2 proposal: preserve conflicting exact custom chart; no active approval or payout.
+  const proposalChart = { sourceLabel: 'Monthly Interest', sourceRatePct: '10.25',
+    rateInterpretation: 'PENDING_CLIENT_CONFIRMATION', slabMode: 'PENDING_CLIENT_CONFIRMATION', boundaryConvention: 'PENDING_CLIENT_CONFIRMATION',
+    rows: [{ sourceLabel: '1 to 3 Months', fromMonths: 1, toMonths: 3, ratePct: '2.55' }, { sourceLabel: '3 to 6 Months', fromMonths: 3, toMonths: 6, ratePct: '5.10' }, { sourceLabel: '6 to 9 Months', fromMonths: 6, toMonths: 9, ratePct: '7.65' }, { sourceLabel: '9 to 12 Months', fromMonths: 9, toMonths: 12, ratePct: '8.25' }] };
+  for (const kind of ['FD', 'RD']) {
+    const proposal = await dispatchPhase3Action(makerActor, { action: 'submitClosurePolicy', payload: { policyCode: `cls-proposal-${kind.toLowerCase()}`, depositKind: kind, effectiveFrom: '2026-01-01', effectiveTo: '2030-12-31', minLockInMonths: 1, noInterestBeforeMonths: 1, penaltyRateReductionPct: '0.00', elapsedRateSchedule: [{ fromMonths: 6, toMonths: 60, annualRate: '8.00' }], proposalChart } }) as { id: string; proposalChartJson: unknown };
+    assert.deepEqual(proposal.proposalChartJson, proposalChart);
+    await assert.rejects(() => dispatchPhase3Action(checkerActor, { action: 'reviewClosurePolicy', payload: { closurePolicyId: proposal.id, action: 'APPROVE', businessDate: day } }), /NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED/);
+    const simulated = await dispatchPhase3Action(makerActor, { action: 'simulateClosureCalculation', payload: { closurePolicyId: proposal.id, openedOn: '2026-01-31', closureDate: '2026-04-30', receivedPrincipal: '50000.00' } }) as { allowed: boolean; netPayable: unknown };
+    assert.equal(simulated.allowed, false);
+    assert.equal(simulated.netPayable, null);
+    await dispatchPhase3Action(checkerActor, { action: 'reviewClosurePolicy', payload: { closurePolicyId: proposal.id, action: 'RETURN', businessDate: day, reason: 'Confirm rate basis and legal evidence' } });
+  }
+
+
   // J4 DISCLOSURES (5 categories), XSS check, exact consent & stale invalidation, certificate + lien block
   const tplBodyBase = '{{sandboxNotice}} {{companyLegalName}} Member {{memberName}} INR {{principalAmount}} @ {{annualRatePct}}% {{tenureMonths}}m';
   const discIds: string[] = [];

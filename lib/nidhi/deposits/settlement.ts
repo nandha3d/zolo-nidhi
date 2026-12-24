@@ -27,7 +27,7 @@ import {
 } from './accountLocks';
 import { assertNidhiDepositCapacity, contractedDepositQuote, scopedDepositAccount } from './accounts';
 import { effectiveAccrualsByCutoff } from './accrual';
-import { actualDepositInterest, compoundQuarterlyDepositInterest, depositCalendarDay } from './calculation';
+import { cumulativeDepositInterest, actualDepositInterest, compoundQuarterlyDepositInterest, depositCalendarDay } from './calculation';
 import { quoteNidhiDepositInTx } from './products';
 import { computeCumulativeWithholding, wholeCalendarMonthsBetween } from '../phase3Calculators';
 import { DepositDecimal, depositMonths } from './terms';
@@ -173,7 +173,7 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
         where: {
           tenantId: actor.tenantId,
           appType: actor.appType,
-          policyCode: pos.terms.closurePolicyRef,
+          ...(pos.terms.calculation === 'DEPOSIT_V2' ? { id: pos.terms.closurePolicyRef, branchId: actor.branchId } : { policyCode: pos.terms.closurePolicyRef }),
           depositKind: pos.account.kind,
           approvedAt: { not: null },
           effectiveFrom: { lte: pos.account.openedOn },
@@ -203,8 +203,10 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
   let grossEarned = new DepositDecimal(0);
 
   if (input.settlementType === 'MATURITY' || input.settlementType === 'RENEWAL') {
-    if (reqDate < pos.account.maturityDate) throw new Error('NIDHI_SETTLEMENT_NOT_MATURED');
-    grossEarned = pos.terms.calculation === 'SIMPLE_EQUAL_MONTHS'
+    if (reqDate < pos.account.maturityDate || (pos.terms.calculation === 'DEPOSIT_V2' && input.requestedDate < pos.quote.maturityPayoutDate)) throw new Error('NIDHI_SETTLEMENT_NOT_MATURED');
+    grossEarned = pos.terms.calculation === 'DEPOSIT_V2'
+      ? cumulativeDepositInterest(pos.terms, pos.quote, pos.quote.maturityDate, pos.contributions)
+      : pos.terms.calculation === 'SIMPLE_EQUAL_MONTHS'
       ? new DepositDecimal(pos.quote.grossInterest)
       : pos.terms.calculation === 'COMPOUND_QUARTERLY_ACTUAL_365'
         ? compoundQuarterlyDepositInterest(
@@ -276,6 +278,20 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
       reviewReason = `LEGAL_APPROVED:${input.legalApprovalRef}:${rule}`;
     }
   }
+  if (pos.terms.calculation === 'DEPOSIT_V2') {
+    // V2 preliminary settlement has no authority for non-maturity closure
+    // pending an explicit effective legal/elapsed-rate comparator and claimant
+    // evidence. Preserve quote and let compliance resolve; do not move money.
+    if (input.settlementType === 'PREMATURE_CLOSURE' || input.settlementType === 'DECEASED_CLAIM') {
+      status = 'REVIEW_REQUIRED';
+      reviewReason = 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED';
+    }
+    const unsettled = await tx.nidhiPayoutObligation.count({
+      where: { ...scope, accountId: pos.account.id, sourceType: 'DEPOSIT_PERIOD',
+        status: { notIn: ['SETTLED', 'CANCELLED', 'REVERSED'] } },
+    });
+    if (unsettled) { status = 'REVIEW_REQUIRED'; reviewReason = 'NIDHI_V2_PAYOUT_RECONCILIATION_REQUIRED'; }
+  }
   const destObj = pos.account.payoutDestination as { maskedAccountNo?: string; accountNumber?: string } | null;
   const recordedDest = destObj?.maskedAccountNo ?? destObj?.accountNumber;
   if (
@@ -310,7 +326,7 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
           where: {
             tenantId: actor.tenantId,
             appType: actor.appType,
-            policyCode: pos.terms.taxPolicyRef,
+            ...(pos.terms.calculation === 'DEPOSIT_V2' ? { id: pos.terms.taxPolicyRef, OR: [{ branchId: actor.branchId }, { branchId: null }] } : { policyCode: pos.terms.taxPolicyRef }),
             approvedAt: { not: null },
             appliesFrom: { lte: reqDate },
             appliesUntil: { gt: reqDate },

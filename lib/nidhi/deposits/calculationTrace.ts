@@ -34,6 +34,8 @@ export type DepositCalculationTrace = {
   steps: DepositTraceStep[];
   maskedSubjectRef: string;
   traceHash: string;
+  calculationEngineVersion?: 'DEPOSIT_V2';
+  v2Segments?: ReturnType<typeof import('./calculationV2').calculateDepositV2Projection>['trace'];
 };
 
 export function maskTraceIdentifier(value: string | null | undefined, visible = 4): string {
@@ -48,6 +50,23 @@ export function buildDepositCalculationTrace(
   input: { openedOn: string; tenureMonths: number; amount: string; subjectRef?: string },
 ): DepositCalculationTrace {
   const preview = calculateDepositPreview(terms, input);
+  if (preview.calculation === 'DEPOSIT_V2') {
+    let earned = new DepositDecimal(0);
+    const mode = terms.rounding === 'HALF_UP' ? DepositDecimal.ROUND_HALF_UP : DepositDecimal.ROUND_HALF_EVEN;
+    const steps = preview.trace.map((segment, index) => {
+      const previous = earned;
+      earned = new DepositDecimal(segment.cumulativeGrossInterest);
+      return { stepNo: index + 1, fromDate: segment.fromDate, toDate: segment.toDate,
+        days: segment.days, principalBase: segment.eligibleBase, annualRate: preview.annualRate,
+        periodInterest: earned.minus(previous).toDecimalPlaces(2, mode).toFixed(2), cumulativeInterest: earned.toFixed(2) };
+    });
+    const core = { calculationEngineVersion: 'DEPOSIT_V2' as const, formula: preview.calculation, rounding: terms.rounding,
+      calendarVersion: preview.calendarVersion, openedOn: preview.openedOn, maturityDate: preview.maturityDate,
+      maturityPayoutDate: preview.maturityPayoutDate, tenureMonths: preview.tenureMonths, annualRate: preview.annualRate,
+      plannedPrincipal: preview.plannedPrincipal, grossInterest: preview.grossInterest, steps, v2Segments: preview.trace };
+    return { kind: 'DEPOSIT', caSignoffStatus: 'pending CA/CS signature', ...core,
+      maskedSubjectRef: maskTraceIdentifier(input.subjectRef), traceHash: createHash('sha256').update(JSON.stringify(core)).digest('hex') };
+  }
   const steps: DepositTraceStep[] = [];
   let cumulative = new DepositDecimal(0);
   let prevDate = preview.openedOn;

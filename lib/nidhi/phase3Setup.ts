@@ -36,6 +36,7 @@ import {
 import { issueOrReprintFdCertificate } from './deposits/fdLifecycle';
 import { quoteNidhiSettlement } from './deposits/settlement';
 import { DepositDecimal } from './deposits/terms';
+import { closureChartDraftSchema, inspectClosureChartDraft } from './deposits/closureChartDraft';
 import { lockSandboxLedger, runNidhiLedgerTransaction } from '@/lib/accounting/nidhiLedger';
 import { NIDHI_JOURNAL_SOURCE } from '@/lib/accounting/postingKeys';
 
@@ -960,7 +961,7 @@ export async function getPhase3SetupOverview(
       },
     },
     closure: {
-      policies: closurePolicies.map((c) => ({
+      policies: closurePolicies.filter(c => !c.proposalChartJson || c.branchId === effBranchId).map((c) => ({
         id: c.id,
         policyCode: c.policyCode,
         depositKind: c.depositKind,
@@ -974,6 +975,7 @@ export async function getPhase3SetupOverview(
         noInterestBeforeMonths: c.noInterestBeforeMonths,
         penaltyRateReductionPct: c.penaltyRateReductionPct.toFixed(6),
         elapsedRateSchedule: Array.isArray(c.elapsedRateScheduleJson) ? c.elapsedRateScheduleJson : [],
+        proposalChart: c.proposalChartJson ? closureChartDraftSchema.parse(c.proposalChartJson) : null,
         priorInterestRecoveryMode: c.priorInterestRecoveryMode,
         deceasedClaimPolicy: c.deceasedClaimPolicyJson,
         maturityPolicy: c.maturityPolicyJson,
@@ -1761,6 +1763,7 @@ const closurePolicyInputSchema = z.object({
     toMonths: z.number().int().min(1).max(120),
     annualRate: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
   }).strict()).min(1).max(60),
+  proposalChart: closureChartDraftSchema.optional(),
   priorInterestRecoveryMode: z.enum(['HOLD_FOR_REVIEW', 'OFFSET_FROM_PRINCIPAL_WITH_APPROVAL']).default('HOLD_FOR_REVIEW'),
   deceasedClaimPolicy: z.object({
     exemptFromLockIn: z.boolean().default(true),
@@ -1818,7 +1821,7 @@ export async function saveOrSubmitClosurePolicy(
       maximumCompanyRatePct: maxCompanyRate,
       elapsedRateSchedule: parsed.elapsedRateSchedule,
     });
-    if (!check.valid) throw new Error(check.code);
+    if (!parsed.proposalChart && !check.valid) throw new Error(check.code);
 
     const nextStatus = submitForReview ? 'SUBMITTED' : 'DRAFT';
     if (parsed.id) {
@@ -1828,6 +1831,10 @@ export async function saveOrSubmitClosurePolicy(
       if (existing.approvedAt || !['DRAFT', 'RETURNED'].includes(existing.status)) {
         throw new Error('NIDHI_CLOSURE_POLICY_IMMUTABLE');
       }
+      if ((existing.proposalChartJson || parsed.proposalChart) && (existing.makerId !== actor.userId || existing.branchId !== actor.branchId || existing.depositKind !== parsed.depositKind || existing.policyCode !== parsed.policyCode)) {
+        throw new Error('NIDHI_CLOSURE_PROPOSAL_SCOPE_MISMATCH');
+      }
+      if (existing.proposalChartJson && !parsed.proposalChart) throw new Error('NIDHI_CLOSURE_PROPOSAL_REQUIRED');
       return tx.nidhiClosurePolicyRevision.update({
         where: { id: existing.id },
         data: {
@@ -1840,6 +1847,7 @@ export async function saveOrSubmitClosurePolicy(
           noInterestBeforeMonths: parsed.noInterestBeforeMonths,
           penaltyRateReductionPct: parsed.penaltyRateReductionPct,
           elapsedRateScheduleJson: parsed.elapsedRateSchedule as Prisma.InputJsonValue,
+          ...(parsed.proposalChart ? { proposalChartJson: parsed.proposalChart as Prisma.InputJsonValue } : {}),
           priorInterestRecoveryMode: parsed.priorInterestRecoveryMode,
           deceasedClaimPolicyJson: parsed.deceasedClaimPolicy as Prisma.InputJsonValue,
           maturityPolicyJson: parsed.maturityPolicy as Prisma.InputJsonValue,
@@ -1873,6 +1881,7 @@ export async function saveOrSubmitClosurePolicy(
         noInterestBeforeMonths: parsed.noInterestBeforeMonths,
         penaltyRateReductionPct: parsed.penaltyRateReductionPct,
         elapsedRateScheduleJson: parsed.elapsedRateSchedule as Prisma.InputJsonValue,
+          ...(parsed.proposalChart ? { proposalChartJson: parsed.proposalChart as Prisma.InputJsonValue } : {}),
         priorInterestRecoveryMode: parsed.priorInterestRecoveryMode,
         deceasedClaimPolicyJson: parsed.deceasedClaimPolicy as Prisma.InputJsonValue,
         maturityPolicyJson: parsed.maturityPolicy as Prisma.InputJsonValue,
@@ -1913,6 +1922,7 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
       where: { id: input.closurePolicyId, tenantId: actor.tenantId, appType: actor.appType },
     });
     if (rev.makerId === actor.userId) throw new Error('NIDHI_SELF_APPROVAL_PROHIBITED');
+    if (rev.proposalChartJson && rev.branchId !== actor.branchId) throw new Error('NIDHI_CLOSURE_PROPOSAL_SCOPE_MISMATCH');
     if (rev.approvedAt || rev.status !== 'SUBMITTED') throw new Error('NIDHI_CLOSURE_POLICY_STATE');
 
     const now = new Date();
@@ -1929,6 +1939,7 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
       });
     }
 
+    if (rev.proposalChartJson) throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
     const isImmediate = rev.effectiveFrom <= bDate && rev.effectiveTo > bDate;
     if (isImmediate) {
       await tx.nidhiClosurePolicyRevision.updateMany({
@@ -1984,6 +1995,8 @@ export async function simulateClosureCalculation(actor: NidhiPolicyActor, rawInp
   const policy = await prisma.nidhiClosurePolicyRevision.findFirstOrThrow({
     where: { id: p.closurePolicyId, tenantId: actor.tenantId, appType: actor.appType },
   });
+  if (policy.proposalChartJson && policy.branchId !== actor.branchId) throw new Error('NIDHI_CLOSURE_PROPOSAL_SCOPE_MISMATCH');
+  if (policy.proposalChartJson) return { ...inspectClosureChartDraft(closureChartDraftSchema.parse(policy.proposalChartJson)), allowed: false, quoteOnly: true, outcome: 'NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED', netPayable: null };
   const elapsedMonths = wholeCalendarMonthsBetween(p.openedOn, p.closureDate);
   const days = Math.max(0, Math.round((depositCalendarDay(p.closureDate).getTime() - depositCalendarDay(p.openedOn).getTime()) / 86_400_000));
   const principal = new Dec(p.receivedPrincipal);

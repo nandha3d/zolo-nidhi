@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ActionButton, DataTable, ModalDialog, StatusBadge, type DataColumn } from '@/components/nidhi/ui';
+import type { ClosureChartDraft } from '@/lib/nidhi/deposits/closureChartSchema';
 import { NIDHI_CUSTOMER_DEPOSITS_PATH } from '@/lib/nidhi/edition';
 import type { Phase3Copy, Phase3OverviewData, Phase3PostFn } from './phase3Types';
 
@@ -52,6 +53,8 @@ export default function Phase3SectionClosureDisclosures({
   const [clsRateSchedule, setClsRateSchedule] = useState('6-12:8.00, 13-36:9.00');
   const [clsNotes, setClsNotes] = useState('Workbook 2.55/5.10/7.65/8.25 values held as historical reference only; signed Rule 13(6) elapsed schedule applied.');
   const [clsReviewNote, setClsReviewNote] = useState('');
+  const [clsChart, setClsChart] = useState<ClosureChartDraft | null>(null);
+  const chartPreset = (): ClosureChartDraft => ({ sourceLabel: 'Monthly Interest', sourceRatePct: '10.25', rateInterpretation: 'PENDING_CLIENT_CONFIRMATION', slabMode: 'PENDING_CLIENT_CONFIRMATION', boundaryConvention: 'PENDING_CLIENT_CONFIRMATION', rows: [{sourceLabel:'1 to 3 Months',fromMonths:1,toMonths:3,ratePct:'2.55'},{sourceLabel:'3 to 6 Months',fromMonths:3,toMonths:6,ratePct:'5.10'},{sourceLabel:'6 to 9 Months',fromMonths:6,toMonths:9,ratePct:'7.65'},{sourceLabel:'9 to 12 Months',fromMonths:9,toMonths:12,ratePct:'8.25'}] });
 
   const [simClsId, setSimClsId] = useState(closure.policies[0]?.id ?? '');
   const [simOpenedOn, setSimOpenedOn] = useState('2026-01-31');
@@ -96,8 +99,11 @@ export default function Phase3SectionClosureDisclosures({
       setClsNoInt(row.noInterestBeforeMonths);
       setClsPenalty(Number(row.penaltyRateReductionPct).toFixed(2));
       setClsNotes(row.workbookReferenceNotes ?? '');
+      setClsChart(row.proposalChart);
+      setClsRateSchedule((row.elapsedRateSchedule as Array<{fromMonths:number;toMonths:number;annualRate:string}>).map(b => `${b.fromMonths}-${b.toMonths}:${b.annualRate}`).join(', '));
     } else {
       setEditClosureId('');
+      setClsChart(null);
       setClsCode('cls-fd-rule13-6');
       setClsKind('FD');
       setClsFrom(businessDateIso);
@@ -150,7 +156,7 @@ export default function Phase3SectionClosureDisclosures({
   const clsCols: DataColumn<ClosureRow>[] = [
     { key: 'code', label: copy.ph3PolicyCodeLabel, render: (c) => <strong>{c.policyCode} v{c.revisionNumber}</strong> },
     { key: 'kind', label: copy.dep.selectSchemeLabel, render: (c) => c.depositKind },
-    { key: 'rules', label: copy.ph3ClosureRulesLabel, render: (c) => `Lock ${c.minLockInMonths}m · 0% <${c.noInterestBeforeMonths}m · -${Number(c.penaltyRateReductionPct).toFixed(2)}%` },
+    { key: 'rules', label: copy.ph3ClosureRulesLabel, render: (c) => c.proposalChart ? `${copy.uiClosureModeClientCustom} · ${copy.uiV2IllustrationNotice}` : `Lock ${c.minLockInMonths}m · 0% <${c.noInterestBeforeMonths}m · -${Number(c.penaltyRateReductionPct).toFixed(2)}%` },
     { key: 'win', label: copy.customerPeriodFromLabel, render: (c) => `${c.effectiveFrom} -> ${c.effectiveTo}` },
     { key: 'st', label: copy.statusLabel, render: (c) => <StatusBadge status={c.status} /> },
     {
@@ -173,7 +179,7 @@ export default function Phase3SectionClosureDisclosures({
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                disabled={busy}
+                disabled={busy || Boolean(c.proposalChart)}
                 onClick={() =>
                   void postPhase3({
                     action: 'reviewClosurePolicy',
@@ -307,6 +313,7 @@ export default function Phase3SectionClosureDisclosures({
           noInterestBeforeMonths: Number(clsNoInt),
           penaltyRateReductionPct: clsPenalty.trim(),
           elapsedRateSchedule: parseScheduleInput(clsRateSchedule),
+          ...(clsChart ? { proposalChart: clsChart } : {}),
           priorInterestRecoveryMode: 'HOLD_FOR_REVIEW',
           workbookReferenceNotes: clsNotes.trim(),
         },
@@ -453,6 +460,24 @@ export default function Phase3SectionClosureDisclosures({
             <label className="workspace-field"><span>0% Interest Window (Months &ge; 6)</span><input type="number" className="form-control" value={clsNoInt} onChange={(e) => setClsNoInt(Number(e.target.value))} /></label>
             <label className="workspace-field"><span>Penalty Reduction (% p.a. &ge; 2)</span><input className="form-control" value={clsPenalty} onChange={(e) => setClsPenalty(e.target.value)} /></label>
             <label className="workspace-field"><span>Elapsed Rate Schedule (m-m:rate)</span><input className="form-control" value={clsRateSchedule} onChange={(e) => setClsRateSchedule(e.target.value)} /></label>
+            <div className="workspace-field nidhi-field-span-all">
+              <label><input type="checkbox" checked={Boolean(clsChart)} disabled={Boolean(editClosureId && clsChart)} onChange={e => setClsChart(e.target.checked ? chartPreset() : null)} /> {copy.uiClosureModeClientCustom}</label>
+            </div>
+            {clsChart && <>
+              <p className="muted nidhi-field-span-all">{copy.uiV2IllustrationNotice}</p>
+              <label className="workspace-field"><span>{copy.uiSourceLabel}</span><input className="form-control" value={clsChart.sourceLabel} onChange={e => setClsChart({...clsChart, sourceLabel:e.target.value})} /></label>
+              <label className="workspace-field"><span>{copy.uiSourceRate}</span><input className="form-control" value={clsChart.sourceRatePct} onChange={e => setClsChart({...clsChart, sourceRatePct:e.target.value})} /></label>
+              <label className="workspace-field"><span>{copy.uiRateInterpretation}</span><select className="form-control" value={clsChart.rateInterpretation} onChange={e => setClsChart({...clsChart,rateInterpretation:e.target.value as ClosureChartDraft['rateInterpretation']})}><option value="PENDING_CLIENT_CONFIRMATION">{copy.uiPendingConfirmation}</option><option value="NOMINAL_ANNUAL_PCT">{copy.dep.annualRateShort}</option></select></label>
+              <label className="workspace-field"><span>{copy.uiSlabInterpretation}</span><select className="form-control" value={clsChart.slabMode} onChange={e => setClsChart({...clsChart,slabMode:e.target.value as ClosureChartDraft['slabMode']})}><option value="PENDING_CLIENT_CONFIRMATION">{copy.uiPendingConfirmation}</option><option value="FINAL_ANNUAL_RATE">{copy.uiFinalAnnualRate}</option></select></label>
+              <label className="workspace-field"><span>{copy.uiBoundaryConvention}</span><select className="form-control" value={clsChart.boundaryConvention} onChange={e => setClsChart({...clsChart,boundaryConvention:e.target.value as ClosureChartDraft['boundaryConvention']})}><option value="PENDING_CLIENT_CONFIRMATION">{copy.uiPendingConfirmation}</option><option value="LOWER_INCLUSIVE_UPPER_EXCLUSIVE">{copy.uiLowerInclusive}</option></select></label>
+              <div className="workspace-field nidhi-field-span-all nidhi-table-scroll"><table className="table"><thead><tr><th>{copy.uiSourceLabel}</th><th>{copy.dep.minMonthsShort}</th><th>{copy.dep.maxMonthsShort}</th><th>{copy.dep.annualRateShort}</th><th /></tr></thead><tbody>{clsChart.rows.map((row, i) => <tr key={i}>
+                <td><input aria-label={copy.uiSourceLabel} className="form-control" value={row.sourceLabel} onChange={e => setClsChart({...clsChart, rows:clsChart.rows.map((r,j) => i===j ? {...r,sourceLabel:e.target.value} : r)})}/></td>
+                <td><input aria-label={copy.dep.minMonthsShort} type="number" className="form-control" value={row.fromMonths} onChange={e => setClsChart({...clsChart,rows:clsChart.rows.map((r,j) => i===j ? {...r,fromMonths:Number(e.target.value)} : r)})}/></td>
+                <td><input aria-label={copy.dep.maxMonthsShort} type="number" className="form-control" value={row.toMonths} onChange={e => setClsChart({...clsChart,rows:clsChart.rows.map((r,j) => i===j ? {...r,toMonths:Number(e.target.value)} : r)})}/></td>
+                <td><input aria-label={copy.dep.annualRateShort} className="form-control" value={row.ratePct} onChange={e => setClsChart({...clsChart,rows:clsChart.rows.map((r,j) => i===j ? {...r,ratePct:e.target.value} : r)})}/></td>
+                <td><button type="button" className="btn btn-secondary btn-sm" disabled={clsChart.rows.length===1} onClick={() => setClsChart({...clsChart,rows:clsChart.rows.filter((_,j) => i!==j)})}>{copy.dep.removeBandBtn}</button></td>
+              </tr>)}</tbody></table><button type="button" className="btn btn-secondary btn-sm" onClick={() => setClsChart({...clsChart,rows:[...clsChart.rows,{sourceLabel:'',fromMonths:0,toMonths:1,ratePct:'0.00'}]})}>{copy.dep.addBandBtn}</button></div>
+            </>}
             <label className="workspace-field nidhi-field-span-all"><span>Workbook Comparison Note</span><input className="form-control" value={clsNotes} onChange={(e) => setClsNotes(e.target.value)} /></label>
           </div>
         </ModalDialog>

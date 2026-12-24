@@ -19,6 +19,7 @@ import {
 import type { en } from '@/i18n/en';
 import { NIDHI_CUSTOMER_LENDING_API_PATH, NIDHI_CUSTOMER_MEMBERS_PATH } from '@/lib/nidhi/edition';
 import LoanTimelineModal from './LoanTimelineModal';
+import LoanSchemeV2Modal from './LoanSchemeV2Modal';
 
 const subscribeToHydration = () => () => {};
 
@@ -139,6 +140,11 @@ type LendingData = {
     maxPrincipal: string;
     annualRatePct: string;
     maxLtvPct: string;
+    minTenureMonths: number;
+    maxTenureMonths: number;
+    pricingMethod: string;
+    repaymentFrequency: string;
+    calculationTerms?: import('@/lib/nidhi/lendingCalculationV2').NidhiLoanCalculationV2Terms | null;
   }[];
   collateralValuations?: {
     id: string;
@@ -215,6 +221,8 @@ export default function CustomerLendingClient({
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<LendingTab>(normalizeLendingTab(initialTab));
   const [timelineLoanId, setTimelineLoanId] = useState<string | null>(initialLoanId ?? null);
+  const [schemeV2Open, setSchemeV2Open] = useState(false);
+  const [schemeV2Preview, setSchemeV2Preview] = useState<NonNullable<LendingData['canonicalLoanSchemes']>[number] | null>(null);
   const [quoteDrawerOpen, setQuoteDrawerOpen] = useState(Boolean(initialMember));
   const [selectedCustomerId, setSelectedCustomerId] = useState(initialMember ?? data.approvedMembers[0]?.customerId ?? '');
   const [selectedClass, setSelectedClass] = useState<'FD_LIEN' | 'GOLD' | 'PROPERTY'>('FD_LIEN');
@@ -265,7 +273,7 @@ export default function CustomerLendingClient({
     [data.bankLines],
   );
 
-  async function postLending(payload: Record<string, unknown>, onQuote = false) {
+  async function postLending(payload: Record<string, unknown>, onQuote = false): Promise<Record<string, unknown> | null> {
     setBusy(true);
     setNotice(undefined);
     try {
@@ -279,14 +287,17 @@ export default function CustomerLendingClient({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || copy.readError);
+      if (payload.command === 'previewCanonicalLoanScheme') return (json?.data as Record<string, unknown>) ?? null;
       if (onQuote) {
         setQuoteOutput((json?.data as Record<string, unknown>) ?? null);
       } else {
         setNotice({ error: false, message: copy.dividendSaved });
         router.refresh();
       }
+      return (json?.data as Record<string, unknown>) ?? null;
     } catch (err) {
       setNotice({ error: true, message: err instanceof Error ? err.message : copy.readError });
+      return null;
     } finally {
       setBusy(false);
     }
@@ -401,6 +412,7 @@ export default function CustomerLendingClient({
         ]}
       />
 
+      {schemeV2Open && <LoanSchemeV2Modal copy={copy} businessDate={businessDate} terms={data.terms} busy={busy} seed={schemeV2Preview} onClose={() => { setSchemeV2Open(false); setSchemeV2Preview(null); }} run={postLending} />}
       <ModalDialog
         open={quoteDrawerOpen}
         onClose={() => setQuoteDrawerOpen(false)}
@@ -1322,6 +1334,7 @@ export default function CustomerLendingClient({
         <section className="card workspace-panel" aria-labelledby="customer-lending-schemes-title">
           <div className="card-header">
             <h2 id="customer-lending-schemes-title">{copy.customerLoanSchemesTitle} ({data.loanSchemes?.length ?? 0})</h2>
+            {reviewerRole === 'maker' && <button type="button" className="btn btn-primary btn-sm" disabled={busy || !ready || !data.terms.length} onClick={() => { setSchemeV2Preview(null); setSchemeV2Open(true); }}>{copy.uiLoanSchemeV2}</button>}
           </div>
           {reviewerRole === 'maker' && (
             <form
@@ -1438,9 +1451,10 @@ export default function CustomerLendingClient({
                       <td>{cs.collateralClass}</td>
                       <td>{cs.annualRatePct}%</td>
                       <td>{cs.maxLtvPct}%</td>
-                      <td>{cs.status}</td>
+                      <td>{cs.status}{cs.calculationTerms && <span className="workspace-muted"> · {copy.uiV2IllustrationNotice}</span>}</td>
                       <td>
                         <div className="workspace-row-actions">
+                          {reviewerRole && cs.calculationTerms && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSchemeV2Preview(cs); setSchemeV2Open(true); }}>{copy.uiRefreshIllustration}</button>}
                           {reviewerRole === 'maker' && cs.status === 'DRAFT' && (
                             <button
                               type="button"
@@ -1451,7 +1465,7 @@ export default function CustomerLendingClient({
                               {copy.ph4SubmitBtn}
                             </button>
                           )}
-                          {reviewerRole === 'checker' && cs.status === 'SUBMITTED' && (
+                          {reviewerRole === 'checker' && cs.status === 'SUBMITTED' && !cs.calculationTerms && (
                             <button
                               type="button"
                               className="btn btn-primary btn-sm"

@@ -27,7 +27,7 @@ import {
   scopedDepositAccount,
 } from './accounts';
 import { effectiveAccrualsByCutoff } from './accrual';
-import { actualDepositInterest, compoundQuarterlyDepositInterest, depositCalendarDay } from './calculation';
+import { cumulativeDepositInterest, actualDepositInterest, compoundQuarterlyDepositInterest, depositCalendarDay } from './calculation';
 import { evaluateRdInstallmentStatus } from './productLifecycleRules';
 import { quoteNidhiDepositInTx } from './products';
 import { getNidhiDepositPositionInTx } from './settlement';
@@ -45,7 +45,7 @@ export const depositApplicationDraftSchema = z.object({
   amount: nidhiMoney,
   tenureMonths: depositMonths,
   quoteHash: nidhiEvidenceHash,
-  payoutOption: z.enum(['MATURITY', 'MONTHLY', 'QUARTERLY', 'ANNUALLY']).optional(),
+  payoutOption: z.enum(['MATURITY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'ANNUALLY']).optional(),
   paymentModePreference: z.enum(['SANDBOX_BANK', 'BRANCH_CASH']).default('SANDBOX_BANK'),
   maturityInstruction: z.enum(['PAYOUT_TO_BANK', 'RENEW_PRINCIPAL', 'RENEW_PRINCIPAL_AND_INTEREST']).default('PAYOUT_TO_BANK'),
   payoutDestination: z.object({
@@ -726,7 +726,9 @@ export async function getDepositAccountDetail(
 
   // Actual earned gross interest through maturity based only on actual posted contributions (no fake future receipts)
   const actualProjectedInterest = activeContributions.length > 0
-    ? (terms.calculation === 'SIMPLE_EQUAL_MONTHS'
+    ? (terms.calculation === 'DEPOSIT_V2'
+        ? cumulativeDepositInterest(terms, quote, quote.maturityDate, activeContributions.map(row => ({ valueDate: row.valueDate.toISOString().slice(0, 10), amount: row.amount.toFixed(2) })))
+        : terms.calculation === 'SIMPLE_EQUAL_MONTHS'
         ? new DepositDecimal(quote.grossInterest)
         : terms.calculation === 'COMPOUND_QUARTERLY_ACTUAL_365'
           ? compoundQuarterlyDepositInterest(

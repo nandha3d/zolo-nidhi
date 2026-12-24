@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canonicalLoanSchemePreviewInput, previewCanonicalLoanScheme } from '@/lib/nidhi/loanSchemePreview';
 import { fail, ok } from '@/lib/api/v1-envelope';
 import prisma from '@/lib/db';
 import { buildSandboxLedgerMatrixSummary } from '@/lib/nidhi/activation';
@@ -55,6 +56,7 @@ import {
   approveNidhiLoanScheme,
   proposeLoanSchemeRetirement,
   proposeNidhiLoanScheme,
+  canonicalLoanSchemeDraftSchema,
   saveCanonicalLoanSchemeDraft,
   reviewCanonicalLoanScheme,
 } from '@/lib/nidhi/loanSchemes';
@@ -264,8 +266,9 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
   }).strict(),
   z.object({
     command: z.literal('saveCanonicalLoanSchemeDraft'),
-    scheme: z.record(z.string(), z.unknown()),
+    scheme: canonicalLoanSchemeDraftSchema,
   }).strict(),
+  z.object({ command: z.literal('previewCanonicalLoanScheme'), input: canonicalLoanSchemePreviewInput }).strict(),
   z.object({
     command: z.literal('reviewCanonicalLoanScheme'),
     schemeVersionId: nidhiReference,
@@ -276,7 +279,7 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
 
 const commandSchema = z.union([discriminatedCommandSchema, proposeLoanSchemeFlatSchema]);
 
-const READ_COMMANDS = new Set(['quoteLoan', 'quoteForeclosure', 'getClosureCertificate']);
+const READ_COMMANDS = new Set(['previewCanonicalLoanScheme', 'quoteLoan', 'quoteForeclosure', 'getClosureCertificate']);
 const MAKER_COMMANDS = new Set([
   'quoteLoan',
   'proposeTerms',
@@ -526,6 +529,9 @@ export async function POST(request: Request) {
 
   try {
     const actor = result.staff;
+    if (input.command === 'previewCanonicalLoanScheme') {
+      return withNoStore(ok(await previewCanonicalLoanScheme(actor, input.input)));
+    }
     if (input.command === 'quoteLoan') {
       return withNoStore(ok(await quoteNidhiSecuredLoanFromServer(actor, input)));
     }
