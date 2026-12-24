@@ -2647,9 +2647,9 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
           accountNo: '888800009930', ledgerAccountId: bankCoa.id, openingBalance: '100.00', openingAsOf: date,
         }
       });
-      const accountingUrl = `${customerOrigin}${NIDHI_CUSTOMER_ACCOUNTING_PATH}?branch=${encodeURIComponent(branch.id)}&lang=en`;
+      const accountingUrl = `${customerOrigin}${NIDHI_CUSTOMER_ACCOUNTING_PATH}?branch=${encodeURIComponent(branch.id)}&lang=en&tab=bank`;
       await gotoStable(makerPage, accountingUrl);
-      await makerPage.locator('#tab-bank').click();
+      await makerPage.locator('#tab-bank[aria-selected="true"]:enabled').waitFor();
       const importPanel = makerPage.locator('section[aria-labelledby="customer-bank-statement-import"]');
       const statementRef = `import-proof-${wfSuffix}`;
       const openingInput = importPanel.locator('input[name="openingBalance"]');
@@ -2678,7 +2678,7 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
       });
       assert.equal(makerConfirm.status, 403);
       await gotoStable(customerPage, accountingUrl);
-      await customerPage.locator('#tab-bank').click();
+      await customerPage.locator('#tab-bank[aria-selected="true"]:enabled').waitFor();
       const checkerStatement = customerPage.locator('section[aria-labelledby="customer-bank-statement-import"] details')
         .filter({ hasText: 'Synthetic import account' });
       await checkerStatement.locator('summary').click();

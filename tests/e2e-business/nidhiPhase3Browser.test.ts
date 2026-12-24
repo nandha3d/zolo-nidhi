@@ -13,6 +13,7 @@ import {
   NIDHI_CUSTOMER_APP_PATH,
   NIDHI_CUSTOMER_COMPANY_PATH,
   NIDHI_CUSTOMER_COMPANY_SETUP_PATH,
+  NIDHI_CUSTOMER_PHASE3_API_PATH,
 } from '../../lib/nidhi/edition';
 import { seedPhase2TenantWithCompletedPhase1 } from './helpers/phase2TestSeed';
 
@@ -183,12 +184,23 @@ test('NidhiCore Phase 3 Chromium Maker/Checker & 18-Screen Browser E2E Suite', a
     await mkPage.click('[data-testid="save-limits-draft-btn"]');
     await mkPage.waitForSelector('[data-testid="submit-limit-rev-btn"]', { timeout: 25_000 });
     await mkPage.screenshot({ path: join(SHOT_DIR, 'p3-s03-limits-overview.png'), fullPage: true });
-    await mkPage.locator('[data-testid="submit-limit-rev-btn"]').first().click();
-    await mkPage.waitForTimeout(800);
+    const [submitted] = await Promise.all([
+      mkPage.waitForResponse(res => new URL(res.url()).pathname === NIDHI_CUSTOMER_PHASE3_API_PATH && res.request().method() === 'POST'),
+      mkPage.getByTestId('submit-limit-rev-btn').first().click(),
+    ]);
+    assert.ok(submitted.ok(), `Deposit policy submission returned ${submitted.status()}`);
+
+    // A successful save closes the modal before router.refresh() finishes.
+    // Start each editor on a freshly hydrated overview.
+    async function openPolicyEditor(tab: string, button: string) {
+      await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=3&branch=${branch.id}`);
+      await mkPage.waitForSelector('[data-phase3-hydrated="1"]', { timeout: 60_000 });
+      await mkPage.getByTestId(`phase3-tab-${tab}`).last().click();
+      await mkPage.getByTestId(button).click();
+    }
 
     // P3-S07..S10 Tax Policy submit
-    await mkPage.getByTestId('phase3-tab-tax').last().click();
-    await mkPage.getByTestId('open-tax-dialog-btn').click();
+    await openPolicyEditor('tax', 'open-tax-dialog-btn');
     for (const sid of ['screen-p3-s07', 'screen-p3-s08', 'screen-p3-s09', 'screen-p3-s10']) {
       await mkPage.waitForSelector(`[data-testid="${sid}"]`, { timeout: 30_000 });
     }
@@ -197,8 +209,7 @@ test('NidhiCore Phase 3 Chromium Maker/Checker & 18-Screen Browser E2E Suite', a
     await mkPage.getByTestId('submit-tax-policy-btn').waitFor({ state: 'hidden', timeout: 25_000 });
 
     // P3-S11..S14 Closure Policy submit
-    await mkPage.getByTestId('phase3-tab-closure').last().click();
-    await mkPage.getByTestId('open-closure-dialog-btn').click();
+    await openPolicyEditor('closure', 'open-closure-dialog-btn');
     for (const sid of ['screen-p3-s11', 'screen-p3-s12', 'screen-p3-s13', 'screen-p3-s14']) {
       await mkPage.waitForSelector(`[data-testid="${sid}"]`, { timeout: 30_000 });
     }
@@ -207,11 +218,7 @@ test('NidhiCore Phase 3 Chromium Maker/Checker & 18-Screen Browser E2E Suite', a
     await mkPage.getByTestId('submit-closure-policy-btn').waitFor({ state: 'hidden', timeout: 25_000 });
 
     // P3-S15..S18 Disclosure Template submit
-    // The previous submission closes its modal before router.refresh() finishes.
-    await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=3&branch=${branch.id}`);
-    await mkPage.waitForSelector('[data-phase3-hydrated="1"]', { timeout: 60_000 });
-    await mkPage.getByTestId('phase3-tab-disclosures').last().click();
-    await mkPage.getByTestId('open-tpl-dialog-btn').click();
+    await openPolicyEditor('disclosures', 'open-tpl-dialog-btn');
     for (const sid of ['screen-p3-s15', 'screen-p3-s16', 'screen-p3-s17', 'screen-p3-s18']) {
       await mkPage.waitForSelector(`[data-testid="${sid}"]`, { timeout: 30_000 });
     }
