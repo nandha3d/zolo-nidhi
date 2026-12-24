@@ -1877,33 +1877,38 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
     // The customer runtime uses the same synthetic fixture but a separate origin.
     const customerPort = port + 1;
     const customerOrigin = `http://127.0.0.1:${customerPort}`;
-    const customerDistDir = mkdtempSync('.next-nidhi-customer-e2e-');
-    const customerServer = spawn(process.execPath, [nextBin, 'dev', '--webpack', '-p', String(customerPort), '-H', '127.0.0.1'], {
-      env: {
-        ...process.env,
-        NODE_ENV: 'development',
-        ...browserBuildEnvironment(customerDistDir),
-        NIDHI_CUSTOMER_WORKSPACE: 'local_demo',
-        NIDHI_ISOLATED_TEST_MODE: '1',
-        NIDHI_SANDBOX_RETURN_RECOVERY_CODE: '1',
-        SMTP_HOST: '',
-        NIDHI_ORIGIN: customerOrigin,
-        AUTH_URL: customerOrigin,
-        NEXTAUTH_URL: customerOrigin,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const stopCustomerServer = manageBrowserServer(customerServer, customerDistDir);
-    let customerLogs = '';
-    for (const stream of [customerServer.stdout, customerServer.stderr]) {
-      stream?.on('data', (chunk) => { customerLogs = (customerLogs + chunk.toString()).slice(-3000); });
+    async function startCustomerServer() {
+      const customerDistDir = mkdtempSync('.next-nidhi-customer-e2e-');
+      const customerServer = spawn(process.execPath, [nextBin, 'dev', '--webpack', '-p', String(customerPort), '-H', '127.0.0.1'], {
+        env: {
+          ...process.env,
+          NODE_ENV: 'development',
+          ...browserBuildEnvironment(customerDistDir),
+          NIDHI_CUSTOMER_WORKSPACE: 'local_demo',
+          NIDHI_ISOLATED_TEST_MODE: '1',
+          NIDHI_SANDBOX_RETURN_RECOVERY_CODE: '1',
+          SMTP_HOST: '',
+          NIDHI_ORIGIN: customerOrigin,
+          AUTH_URL: customerOrigin,
+          NEXTAUTH_URL: customerOrigin,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      const stopCustomerServer = manageBrowserServer(customerServer, customerDistDir);
+      let customerLogs = '';
+      for (const stream of [customerServer.stdout, customerServer.stderr]) {
+        stream?.on('data', (chunk) => { customerLogs = (customerLogs + chunk.toString()).slice(-3000); });
+      }
+      t.after(stopCustomerServer);
+      customerServer.on('exit', (code, signal) => console.log('Customer test server stopped', { code, signal }));
+      try {
+        await waitForServer(customerOrigin + '/nidhi/login', 120_000);
+      } catch (error) {
+        throw new Error(String(error) + '\n' + customerLogs);
+      }
+      return stopCustomerServer;
     }
-    t.after(stopCustomerServer);
-    try {
-      await waitForServer(customerOrigin + '/nidhi/login', 120_000);
-    } catch (error) {
-      throw new Error(String(error) + '\n' + customerLogs);
-    }
+    let stopCustomerServer = await startCustomerServer();
 
     const customerContextUrl = customerOrigin + NIDHI_CUSTOMER_CONTEXT_PATH;
     assert.equal((await fetch(customerContextUrl)).status, 403);
@@ -2404,6 +2409,14 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
     // -----------------------------------------------------------------------
     // V4 Customer Product end-to-end Maker -> PolicyDecision -> Checker flows
     // -----------------------------------------------------------------------
+    // Release the accumulated webpack route cache between completed journeys.
+    // Keep the same origin, signing secret, browser cookies and migrated database.
+    async function restartBetweenJourneys() {
+      await customerPage.goto('about:blank');
+      await stopCustomerServer();
+      stopCustomerServer = await startCustomerServer();
+    }
+    await restartBetweenJourneys();
     const wfSuffix = String(Date.now());
     const postCustomer = async (
       ctx: import('@playwright/test').BrowserContext,
@@ -2822,6 +2835,9 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
         decisionId: xferDecId,
       });
       assert.equal(xferRes.status, 200, JSON.stringify(xferRes.body));
+
+      await makerPage.goto('about:blank');
+      await restartBetweenJourneys();
 
       // 3) FD application -> approval -> funding & RD installment receipt
       const fdV4Prod = await prisma.nidhiDepositProduct.upsert({

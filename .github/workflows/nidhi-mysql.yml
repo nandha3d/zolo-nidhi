@@ -10,26 +10,12 @@ jobs:
   migrated:
     name: Migrated MySQL / ${{ matrix.suite }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.suite == 'browser' && 45 || 30 }}
     strategy:
       fail-fast: false
       max-parallel: 8
       matrix:
-        suite:
-          - ledger
-          - dev2
-          - wp15
-          - wp16
-          - wp17
-          - wp18
-          - wp19
-          - wp20
-          - wp21
-          - wp22
-          - wp23
-          - wp29
-          - phase3
-          - phase4
+        # Start long browser journeys first so short suites can use freed runners.
         include:
           - { suite: browser, chromium: true }
           - { suite: membership, chromium: true }
@@ -38,6 +24,20 @@ jobs:
           - { suite: phase3-browser, chromium: true }
           - { suite: phase4-browser, chromium: true }
           - { suite: provisioning, chromium: true }
+          - { suite: ledger }
+          - { suite: dev2 }
+          - { suite: wp15 }
+          - { suite: wp16 }
+          - { suite: wp17 }
+          - { suite: wp18 }
+          - { suite: wp19 }
+          - { suite: wp20 }
+          - { suite: wp21 }
+          - { suite: wp22 }
+          - { suite: wp23 }
+          - { suite: wp29 }
+          - { suite: phase3 }
+          - { suite: phase4 }
     # Each matrix job gets its own MySQL server and empty schema.
     services:
       mysql:
