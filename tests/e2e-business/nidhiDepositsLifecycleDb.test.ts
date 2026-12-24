@@ -1,3 +1,4 @@
+import { seedApprovedShareCapital } from './helpers/shareholderFixtures';
 import './helpers/apiClient';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -342,6 +343,7 @@ test('NidhiCore Complete FD & RD Lifecycle Migrated DB Suite (DEP-A through DEP-
   });
 
   // Fund & allot 15 canonical shares
+  await seedApprovedShareCapital(makerActor, checkerActor, day);
   const shareApp = await requestNidhiShares(makerActor, {
     idempotencyKey: `sh-app-${Date.now()}`,
     memberId: member.id,

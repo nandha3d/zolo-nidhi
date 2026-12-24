@@ -112,7 +112,15 @@ async function buildNidhiCustomerReportCsvBody(
     case 'SHARE_ALLOTMENT_AND_TRANSFER': {
       const [allotments, transfers] = await Promise.all([
         prisma.nidhiShareAllotment.findMany({
-          where: { ...scope, allotmentDate: { lte: asOfDay } },
+          where: {
+            ...scope,
+            allotmentDate: { lte: asOfDay },
+            event: {
+              ...scope,
+              businessDate: { lte: asOfDay },
+              OR: [{ reversal: { is: null } }, { reversal: { is: { ...scope, businessDate: { gt: asOfDay } } } }],
+            },
+          },
           orderBy: { allotmentDate: 'asc' },
           include: { memberProfile: { select: { memberNumber: true } } },
         }),
@@ -131,6 +139,7 @@ async function buildNidhiCustomerReportCsvBody(
           a.shareCount,
           a.paidAmount.toFixed(2),
           'ALLOTTED',
+          'ALLOTMENT',
         ]),
         ...transfers.map((t) => [
           'TRANSFER',
@@ -141,11 +150,12 @@ async function buildNidhiCustomerReportCsvBody(
           t.shares,
           '0.00',
           t.status,
+          t.reason.startsWith('TRANSMISSION [') ? 'TRANSMISSION' : 'TRANSFER',
         ]),
       ];
       return {
         filename: `nidhi-share-allotment-transfer-${asOf}.csv`,
-        csv: formatCsvRows(['type', 'date', 'memberOrFrom', 'refOrTo', 'rangeOrKey', 'shares', 'amount', 'status'], rows),
+        csv: formatCsvRows(['type', 'date', 'memberOrFrom', 'refOrTo', 'rangeOrKey', 'shares', 'amount', 'status', 'movementType'], rows),
       };
     }
     case 'DIVIDEND_REGISTER': {

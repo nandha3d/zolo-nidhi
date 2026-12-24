@@ -192,14 +192,22 @@
     padding: var(--space-sm) var(--space-md);
   }
 
-  .app-layout--workspace .topbar-left .breadcrumb {
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--text);
-}
+  .app-layout--workspace .topbar-left {
+    min-width: 0;
+    max-width: 100%;
+  }
 
-.app-layout--workspace .topbar-right {
+  .app-layout--workspace .topbar-left .breadcrumb {
+    flex-wrap: wrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .app-layout--workspace .topbar-left .breadcrumb > * {
+    min-width: 0;
+  }
+
+  .app-layout--workspace .topbar-right {
     justify-content: flex-start;
   }
 
@@ -1536,9 +1544,21 @@
   font-size: 0.835rem;
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
   text-decoration: none;
   transition: background var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+.nidhi-tab > span {
+  min-width: 0;
+}
+
+.nidhi-tab > :is(.material-icons-outlined, .nidhi-tab__count) {
+  flex-shrink: 0;
 }
 
 .nidhi-tab:hover {
@@ -2499,7 +2519,17 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.nidhi-notice__actions .btn {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .nidhi-notice__close {
@@ -7033,6 +7063,7 @@
 }
 
 .nidhi-compliance-quick-card__title {
+  overflow-wrap: anywhere;
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--text);

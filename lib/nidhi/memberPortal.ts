@@ -81,9 +81,112 @@ export async function getMemberPortalOverview(
 
 const serviceRequestSchema = z.object({
   requestId: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/),
-  kind: z.enum(['CONTACT_UPDATE', 'NOMINEE_CHANGE', 'STATEMENT_COPY', 'CLOSURE_REQUEST']),
+  kind: z.enum([
+    'CONTACT_UPDATE',
+    'NOMINEE_CHANGE',
+    'STATEMENT_COPY',
+    'CLOSURE_REQUEST',
+    'SHARE_CERTIFICATE_COPY',
+    'SHARE_TRANSFER_REQUEST',
+  ]),
   details: z.string().trim().min(4).max(255),
 }).strict();
+
+export async function getMemberPortalShares(
+  tenantId: string,
+  memberProfileId: string,
+  requestedMemberId?: string,
+) {
+  if (requestedMemberId && requestedMemberId !== memberProfileId) {
+    throw new Error('NIDHI_MEMBER_SCOPE_DENIED');
+  }
+  const member = await prisma.nidhiMemberProfile.findFirst({
+    where: { ...activePortalMemberScope(tenantId), id: memberProfileId },
+    select: { id: true, branchId: true, memberNumber: true },
+  });
+  if (!member) throw new Error('NIDHI_MEMBER_NOT_FOUND');
+
+  const scope = { tenantId, appType: NIDHI_APP_TYPE, branchId: member.branchId };
+  const entity = { tenantId, appType: NIDHI_APP_TYPE };
+  const [txAgg, transfersIn, transfersOut, certificates, obligations, shareTerms] = await Promise.all([
+    prisma.nidhiShareTransaction.aggregate({
+      where: { ...scope, memberProfileId: member.id, event: { ...scope, reversal: { is: null } } },
+      _sum: { shareCount: true },
+    }),
+    prisma.nidhiShareTransfer.aggregate({
+      where: { ...scope, toMemberId: member.id, status: 'EXECUTED' },
+      _sum: { shares: true },
+    }),
+    prisma.nidhiShareTransfer.aggregate({
+      where: { ...scope, fromMemberId: member.id, status: 'EXECUTED' },
+      _sum: { shares: true },
+    }),
+    prisma.nidhiShareCertificate.findMany({
+      where: { ...scope, memberProfileId: member.id, status: 'ACTIVE' },
+      orderBy: { issuedAt: 'desc' },
+      select: {
+        serialNumber: true,
+        distinctiveFrom: true,
+        distinctiveTo: true,
+        shareCount: true,
+        status: true,
+        issuedAt: true,
+        deliveryDueDate: true,
+        deliveredAt: true,
+      },
+    }),
+    prisma.nidhiPayoutObligation.findMany({
+      where: { ...entity, memberProfileId: member.id, sourceType: 'DIVIDEND' },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        grossAmount: true,
+        taxAmount: true,
+        netAmount: true,
+        status: true,
+        periodCutoff: true,
+      },
+    }),
+    prisma.nidhiShareTerms.findFirst({
+      where: { ...scope, approvedAt: { not: null } },
+      orderBy: { approvedAt: 'desc' },
+      select: { nominalValue: true },
+    }),
+  ]);
+
+  const shareCount = Math.max(
+    0,
+    (txAgg._sum.shareCount ?? 0) + (transfersIn._sum.shares ?? 0) - (transfersOut._sum.shares ?? 0),
+  );
+  const nominalValue = shareTerms?.nominalValue ?? null;
+  const paidUpNominal = nominalValue ? nominalValue.mul(shareCount).toFixed(2) : null;
+
+  return {
+    asOf: new Date().toISOString(),
+    memberNumber: member.memberNumber,
+    shareCount,
+    nominalValue: nominalValue ? nominalValue.toFixed(2) : null,
+    paidUpNominal,
+    executionAllowed: false as const,
+    certificates: certificates.map((c) => ({
+      serialNumber: c.serialNumber,
+      range: `${c.distinctiveFrom}-${c.distinctiveTo}`,
+      shareCount: c.shareCount,
+      status: c.status,
+      issuedAt: c.issuedAt.toISOString().slice(0, 10),
+      deliveryDueDate: c.deliveryDueDate ? c.deliveryDueDate.toISOString().slice(0, 10) : null,
+      deliveredAt: c.deliveredAt ? c.deliveredAt.toISOString().slice(0, 10) : null,
+    })),
+    dividends: obligations.map((o) => ({
+      id: o.id,
+      periodCutoff: o.periodCutoff.toISOString().slice(0, 10),
+      grossAmount: o.grossAmount.toFixed(2),
+      taxAmount: o.taxAmount.toFixed(2),
+      netAmount: o.netAmount.toFixed(2),
+      status: o.status,
+    })),
+  };
+}
 
 export async function submitMemberServiceRequest(
   tenantId: string,

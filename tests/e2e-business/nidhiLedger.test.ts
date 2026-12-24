@@ -1,3 +1,5 @@
+import { seedApprovedShareCapital, seedCertifiedDividendFacts, seedExistingDividendBatch } from './helpers/shareholderFixtures';
+import { dividendFiscalYearForDate } from '../../lib/nidhi/membership/dividendFiscalFacts';
 import { buildSyntheticPolicySourceRegister, seedSyntheticDepositCompliance } from './helpers/policyFixtures';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -516,6 +518,8 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
 
   await t.test('Gate C: bank-funded subscription and allotment commit once with an immutable share register', async () => {
     const request = { memberId: qualifiedMemberId, shareCount: 10, idempotencyKey: 'synthetic-share-payment' };
+    await assert.rejects(requestNidhiShares(makerActor, request), /NIDHI_SHARE_CAPITAL_UNVERIFIED/);
+    await seedApprovedShareCapital(makerActor, checkerActor, day);
     const application = await requestNidhiShares(makerActor, request);
     assert.equal(application.totalAmount.toFixed(2), '100.00');
     assert.equal((await requestNidhiShares(makerActor, request)).id, application.id);
@@ -1416,6 +1420,7 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
     await assert.rejects(approveNidhiWithholdingPolicy(makerActor, whPolicy.id), /NIDHI_POLICY_AUTHORITY_DENIED/);
     await approveNidhiWithholdingPolicy(checkerActor, whPolicy.id);
 
+    // The linked branch profile is historical so it contributes tax history without duplicating an active legal member.
     // The fixture's next accounting year is outside the live batch window. The
     // linked CIF's 1.00 withholding belongs to this April 1, the March 31 row does not.
     const crossBranch = { ...scope, branchId: south.id };
@@ -1423,7 +1428,7 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
       ...crossBranch, customerCode: 'TAX-ENTITY-LINK', name: 'Synthetic linked taxpayer', phone: '9000000077', pan: 'ABCDE1234F',
     } });
     const linkedProfile = await prisma.nidhiMemberProfile.create({ data: {
-      ...crossBranch, memberNumber: 'tax-entity-link', membershipStatus: 'approved', customerId: linked.id,
+      ...crossBranch, memberNumber: 'tax-entity-link', membershipStatus: 'exited', customerId: linked.id,
       dateOfBirth: new Date('1980-01-01'), evidenceHash: 'e'.repeat(64), makerId: maker.id, checkerId: checker.id,
     } });
     const nextYear = date.getUTCFullYear() + 1;
@@ -1712,7 +1717,8 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
     await assert.rejects(executeNidhiMemberExit(checkerActor, { ...blockedExit, decisionId: blockedDecision.id }),
       /NIDHI_MEMBER_EXIT_BLOCKED_ACTIVE_DEPOSITS/);
 
-    // 3. Share transfer between qualifiedMemberId and second approved member
+    // 3. Historical deposits cannot supply a proven inception baseline.
+    // Keep that transfer blocked and exercise a separately eligible member's transfer.
     const activeTerms = await prisma.nidhiShareTerms.findFirstOrThrow({
       where: { tenantId, appType, approvedAt: { not: null } },
       orderBy: { approvedAt: 'desc' },
@@ -1745,8 +1751,10 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
     const xferDec = await authorizeIntent('transferShares', qualifiedMemberId, shareTransferIntentRef(makerActor, xferInput));
     await assert.rejects(
       executeNidhiShareTransfer(checkerActor, { ...xferInput, decisionId: xferDec.id }),
-      /NIDHI_SHARE_TRANSFER_MINIMUM_HOLDING_BLOCKED/,
+      /NIDHI_SHARE_TRANSFER_BASELINE_MISSING/,
     );
+    assert.equal(await prisma.nidhiShareTransfer.count({ where: { ...scope, requestKey: xferInput.requestKey } }), 0);
+    assert.equal((await prisma.nidhiShareCertificate.findUniqueOrThrow({ where: { id: cert2.id } })).status, 'ACTIVE');
 
     const exit = {
       memberProfileId: m2.id, requestKey: 'exit-clear-001', exitType: 'VOLUNTARY_EXIT' as const,
@@ -1770,7 +1778,7 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
     await prisma.loan.update({ where: { id: crossBranchLoan.id }, data: { status: 'closed' } });
 
     const supplemental = await requestNidhiShares(makerActor, {
-      memberId: qualifiedMemberId, shareCount: 1, idempotencyKey: 'supplemental-dividend-share',
+      memberId: m3.id, shareCount: 1, idempotencyKey: 'supplemental-dividend-share',
     });
     const funding = shareSubscriptionDraft(supplemental, todayStr);
     const fundingDecision = await authorizePosting('allotShares', funding);
@@ -1778,19 +1786,24 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
     await postNidhiShareSubscription(checkerActor, matrix, supplemental.id, todayStr, fundingDecision.id, fundingLine.id);
     const resolution = 'b'.repeat(64);
     const allotmentDecision = await authorizePosting('allotShares', shareAllotmentDraft(supplemental, todayStr, resolution));
-    await allotNidhiShares(checkerActor, matrix, supplemental.id, todayStr, resolution, allotmentDecision.id);
-    const transfer = await executeNidhiShareTransfer(checkerActor, { ...xferInput, decisionId: xferDec.id });
+    const supplementalAllotment = await allotNidhiShares(checkerActor, matrix, supplemental.id, todayStr, resolution, allotmentDecision.id);
+    await issueOrReprintNidhiShareCertificate(checkerActor, { allotmentId: supplementalAllotment.id, serialNumber: 'CERT-SUPPLEMENTAL', templateVersion: 'v1' });
+    const eligibleTransfer = { ...xferInput, requestKey: 'xfer-proven-001', fromMemberId: m3.id };
+    const eligibleDecision = await authorizeIntent('transferShares', m3.id, shareTransferIntentRef(makerActor, eligibleTransfer));
+    const transfer = await executeNidhiShareTransfer(checkerActor, { ...eligibleTransfer, decisionId: eligibleDecision.id });
     assert.equal(transfer.makerId, maker.id);
-    assert.equal((await executeNidhiShareTransfer(checkerActor, { ...xferInput, decisionId: xferDec.id })).id, transfer.id);
-    await assert.rejects(executeNidhiShareTransfer(checkerActor, { ...xferInput, shares: 2, decisionId: xferDec.id }),
+    assert.equal((await executeNidhiShareTransfer(checkerActor, { ...eligibleTransfer, decisionId: eligibleDecision.id })).id, transfer.id);
+    await assert.rejects(executeNidhiShareTransfer(checkerActor, { ...eligibleTransfer, shares: 2, decisionId: eligibleDecision.id }),
       /NIDHI_SHARE_TRANSFER_REQUEST_CONFLICT/);
 
-    const fyCode = `FY${date.getUTCFullYear()}-${String((date.getUTCFullYear() + 1) % 100).padStart(2, '0')}`;
+    const fyCode = dividendFiscalYearForDate(todayStr);
     const dividendTerms = { fyCode, resolutionRef: 'br-2026-01', recordDate: todayStr, businessDate: todayStr,
       distributableProfit: '1000.00', dividendRatePct: '10.000000', statutoryCapPct: '25.000000',
       faceValue: '10.00', evidenceHash: 'c'.repeat(64) };
     await assert.rejects(quoteNidhiDividend(makerActor, { ...dividendTerms, dividendRatePct: '30.000000' }),
       /NIDHI_DIVIDEND_CAP_EXCEEDED/);
+    await assert.rejects(quoteNidhiDividend(makerActor, dividendTerms), /NIDHI_DIVIDEND_PROFIT_UNVERIFIED/);
+    dividendTerms.evidenceHash = await seedCertifiedDividendFacts(makerActor, checkerActor, todayStr, dividendTerms.distributableProfit, dividendTerms.resolutionRef);
     const dividend = await quoteNidhiDividend(makerActor, dividendTerms);
     assert.deepEqual(new Map(dividend.entitlements.map((row) => [row.memberProfileId, row.grossAmount])),
       new Map([[qualifiedMemberId, '10.00'], [m2.id, '1.00']]));
@@ -1802,7 +1815,7 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
     });
     const declaration = { ...dividendTerms, termsDecisionId: termsDecision.id, decisionId: posting.id };
     await assert.rejects(declareNidhiDividend(checkerActor, matrix, { ...declaration, distributableProfit: '999.00' }),
-      /NIDHI_LEDGER_POLICY_REQUIRED/);
+      /NIDHI_DIVIDEND_REQUEST_CONFLICT/);
     const [declared, dividendReplay] = await Promise.all([
       declareNidhiDividend(checkerActor, matrix, declaration), declareNidhiDividend(checkerActor, matrix, declaration),
     ]);
@@ -1816,16 +1829,20 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
 
     const dividendPayment = { declarationId: declared.id, memberProfileId: qualifiedMemberId,
       batchKey: 'dividend-member-payment', businessDate: todayStr, taxAmount: '2.00', evidenceHash: 'd'.repeat(64) };
-    const [batch, repeatedBatch] = await Promise.all([
-      createNidhiDividendPayoutBatch(makerActor, dividendPayment),
-      createNidhiDividendPayoutBatch(makerActor, dividendPayment),
-    ]);
+    const beforeDividendBatches = await prisma.nidhiPayoutBatch.count({ where: scope });
+    const beforeDividendObligations = await prisma.nidhiPayoutObligation.count({ where: scope });
+    await assert.rejects(createNidhiDividendPayoutBatch(makerActor, dividendPayment), /NIDHI_DIVIDEND_TAX_POLICY_REQUIRED/);
+    assert.equal(await prisma.nidhiPayoutBatch.count({ where: scope }), beforeDividendBatches);
+    assert.equal(await prisma.nidhiPayoutObligation.count({ where: scope }), beforeDividendObligations);
+    // Historical dividend obligations remain payable. The production-facing service cannot create one without a reviewed tax policy.
+    const batch = await seedExistingDividendBatch(makerActor, dividendPayment);
+    const repeatedBatch = await createNidhiDividendPayoutBatch(makerActor, dividendPayment);
     assert.equal(batch.id, repeatedBatch.id);
     assert.equal(batch.totalNet.toFixed(2), '8.00');
     await assert.rejects(createNidhiDividendPayoutBatch(makerActor, { ...dividendPayment, taxAmount: '0.00' }),
       /NIDHI_PAYOUT_BATCH_CONFLICT/);
     await assert.rejects(createNidhiDividendPayoutBatch(makerActor, { ...dividendPayment, batchKey: 'duplicate-dividend' }),
-      /NIDHI_DIVIDEND_OBLIGATION_EXISTS/);
+      /NIDHI_DIVIDEND_TAX_POLICY_REQUIRED/);
     const batchApproval = await authorizeIntent('payDividend', batch.id, nidhiPayoutBatchIntentRef(makerActor, batch));
     await approveNidhiPayoutBatch(checkerActor, batch.id, batch.payloadHash, batchApproval.id);
     const attempt = batch.attempts[0];
@@ -1861,6 +1878,15 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
       /NIDHI_MEMBER_EXIT_BLOCKED_PENDING_DIVIDEND/);
     const clearExit = { ...exit, memberProfileId: m3.id };
     const clearDecision = await authorizeIntent('exitMembership', m3.id, memberExitIntentRef(makerActor, clearExit));
+    await assert.rejects(executeNidhiMemberExit(checkerActor, { ...clearExit, decisionId: clearDecision.id }), /NIDHI_MEMBER_EXIT_MINIMUM_MEMBER_COUNT_BLOCKED/);
+    // Seed distinct synthetic legal members to exercise the permitted exit boundary at 201.
+    const activeMembers = await prisma.nidhiMemberProfile.count({ where: { tenantId, appType, membershipStatus: 'approved' } });
+    const extra = Array.from({ length: 201 - activeMembers }, (_, index) => {
+      const suffix = String(index).padStart(4, '0');
+      return { id: `floor-cif-${suffix}`, customerCode: `FLOOR-${suffix}`, name: `Synthetic floor member ${suffix}`, phone: `98765${suffix}0`, pan: `ZTEST${suffix}A` };
+    });
+    await prisma.customer.createMany({ data: extra.map((customer) => ({ ...scope, ...customer, kycStatus: 'verified', kycVerifiedAt: new Date(), kycVerifiedById: checker.id })) });
+    await prisma.nidhiMemberProfile.createMany({ data: extra.map((customer) => ({ ...scope, customerId: customer.id, memberNumber: customer.customerCode, membershipStatus: 'approved', dateOfBirth: new Date('1990-01-01'), evidenceHash: 'f'.repeat(64), makerId: maker.id, checkerId: checker.id })) });
     const [exited, replay] = await Promise.all([
       executeNidhiMemberExit(checkerActor, { ...clearExit, decisionId: clearDecision.id }),
       executeNidhiMemberExit(checkerActor, { ...clearExit, decisionId: clearDecision.id }),

@@ -24,6 +24,7 @@ import {
 } from '@/components/nidhi/ui';
 import ShareCertificateTemplate, { type ShareCertificateViewModel } from '@/components/nidhi/ShareCertificateTemplate';
 import type { en } from '@/i18n/en';
+import type { NidhiCorporateActionCapability } from '@/lib/nidhi/membership/corporateActionCapabilities';
 import { NIDHI_CUSTOMER_MEMBERS_PATH, NIDHI_CUSTOMER_SHARES_API_PATH } from '@/lib/nidhi/edition';
 
 import { SHARE_PAYMENT_CONDITIONS } from '@/lib/nidhi/membership/onboardingContract';
@@ -148,6 +149,9 @@ type SharesData = {
     companyAddress?: string | null;
     status: string;
     issuedAt: string;
+    deliveryDueDate?: string | null;
+    deliveredAt?: string | null;
+    deliveryOverdue?: boolean;
   }[];
   transfers: {
     id: string;
@@ -167,6 +171,44 @@ type SharesData = {
     status: string;
     recordDate: string;
   }[];
+  dividendFacts: { fyCode: string; profit: string; cap: string; faceValue: string; businessDate: string } | null;
+  corporateActionCapabilities: NidhiCorporateActionCapability[];
+  corporateActions?: {
+    id: string;
+    kind: string;
+    status: string;
+    revision: number;
+    recordDate: string | null;
+    effectiveDate: string | null;
+    createdAt: string;
+  }[];
+  corporateMeetings?: {
+    id: string;
+    meetingType: string;
+    title: string;
+    meetingDate: string;
+    quorumRequired: number;
+    attendeesPresent: number | null;
+    status: string;
+    certifiedAt: string | null;
+  }[];
+  filingObligations?: {
+    id: string;
+    sourceType: string;
+    sourceId: string;
+    formCandidate: string;
+    dueDate: string | null;
+    status: string;
+    acknowledgementRef: string | null;
+    verifiedAt: string | null;
+  }[];
+  jointHolders?: {
+    id: string;
+    folioMemberProfileId: string;
+    jointMemberProfileId: string;
+    holderOrder: number;
+    effectiveFrom: string;
+  }[];
   exits: {
     id: string;
     requestKey: string;
@@ -177,6 +219,8 @@ type SharesData = {
   }[];
   authorizedCapital: {
     issuedShares: number;
+    fundedUnallottedShares: number;
+    headroomShares: number | null;
     current: {
       id: string;
       authorizedShares: number;
@@ -196,7 +240,7 @@ type SharesData = {
 
 type CertificatePreview = ShareCertificateViewModel;
 
-type SharesTab = 'applications' | 'holdings' | 'transfers' | 'dividends' | 'governance' | 'terms';
+type SharesTab = 'applications' | 'holdings' | 'transfers' | 'dividends' | 'corporate' | 'governance' | 'terms';
 
 function normalizeSharesTab(raw?: string): SharesTab {
   switch (raw) {
@@ -204,6 +248,7 @@ function normalizeSharesTab(raw?: string): SharesTab {
     case 'holdings':
     case 'transfers':
     case 'dividends':
+    case 'corporate':
     case 'governance':
     case 'terms':
       return raw;
@@ -262,20 +307,138 @@ export default function CustomerSharesClient({
   const [userSelectedAppId, setUserSelectedAppId] = useState<string | null>(null);
   const selectedAppId = userSelectedAppId ?? initialAppId ?? data.applications[0]?.id ?? '';
   const setSelectedAppId = (id: string) => setUserSelectedAppId(id);
-  const decisionDate = businessDate;
   const transferKey = useWorkflowRequestKey();
   const wizardSubmitKey = useWorkflowRequestKey();
   const [transferFromId, setTransferFromId] = useState(data.approvedMembers[0]?.id ?? '');
   const [transferToId, setTransferToId] = useState(data.approvedMembers[1]?.id ?? '');
   const [transferShares, setTransferShares] = useState('');
   const [transferReason, setTransferReason] = useState('');
-  const [divFyCode, setDivFyCode] = useState('');
   const [divResolutionRef, setDivResolutionRef] = useState('');
   const [divRecordDate, setDivRecordDate] = useState(businessDate);
-  const [divProfit, setDivProfit] = useState('');
   const [divRatePct, setDivRatePct] = useState('');
-  const [divCapPct, setDivCapPct] = useState('');
-  const [divFaceValue, setDivFaceValue] = useState(data.shareTerms?.nominalValue ?? '');
+  const [dividendWorkbench, setDividendWorkbench] = useState<Array<{
+    id: string;
+    fyCode: string;
+    resolutionRef: string;
+    declaredGross: string;
+    settledGross: string;
+    settledTax: string;
+    settledNet: string;
+    outstandingGross: string;
+    entitlementsWithoutObligation: number;
+    daysSinceDeclaration: number;
+    candidateMilestone: string;
+  }> | null>(null);
+  const [caPreviewKind, setCaPreviewKind] = useState<'BONUS' | 'SUBDIVISION' | 'CONSOLIDATION' | 'AUTHORIZED_CAPITAL' | null>(null);
+  const [caRecordDate, setCaRecordDate] = useState(businessDate);
+  const [caRatioNum, setCaRatioNum] = useState('1');
+  const [caRatioDen, setCaRatioDen] = useState('2');
+  const [caReserveAmt, setCaReserveAmt] = useState('');
+  const [caReserveKind, setCaReserveKind] = useState<'FREE_RESERVE' | 'SECURITIES_PREMIUM' | 'CAPITAL_REDEMPTION_RESERVE' | 'REVALUATION'>('FREE_RESERVE');
+  const [caNewNominal, setCaNewNominal] = useState('');
+  const [caProposedShares, setCaProposedShares] = useState('');
+  const [caPreviewResult, setCaPreviewResult] = useState<{
+    kind: string;
+    status: string;
+    blockers: string[];
+    totalCurrentShares?: number;
+    totalNewShares?: number;
+    totalBonusShares?: number;
+    totalWholeNewShares?: number;
+    headroomAfterShares?: number;
+    journalPreview?: Array<{ account: string; side: string; amountPaise: string }>;
+    allocations?: Array<{ ref: string; currentShares: number; newShares: number; bonusShares?: number; hasFraction?: boolean }>;
+  } | null>(null);
+  const [caPreviewError, setCaPreviewError] = useState<string | null>(null);
+  const [transferQuote, setTransferQuote] = useState<{
+    before: { holding: number };
+    after: { holding: number };
+    statutoryAvailable: number;
+    companyPolicyBlocked: boolean;
+    status: string;
+    blockers: string[];
+    perObligation: Array<{ ref: string; kind: string; inceptionDate: string; baseline: number | null; outbound: number; remaining: number | null }>;
+  } | null>(null);
+  const dividendFacts = data.dividendFacts;
+
+  const PREVIEWABLE_CA_KINDS = new Set(['BONUS', 'SUBDIVISION', 'CONSOLIDATION', 'AUTHORIZED_CAPITAL']);
+
+  async function callShareReadCommand<T>(payload: Record<string, unknown>): Promise<T> {
+    const res = await fetch(NIDHI_CUSTOMER_SHARES_API_PATH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Branch-Id': activeBranchId },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || json?.error || !json?.data) {
+      throw new Error(typeof json?.error === 'string' ? json.error : copy.readError);
+    }
+    return json.data as T;
+  }
+
+  function buildCaPreviewPayload(): Record<string, unknown> | null {
+    if (!caPreviewKind) return null;
+    if (caPreviewKind === 'BONUS') {
+      return {
+        kind: 'BONUS',
+        recordDate: caRecordDate,
+        ratioNumerator: Number(caRatioNum),
+        ratioDenominator: Number(caRatioDen),
+        eligibleReserveAmount: caReserveAmt.trim() || null,
+        reserveKind: caReserveKind,
+      };
+    }
+    if (caPreviewKind === 'SUBDIVISION' || caPreviewKind === 'CONSOLIDATION') {
+      return { kind: caPreviewKind, recordDate: caRecordDate, newNominalValue: caNewNominal.trim() };
+    }
+    return { kind: 'AUTHORIZED_CAPITAL', effectiveDate: caRecordDate, proposedShares: Number(caProposedShares) };
+  }
+
+  async function runCaPreview() {
+    const payload = buildCaPreviewPayload();
+    if (!payload) return;
+    setCaPreviewError(null);
+    setCaPreviewResult(null);
+    try {
+      const result = await callShareReadCommand<NonNullable<typeof caPreviewResult>>({
+        command: 'previewCorporateAction',
+        payload,
+      });
+      setCaPreviewResult(result);
+    } catch (err) {
+      setCaPreviewError(err instanceof Error ? err.message : copy.readError);
+    }
+  }
+
+  async function loadDividendWorkbench() {
+    try {
+      const result = await callShareReadCommand<{ declarations: NonNullable<typeof dividendWorkbench> }>({
+        command: 'getDividendWorkbench',
+      });
+      setDividendWorkbench(result.declarations);
+    } catch (err) {
+      setNotice({ error: true, message: err instanceof Error ? err.message : copy.readError });
+    }
+  }
+
+  async function runTransferQuote() {
+    if (!transferFromId || !transferToId || !transferShares.trim()) return;
+    try {
+      const result = await callShareReadCommand<NonNullable<typeof transferQuote>>({
+        command: 'quoteShareTransfer',
+        fromMemberId: transferFromId,
+        toMemberId: transferToId,
+        shares: Number(transferShares),
+      });
+      setTransferQuote(result);
+    } catch (err) {
+      setNotice({ error: true, message: err instanceof Error ? err.message : copy.readError });
+    }
+  }
+  const divFyCode = dividendFacts?.fyCode ?? '';
+  const divProfit = dividendFacts?.profit ?? '';
+  const divCapPct = dividendFacts?.cap ?? '';
+  const divFaceValue = dividendFacts?.faceValue ?? '';
 
   const numbers = new Intl.NumberFormat('en-IN');
   const creditBankLines = useMemo(
@@ -614,6 +777,15 @@ export default function CustomerSharesClient({
     },
     { key: 'serial', label: copy.customerCertificateLabel, sortValue: (c) => c.serialNumber, render: (c) => `${c.serialNumber} (${c.range})` },
     { key: 'shares', label: copy.customerShareCountLabel, align: 'right', render: (c) => numbers.format(c.shareCount) },
+    {
+      key: 'delivery',
+      label: copy.caCertDeliveryDueLabel,
+      render: (c) => c.deliveredAt
+        ? <StatusBadge status="ACTIVE" tone="success" label={`${copy.caCertDelivered} (${c.deliveredAt})`} />
+        : c.deliveryOverdue
+          ? <StatusBadge status="OVERDUE" tone="danger" label={`${copy.caCertDeliveryOverdue} (${c.deliveryDueDate ?? '—'})`} />
+          : <StatusBadge status="PENDING" tone="warning" label={`${copy.caCertUndelivered}${c.deliveryDueDate ? ` (${c.deliveryDueDate})` : ''}`} />,
+    },
     { key: 'status', label: copy.statusLabel, render: (c) => <StatusBadge status={c.status} /> },
     {
       key: 'actions',
@@ -682,10 +854,61 @@ export default function CustomerSharesClient({
           { id: 'holdings', label: copy.customerCertificateLabel, count: data.certificates.length, icon: 'workspace_premium' },
           { id: 'transfers', label: copy.customerShareTransferTitle, count: data.transfers.length, icon: 'swap_horiz' },
           { id: 'dividends', label: copy.dividendPayments, count: data.dividends.length, icon: 'payments' },
+          { id: 'corporate', label: copy.caCatalogTitle, icon: 'account_balance' },
           { id: 'governance', label: copy.customerSharesGovernanceTab, icon: 'verified_user' },
           { id: 'terms', label: copy.customerShareTermsTitle, icon: 'policy' },
         ]}
       />
+
+      {activeTab === 'corporate' && (
+        <div className="workspace-stack">
+          <PanelCard title={copy.caCatalogTitle} subtitle={copy.caCatalogDescription} icon="account_balance" variant="tinted" size="md">
+            <DataTable copy={copy} rows={data.corporateActionCapabilities} rowKey={(action) => action.kind} caption={copy.caCatalogTitle}
+              columns={[
+                { key: 'action', label: copy.caActionLabel, render: (action) => copy[action.titleKey] },
+                { key: 'status', label: copy.statusLabel, render: (action) => <StatusBadge status={action.status} label={action.status === 'PROHIBITED' ? copy.caProhibited : copy.wp28CheckReviewRequired} /> },
+                { key: 'requirements', label: copy.caPrerequisitesLabel, render: (action) => copy[action.prerequisiteKey] },
+                {
+                  key: 'actions',
+                  label: copy.customerActionsLabel,
+                  render: (action) => PREVIEWABLE_CA_KINDS.has(action.kind) ? (
+                    <ActionButton
+                      type="button"
+                      variant="outline-pill"
+                      size="sm"
+                      icon="preview"
+                      onClick={() => {
+                        setCaPreviewKind(action.kind as 'BONUS' | 'SUBDIVISION' | 'CONSOLIDATION' | 'AUTHORIZED_CAPITAL');
+                        setCaPreviewResult(null);
+                        setCaPreviewError(null);
+                      }}
+                    >
+                      {copy.caPreviewAction}
+                    </ActionButton>
+                  ) : null,
+                },
+              ]} emptyTitle={copy.customerNone} />
+          </PanelCard>
+          {(data.corporateActions?.length ?? 0) > 0 && (
+            <PanelCard title={copy.caDraftsTitle} icon="history" variant="elevated" size="md">
+              <DataTable
+                copy={copy}
+                rows={data.corporateActions ?? []}
+                rowKey={(row) => row.id}
+                caption={copy.caDraftsTitle}
+                columns={[
+                  { key: 'kind', label: copy.caActionLabel, render: (row) => row.kind },
+                  { key: 'status', label: copy.statusLabel, render: (row) => <StatusBadge status={row.status} /> },
+                  { key: 'revision', label: 'Rev', align: 'right', render: (row) => row.revision },
+                  { key: 'recordDate', label: copy.opsValueDate, render: (row) => row.recordDate ?? row.effectiveDate ?? '—' },
+                  { key: 'createdAt', label: copy.uiAsOfLabel, render: (row) => row.createdAt },
+                ]}
+                emptyTitle={copy.customerNone}
+              />
+            </PanelCard>
+          )}
+        </div>
+      )}
 
       {activeTab === 'applications' && (
         <div className="workspace-stack">
@@ -773,8 +996,9 @@ export default function CustomerSharesClient({
       )}
 
       {activeTab === 'dividends' && (
-        <section aria-labelledby="customer-dividend-list-title">
+        <section aria-labelledby="customer-dividend-list-title" className="workspace-stack">
           <h2 id="customer-dividend-list-title" className="sr-only">{copy.dividendPayments}</h2>
+          {!dividendFacts && reviewerRole && <InlineNotice tone="warning" message={copy.customerDividendProfitReviewNotice} />}
           <DataTable
             copy={copy}
             rows={data.dividends}
@@ -794,6 +1018,16 @@ export default function CustomerSharesClient({
                 >
                   {copy.customerDeclareDividendBtn}
                 </ActionButton>
+                <ActionButton
+                  type="button"
+                  variant="outline-pill"
+                  size="sm"
+                  icon="fact_check"
+                  disabled={!ready}
+                  onClick={() => void loadDividendWorkbench()}
+                >
+                  {copy.caDividendWorkbenchTitle}
+                </ActionButton>
                 {reviewerRole === 'maker' && data.dividends.length > 0 && (
                   <ActionButton
                     type="button"
@@ -809,6 +1043,24 @@ export default function CustomerSharesClient({
               </div>
             ) : undefined}
           />
+          {dividendWorkbench && (
+            <PanelCard title={copy.caDividendWorkbenchTitle} icon="fact_check" variant="tinted" size="md">
+              <DataTable
+                copy={copy}
+                rows={dividendWorkbench}
+                rowKey={(row) => row.id}
+                caption={copy.caDividendWorkbenchTitle}
+                columns={[
+                  { key: 'ref', label: copy.dividendEntitlement, render: (row) => `${row.fyCode} · ${row.resolutionRef}` },
+                  { key: 'declared', label: copy.dividendGross, align: 'right', render: (row) => row.declaredGross },
+                  { key: 'settled', label: copy.statusLabel, align: 'right', render: (row) => row.settledGross },
+                  { key: 'outstanding', label: copy.caDividendOutstandingLabel, align: 'right', render: (row) => row.outstandingGross },
+                  { key: 'milestone', label: copy.caDividendAgingLabel, render: (row) => <StatusBadge status={row.candidateMilestone === 'SETTLED' ? 'ACTIVE' : 'REVIEW_REQUIRED'} label={`${row.daysSinceDeclaration}d · ${row.candidateMilestone}`} /> },
+                ]}
+                emptyTitle={copy.dividendNoEntitlements}
+              />
+            </PanelCard>
+          )}
         </section>
       )}
 
@@ -823,6 +1075,10 @@ export default function CustomerSharesClient({
           applications={data.applications}
           approvedMembers={data.approvedMembers}
           bankLines={data.bankLines}
+          corporateMeetings={data.corporateMeetings ?? []}
+          filingObligations={data.filingObligations ?? []}
+          jointHolders={data.jointHolders ?? []}
+          activeBranchId={activeBranchId}
           sendShareCommand={sendShareCommand}
         />
       )}
@@ -1268,6 +1524,42 @@ export default function CustomerSharesClient({
                 <input name="xferReason" className="form-control" value={transferReason} onChange={(e) => setTransferReason(e.target.value)} />
               </label>
             </div>
+            <div className="workspace-row-actions">
+              <ActionButton type="button" variant="outline-pill" size="sm" icon="calculate" onClick={() => void runTransferQuote()}>
+                {copy.caPreviewAction}
+              </ActionButton>
+            </div>
+            {transferQuote && (
+              <PanelCard title={copy.caPreviewAction} variant="tinted" size="sm">
+                <MetricStrip
+                  size="sm"
+                  items={[
+                    { id: 'before', label: copy.customerShareCountLabel, value: String(transferQuote.before.holding), icon: 'account_balance_wallet' },
+                    { id: 'avail', label: copy.statusLabel, value: String(transferQuote.statutoryAvailable), icon: 'verified' },
+                    { id: 'after', label: copy.ph2CapitalHeadroomLabel, value: String(transferQuote.after.holding), icon: 'swap_horiz' },
+                  ]}
+                  ariaLabel={copy.customerShareTransferTitle}
+                />
+                {transferQuote.perObligation.length > 0 && (
+                  <DataTable
+                    copy={copy}
+                    rows={transferQuote.perObligation}
+                    rowKey={(o) => o.ref}
+                    caption={copy.customerShareTransferTitle}
+                    columns={[
+                      { key: 'ref', label: copy.opsRequestRef, render: (o) => `${o.ref} (${o.kind})` },
+                      { key: 'baseline', label: copy.customerShareCountLabel, align: 'right', render: (o) => o.baseline ?? '—' },
+                      { key: 'outbound', label: copy.customerShareTransferTitle, align: 'right', render: (o) => o.outbound },
+                      { key: 'remaining', label: copy.ph2CapitalHeadroomLabel, align: 'right', render: (o) => o.remaining ?? '—' },
+                    ]}
+                    emptyTitle={copy.customerNone}
+                  />
+                )}
+                {transferQuote.blockers.length > 0 && (
+                  <InlineNotice tone="warning" message={transferQuote.blockers.join(', ')} />
+                )}
+              </PanelCard>
+            )}
             {transferKey.trim() && transferFromId && transferToId && transferShares.trim() && (
               <EmbeddedComplianceSubmitter
                 copy={copy}
@@ -1303,7 +1595,9 @@ export default function CustomerSharesClient({
         size="lg"
         closeLabel={copy.uiClose}
       >
-        {reviewerRole === 'checker' ? (
+        {!dividendFacts ? (
+          <InlineNotice tone="warning" message={copy.customerDividendProfitReviewNotice} />
+        ) : reviewerRole === 'checker' ? (
           <form
             className="nidhi-modal-grid-3"
             onSubmit={(e) =>
@@ -1324,14 +1618,14 @@ export default function CustomerSharesClient({
               )
             }
           >
-            <label className="workspace-field"><span>{copy.customerFyCodeLabel}</span><input name="fyCode" className="form-control" required /></label>
+            <label className="workspace-field"><span>{copy.customerFyCodeLabel}</span><input name="fyCode" className="form-control" value={divFyCode} readOnly required /></label>
             <label className="workspace-field"><span>{copy.opsRequestRef}</span><input name="resolutionRef" className="form-control" required /></label>
             <label className="workspace-field"><span>{copy.opsValueDate}</span><input name="recordDate" type="date" className="form-control" defaultValue={businessDate} required /></label>
-            <label className="workspace-field"><span>{copy.opsValueDate}</span><input name="businessDate" type="date" className="form-control" defaultValue={businessDate} required /></label>
-            <label className="workspace-field"><span>{copy.customerDistributableProfitLabel}</span><input name="distributableProfit" className="form-control" required /></label>
+            <label className="workspace-field"><span>{copy.opsValueDate}</span><input name="businessDate" type="date" className="form-control" value={dividendFacts.businessDate} readOnly required /></label>
+            <label className="workspace-field"><span>{copy.customerCertifiedDividendProfitLabel}</span><input name="distributableProfit" className="form-control" value={divProfit} readOnly required /></label>
             <label className="workspace-field"><span>{copy.customerDividendRatePctLabel}</span><input name="dividendRatePct" className="form-control" required /></label>
-            <label className="workspace-field"><span>{copy.customerStatutoryCapPctLabel}</span><input name="statutoryCapPct" className="form-control" required /></label>
-            <label className="workspace-field"><span>{copy.customerShareNominalValue}</span><input name="faceValue" className="form-control" defaultValue={data.shareTerms?.nominalValue ?? ''} required /></label>
+            <label className="workspace-field"><span>{copy.customerStatutoryCapPctLabel}</span><input name="statutoryCapPct" className="form-control" value={divCapPct} readOnly required /></label>
+            <label className="workspace-field"><span>{copy.customerShareNominalValue}</span><input name="faceValue" className="form-control" value={divFaceValue} readOnly required /></label>
             <div className="workspace-form-actions nidhi-span-all">
               <button type="button" className="btn btn-secondary" onClick={() => setDeclareDivModalOpen(false)}>{copy.uiCancel}</button>
               <button type="submit" className="btn btn-primary" disabled={busy || !ready}>{copy.customerDeclareDividendBtn}</button>
@@ -1340,13 +1634,13 @@ export default function CustomerSharesClient({
         ) : (
           <div className="workspace-stack">
             <div className="nidhi-modal-grid-3">
-              <label className="workspace-field"><span>{copy.customerFyCodeLabel}</span><input name="divFyCode" className="form-control" value={divFyCode} onChange={(e) => setDivFyCode(e.target.value)} /></label>
+              <label className="workspace-field"><span>{copy.customerFyCodeLabel}</span><input name="divFyCode" className="form-control" value={divFyCode} readOnly /></label>
               <label className="workspace-field"><span>{copy.opsRequestRef}</span><input name="divResolutionRef" className="form-control" value={divResolutionRef} onChange={(e) => setDivResolutionRef(e.target.value)} /></label>
               <label className="workspace-field"><span>{copy.opsValueDate}</span><input name="divRecordDate" type="date" className="form-control" value={divRecordDate} onChange={(e) => setDivRecordDate(e.target.value)} /></label>
-              <label className="workspace-field"><span>{copy.customerDistributableProfitLabel}</span><input name="divProfit" className="form-control" value={divProfit} onChange={(e) => setDivProfit(e.target.value)} /></label>
+              <label className="workspace-field"><span>{copy.customerCertifiedDividendProfitLabel}</span><input name="divProfit" className="form-control" value={divProfit} readOnly /></label>
               <label className="workspace-field"><span>{copy.customerDividendRatePctLabel}</span><input name="divRatePct" className="form-control" value={divRatePct} onChange={(e) => setDivRatePct(e.target.value)} /></label>
-              <label className="workspace-field"><span>{copy.customerStatutoryCapPctLabel}</span><input name="divCapPct" className="form-control" value={divCapPct} onChange={(e) => setDivCapPct(e.target.value)} /></label>
-              <label className="workspace-field"><span>{copy.customerShareNominalValue}</span><input name="divFaceValue" className="form-control" value={divFaceValue} onChange={(e) => setDivFaceValue(e.target.value)} /></label>
+              <label className="workspace-field"><span>{copy.customerStatutoryCapPctLabel}</span><input name="divCapPct" className="form-control" value={divCapPct} readOnly /></label>
+              <label className="workspace-field"><span>{copy.customerShareNominalValue}</span><input name="divFaceValue" className="form-control" value={divFaceValue} readOnly /></label>
             </div>
             {divFyCode.trim() && divResolutionRef.trim() && divProfit.trim() && (
               <EmbeddedComplianceSubmitter
@@ -1361,7 +1655,7 @@ export default function CustomerSharesClient({
                   fyCode: divFyCode.trim(),
                   resolutionRef: divResolutionRef.trim(),
                   recordDate: divRecordDate,
-                  businessDate: decisionDate,
+                  businessDate: dividendFacts.businessDate,
                   distributableProfit: divProfit.trim(),
                   dividendRatePct: divRatePct.trim(),
                   statutoryCapPct: divCapPct.trim(),
@@ -1379,6 +1673,134 @@ export default function CustomerSharesClient({
       </ModalDialog>
 
       <ModalDialog
+        open={caPreviewKind !== null}
+        onClose={() => setCaPreviewKind(null)}
+        title={`${copy.caPreviewDialogTitle}${caPreviewKind ? ` · ${caPreviewKind}` : ''}`}
+        icon="account_balance"
+        size="lg"
+        closeLabel={copy.uiClose}
+      >
+        <div className="workspace-stack">
+          <InlineNotice tone="warning" message={copy.caPreviewNoExecutionNotice} />
+          <div className="nidhi-modal-grid-3">
+            <label className="workspace-field">
+              <span>{copy.opsValueDate}</span>
+              <input type="date" className="form-control" value={caRecordDate} onChange={(e) => setCaRecordDate(e.target.value)} />
+            </label>
+            {caPreviewKind === 'BONUS' && (
+              <>
+                <label className="workspace-field">
+                  <span>{copy.caRatioNumerator}</span>
+                  <input type="number" min={1} className="form-control" value={caRatioNum} onChange={(e) => setCaRatioNum(e.target.value)} />
+                </label>
+                <label className="workspace-field">
+                  <span>{copy.caRatioDenominator}</span>
+                  <input type="number" min={1} className="form-control" value={caRatioDen} onChange={(e) => setCaRatioDen(e.target.value)} />
+                </label>
+                <label className="workspace-field">
+                  <span>{copy.caEligibleReserveAmount}</span>
+                  <input className="form-control" value={caReserveAmt} onChange={(e) => setCaReserveAmt(e.target.value)} />
+                </label>
+                <label className="workspace-field">
+                  <span>{copy.caReserveKindLabel}</span>
+                  <select className="form-control" value={caReserveKind} onChange={(e) => setCaReserveKind(e.target.value as typeof caReserveKind)}>
+                    <option value="FREE_RESERVE">FREE_RESERVE</option>
+                    <option value="SECURITIES_PREMIUM">SECURITIES_PREMIUM</option>
+                    <option value="CAPITAL_REDEMPTION_RESERVE">CAPITAL_REDEMPTION_RESERVE</option>
+                    <option value="REVALUATION">REVALUATION</option>
+                  </select>
+                </label>
+              </>
+            )}
+            {(caPreviewKind === 'SUBDIVISION' || caPreviewKind === 'CONSOLIDATION') && (
+              <label className="workspace-field">
+                <span>{copy.caNewNominalValue}</span>
+                <input className="form-control" value={caNewNominal} onChange={(e) => setCaNewNominal(e.target.value)} />
+              </label>
+            )}
+            {caPreviewKind === 'AUTHORIZED_CAPITAL' && (
+              <label className="workspace-field">
+                <span>{copy.customerAuthorizedSharesLabel}</span>
+                <input type="number" min={1} className="form-control" value={caProposedShares} onChange={(e) => setCaProposedShares(e.target.value)} />
+              </label>
+            )}
+          </div>
+          <div className="workspace-row-actions">
+            <ActionButton type="button" variant="primary-pill" size="sm" icon="preview" onClick={() => void runCaPreview()}>
+              {copy.caPreviewAction}
+            </ActionButton>
+            {reviewerRole === 'maker' && caPreviewResult && (
+              <ActionButton
+                type="button"
+                variant="outline-pill"
+                size="sm"
+                icon="save"
+                disabled={busy || !ready}
+                onClick={() => {
+                  const payload = buildCaPreviewPayload();
+                  if (!payload) return;
+                  const key = `ca-${caPreviewKind?.toLowerCase()}-${Date.now().toString(36)}`;
+                  void sendShareCommand({ command: 'createCorporateActionDraft', idempotencyKey: key, payload }, () => setCaPreviewKind(null));
+                }}
+              >
+                {copy.caPreviewSaveDraft}
+              </ActionButton>
+            )}
+          </div>
+          {caPreviewError && <InlineNotice tone="danger" message={caPreviewError} />}
+          {caPreviewResult && (
+            <div className="workspace-stack">
+              <MetricStrip
+                size="sm"
+                items={[
+                  { id: 'status', label: copy.statusLabel, value: caPreviewResult.status, icon: 'rule' },
+                  { id: 'before', label: copy.customerShareCountLabel, value: String(caPreviewResult.totalCurrentShares ?? 0), icon: 'inventory_2' },
+                  { id: 'after', label: copy.ph2CapitalHeadroomLabel, value: String(caPreviewResult.totalNewShares ?? caPreviewResult.totalWholeNewShares ?? caPreviewResult.headroomAfterShares ?? 0), icon: 'trending_up' },
+                ]}
+                ariaLabel={copy.caPreviewDialogTitle}
+              />
+              {caPreviewResult.blockers.length > 0 && (
+                <InlineNotice tone="danger" message={caPreviewResult.blockers.join(', ')} />
+              )}
+              {(caPreviewResult.journalPreview?.length ?? 0) > 0 && (
+                <PanelCard title={copy.caJournalPreviewTitle} variant="tinted" size="sm">
+                  <DataTable
+                    copy={copy}
+                    rows={caPreviewResult.journalPreview ?? []}
+                    rowKey={(row) => `${row.account}-${row.side}`}
+                    caption={copy.caJournalPreviewTitle}
+                    columns={[
+                      { key: 'account', label: copy.caActionLabel, render: (row) => row.account },
+                      { key: 'side', label: copy.statusLabel, render: (row) => row.side },
+                      { key: 'paise', label: copy.customerShareNominalValue, align: 'right', render: (row) => row.amountPaise },
+                    ]}
+                    emptyTitle={copy.customerNone}
+                  />
+                </PanelCard>
+              )}
+              {(caPreviewResult.allocations?.length ?? 0) > 0 && (
+                <PanelCard title={copy.caAllocationsTitle} variant="elevated" size="sm">
+                  <DataTable
+                    copy={copy}
+                    rows={caPreviewResult.allocations ?? []}
+                    rowKey={(row) => row.ref}
+                    caption={copy.caAllocationsTitle}
+                    columns={[
+                      { key: 'ref', label: copy.memberNumber, render: (row) => row.ref },
+                      { key: 'current', label: copy.customerShareCountLabel, align: 'right', render: (row) => row.currentShares },
+                      { key: 'next', label: copy.ph2CapitalHeadroomLabel, align: 'right', render: (row) => row.newShares },
+                      { key: 'frac', label: copy.statusLabel, render: (row) => <StatusBadge status={row.hasFraction ? 'HOLD' : 'REVIEW_REQUIRED'} label={row.hasFraction ? 'FRACTION_HOLD' : 'OK'} /> },
+                    ]}
+                    emptyTitle={copy.customerNone}
+                  />
+                </PanelCard>
+              )}
+            </div>
+          )}
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
         open={batchDivModalOpen}
         onClose={() => setBatchDivModalOpen(false)}
         title={copy.customerPrepareDividendBatchBtn}
@@ -1386,54 +1808,7 @@ export default function CustomerSharesClient({
         size="md"
         closeLabel={copy.uiClose}
       >
-        <form
-          className="workspace-form-grid"
-          onSubmit={(e) =>
-            void submitFormCommand(
-              e,
-              (fd, form) => ({
-                command: 'prepareDividendBatch',
-                declarationId: String(fd.get('declarationId') ?? ''),
-                memberProfileId: String(fd.get('memberProfileId') ?? ''),
-                batchKey: formRequestKey(form),
-                businessDate: String(fd.get('businessDate') ?? businessDate),
-                taxAmount: String(fd.get('taxAmount') ?? '').trim(),
-              }),
-              () => setBatchDivModalOpen(false),
-            )
-          }
-        >
-          <label className="workspace-field">
-            <span>{copy.dividendEntitlement}</span>
-            <select name="declarationId" className="form-control" required defaultValue={data.dividends[0]?.id ?? ''}>
-              {data.dividends.map((div) => (
-                <option key={div.id} value={div.id}>{div.fyCode} · {div.resolutionRef}</option>
-              ))}
-            </select>
-          </label>
-          <label className="workspace-field">
-            <span>{copy.memberNumber}</span>
-            <select name="memberProfileId" className="form-control" required defaultValue={data.approvedMembers[0]?.id ?? ''}>
-              {data.approvedMembers.map((m) => (
-                <option key={m.id} value={m.id}>{m.memberNumber} · {m.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="workspace-field">
-            <span>{copy.opsValueDate}</span>
-            <input name="businessDate" type="date" className="form-control" defaultValue={businessDate} required />
-          </label>
-          <label className="workspace-field">
-            <span>{copy.customerTaxAmountLabel}</span>
-            <input name="taxAmount" className="form-control" required />
-          </label>
-          <div className="workspace-form-actions">
-            <button type="button" className="btn btn-secondary" onClick={() => setBatchDivModalOpen(false)}>{copy.uiCancel}</button>
-            <button type="submit" className="btn btn-primary" disabled={busy || !ready}>
-              {copy.customerPrepareDividendBatchBtn}
-            </button>
-          </div>
-        </form>
+        <InlineNotice tone="warning" message={copy.customerDividendTaxReviewNotice} />
       </ModalDialog>
 
       <ModalDialog

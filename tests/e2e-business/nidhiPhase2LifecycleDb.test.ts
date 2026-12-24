@@ -722,7 +722,7 @@ test('Phase 2 Operational Infrastructure Migrated DB Suite (Sections 05, 06, 07,
   const totalSharesFinal = await prisma.nidhiShareAllotment.aggregate({ where: { tenantId, appType: NIDHI_APP_TYPE }, _sum: { shareCount: true } });
   assert.equal(totalSharesFinal._sum.shareCount, 26);
 
-  // Rule 8(4) Share Transfer during active FD obligation must block dropping below FD minimum
+  // Backdated active FD cannot prove inception holdings. Transfer remains held.
   await prisma.customer.update({ where: { id: baseline.mem1.customerId }, data: { pan: 'ABCDE9999A' } });
   const xferInput = {
     requestKey: `xfer-r8-${Date.now()}`,
@@ -734,7 +734,7 @@ test('Phase 2 Operational Infrastructure Migrated DB Suite (Sections 05, 06, 07,
   const xferDec = await makeDecision(baseline.mem1.id, 'transferShares', shareTransferIntentRef(makerActor, xferInput));
   await assert.rejects(
     () => executeNidhiShareTransfer(checkerActor, { ...xferInput, decisionId: xferDec.id }),
-    /NIDHI_SHARE_TRANSFER_MINIMUM_HOLDING_BLOCKED/,
+    /NIDHI_SHARE_TRANSFER_BASELINE_MISSING/,
   );
 
   // Final Phase 2 Readiness Projection

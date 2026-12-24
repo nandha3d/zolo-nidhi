@@ -217,7 +217,10 @@ export default function MemberNomineeModal({
         { cache: 'no-store' },
       );
       const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.ok) throw new Error(body?.error?.code ?? body?.error ?? copy.readError);
+      if (!res.ok || Boolean(body?.error) || !body?.data) {
+        const err = typeof body?.error === 'string' ? body.error : body?.error?.code;
+        throw new Error(err || copy.readError);
+      }
       const nextData = body.data as WorkspaceData;
       setData(nextData);
       if (syncForm) applyDraft(nextData);
@@ -283,8 +286,10 @@ export default function MemberNomineeModal({
         body: JSON.stringify(payload),
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.ok) {
-        const code = String(body?.error?.code ?? body?.error ?? 'NIDHI_MEMBER_COMMAND_FAILED');
+      if (!res.ok || Boolean(body?.error) || !body?.data) {
+        const code = String(
+          (typeof body?.error === 'string' ? body.error : body?.error?.code) ?? 'NIDHI_MEMBER_COMMAND_FAILED',
+        );
         setNotice({ error: true, message: friendlyNomineeError(code, copy) });
         return null;
       }
@@ -377,8 +382,10 @@ export default function MemberNomineeModal({
         body: formData,
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.ok) {
-        const code = String(body?.error?.code ?? body?.error ?? 'NIDHI_NOMINEE_PROOF_UPLOAD_FAILED');
+      if (!res.ok || Boolean(body?.error) || !body?.data) {
+        const code = String(
+          (typeof body?.error === 'string' ? body.error : body?.error?.code) ?? 'NIDHI_NOMINEE_PROOF_UPLOAD_FAILED',
+        );
         setNotice({ error: true, message: friendlyNomineeError(code, copy) });
         return;
       }

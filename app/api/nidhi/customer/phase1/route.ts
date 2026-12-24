@@ -173,6 +173,8 @@ const commandSchema = z.discriminatedUnion('command', [
     excludedCapital: nidhiMoney.nullable().optional(),
     clientComputedNof: z.string().trim().max(32).nullable().optional(),
     auditedDepositTotal: nidhiMoney.nullable().optional(),
+    dividendFiscalYear: z.string().regex(/^FY\d{4}-\d{2}$/).nullable().optional(),
+    dividendDistributableProfit: nidhiMoney.nullable().optional(),
     npaStatus: z.enum(['KNOWN', 'UNKNOWN']),
     npaGrossAmount: nidhiMoney.nullable().optional(),
     npaProvisionHeld: nidhiMoney.nullable().optional(),

@@ -316,22 +316,35 @@ export async function exerciseMembershipJourney(t: TestContext, options: {
         ledgerAccountId: bankCoa.id, openingBalance: opening, openingAsOf: new Date(day + 'T00:00:00.000Z'),
       },
     });
-    await makerPage.goto(origin + NIDHI_CUSTOMER_ACCOUNTING_PATH + branchQuery);
-    await makerPage.getByRole('tab', { name: labels.customerBankSplitTitle }).click();
+    const bankUrl = origin + NIDHI_CUSTOMER_ACCOUNTING_PATH + branchQuery + '&tab=bank';
+    await makerPage.goto(bankUrl, { waitUntil: 'load' });
+    await expect(makerPage.getByRole('tab', { name: labels.customerBankSplitTitle })).toHaveAttribute('aria-selected', 'true');
     const form = makerPage.locator('section[aria-labelledby="customer-bank-statement-import"]');
-    await form.getByLabel(labels.customerBankAccountLabel).selectOption({ label: bankName });
-    await form.getByLabel(labels.customerPeriodFromLabel).fill(day);
-    await form.getByLabel(labels.customerPeriodToLabel).fill(day);
-    await form.getByLabel(labels.customerStatementOpening).fill(opening);
-    await form.getByLabel(labels.customerStatementClosing).fill(closing);
-    await form.locator('[name="statementFile"]').setInputFiles({
-      name: 'synthetic-training-bank.csv', mimeType: 'text/csv',
-      buffer: Buffer.from(['date,reference,debit,credit', [day, reference, '0.00', amount].join(',')].join(String.fromCharCode(10))),
-    });
-    await waitForMutation(makerPage, () => form.getByRole('button', { name: labels.customerStatementValidate }).click(), financeApi, 'previewSyntheticStatement', false);
+    await expect(form).toBeVisible();
+    async function previewCredit() {
+      await form.getByLabel(labels.customerBankAccountLabel).selectOption({ label: bankName });
+      await form.getByLabel(labels.customerPeriodFromLabel).fill(day);
+      await form.getByLabel(labels.customerPeriodToLabel).fill(day);
+      await form.getByLabel(labels.customerStatementOpening).fill(opening);
+      await form.getByLabel(labels.customerStatementClosing).fill(closing);
+      await form.locator('[name="statementFile"]').setInputFiles({
+        name: 'synthetic-training-bank.csv', mimeType: 'text/csv',
+        buffer: Buffer.from(['date,reference,debit,credit', [day, reference, '0.00', amount].join(',')].join(String.fromCharCode(10))),
+      });
+      await waitForMutation(makerPage, () => form.getByRole('button', { name: labels.customerStatementValidate }).click(), financeApi, 'previewSyntheticStatement', false);
+      await expect(form.getByRole('cell', { name: reference, exact: true })).toBeVisible();
+    }
+    // A full development-server reload discards the preview. Never replay staging or confirmation.
+    const documentStart = await makerPage.evaluate(() => performance.timeOrigin);
+    try {
+      await previewCredit();
+    } catch (error) {
+      if (makerPage.url() !== bankUrl || await makerPage.evaluate(() => performance.timeOrigin) === documentStart) throw error;
+      await previewCredit();
+    }
     await waitForMutation(makerPage, () => form.getByRole('button', { name: labels.customerEvidenceSubmit }).click(), financeApi, 'stageSyntheticStatement', false);
-    await checkerPage.goto(origin + NIDHI_CUSTOMER_ACCOUNTING_PATH + branchQuery);
-    await checkerPage.getByRole('tab', { name: labels.customerBankSplitTitle }).click();
+    await checkerPage.goto(bankUrl, { waitUntil: 'load' });
+    await expect(checkerPage.getByRole('tab', { name: labels.customerBankSplitTitle })).toHaveAttribute('aria-selected', 'true');
     const entry = checkerPage.locator('section[aria-labelledby="customer-bank-statement-import"] details')
       .filter({ has: checkerPage.locator('summary', { hasText: bankName }) });
     await entry.locator('summary').click();
@@ -734,7 +747,9 @@ export async function exerciseMembershipJourney(t: TestContext, options: {
 
   await checkerPage.goto(home + '&view=review&caseId=' + polCase.id);
   await button(checkerPage, 'View document').click();
-  await expect(checkerPage.getByRole('img', { name: 'TRAINING ONLY - NOT A GOVERNMENT DOCUMENT.png' })).toBeVisible();
+  const policyDocumentPreview = checkerPage.getByRole('img', { name: 'TRAINING ONLY - NOT A GOVERNMENT DOCUMENT.png' });
+  await expect(policyDocumentPreview).toBeVisible();
+  await expect.poll(() => policyDocumentPreview.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await checkerPage.getByLabel(labels.memberOnboarding.verifyPerson).check();
   await checkerPage.getByLabel(labels.memberOnboarding.verifyRef).check();
   await checkerPage.getByLabel('Notes', { exact: true }).fill('Verified PAN evidence against training profile.');
@@ -966,7 +981,9 @@ export async function exerciseMembershipJourney(t: TestContext, options: {
   await waitForMutation(makerPage, () => button(makerPage, 'Submit for Compliance Review').click());
   await checkerPage.goto(home + '&view=review&caseId=' + renewalId);
   await button(checkerPage, 'View document').click();
-  await expect(checkerPage.getByRole('img', { name: 'TRAINING ONLY - NOT A GOVERNMENT DOCUMENT.png' })).toBeVisible();
+  const renewalDocumentPreview = checkerPage.getByRole('img', { name: 'TRAINING ONLY - NOT A GOVERNMENT DOCUMENT.png' });
+  await expect(renewalDocumentPreview).toBeVisible();
+  await expect.poll(() => renewalDocumentPreview.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await checkerPage.getByLabel(labels.memberOnboarding.verifyPerson).check();
   await checkerPage.getByLabel(labels.memberOnboarding.verifyRef).check();
   await checkerPage.getByLabel(labels.notesLabel, { exact: true }).fill('Verified current synthetic KYC evidence for the existing member.');

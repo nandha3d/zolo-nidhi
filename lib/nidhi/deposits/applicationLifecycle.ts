@@ -203,7 +203,7 @@ export function saveDepositApplicationDraft(
     }
 
     const accountNumber = `${quoted.kind}-${parsed.openedOn.replace(/-/g, '').slice(0, 6)}-${randomUUID().slice(0, 8).toUpperCase()}`;
-    return tx.nidhiDepositAccount.create({
+    const created = await tx.nidhiDepositAccount.create({
       data: {
         tenantId,
         appType,
@@ -233,6 +233,7 @@ export function saveDepositApplicationDraft(
         makerId,
       },
     });
+    return created;
   });
 }
 
@@ -431,27 +432,40 @@ export async function reviewDepositApplication(
   const makerUser = await prisma.user.findUnique({ where: { id: account.makerId }, select: { role: true } });
   const makerActorForAccount = { ...actor, userId: account.makerId, role: makerUser?.role ?? 'admin' };
   const intent = depositAccountAdmissionIntent(makerActorForAccount, account);
-  const decision = await recordSandboxPolicyDecision(
-    makerActorForAccount,
-    {
-      decisionRef: intent,
-      command: 'openDeposit',
-      subjectRef: account.id,
-      facts: {
-        tenantId: actor.tenantId,
-        appType: actor.appType,
-        branchId: actor.branchId,
-        ref: `open-dep-${account.id}`,
-        command: 'openDeposit',
-        subjectId: account.id,
-        policyVersionId: account.productVersion.limits.policyVersionId,
-        observedAt: new Date(),
-        validUntil: new Date(Date.now() + 86_400_000),
-        existingObligation: false,
-        rules: { N01: 'PASS', N02: 'PASS', N03: 'PASS', N04: 'PASS', N05: 'PASS', N07: 'PASS', N13: 'PASS' },
-      },
-    },
-  );
+  const existingDecision = await prisma.nidhiPolicyDecision.findUnique({
+    where: { tenantId_appType_branchId_decisionRef: { ...scope, decisionRef: intent } },
+    select: { id: true, command: true, subjectRef: true, evaluation: true },
+  });
+  const existingEval = (existingDecision?.evaluation ?? {}) as { status?: string; facts?: { validUntil?: string } };
+  const canReuseExisting =
+    Boolean(existingDecision) &&
+    existingDecision!.command === 'openDeposit' &&
+    existingDecision!.subjectRef === account.id &&
+    existingEval.status === 'ALLOW' &&
+    (!existingEval.facts?.validUntil || new Date(existingEval.facts.validUntil) > new Date());
+  const decision = canReuseExisting
+    ? existingDecision!
+    : await recordSandboxPolicyDecision(
+        makerActorForAccount,
+        {
+          decisionRef: intent,
+          command: 'openDeposit',
+          subjectRef: account.id,
+          facts: {
+            tenantId: actor.tenantId,
+            appType: actor.appType,
+            branchId: actor.branchId,
+            ref: `open-dep-${account.id}`,
+            command: 'openDeposit',
+            subjectId: account.id,
+            policyVersionId: account.productVersion.limits.policyVersionId,
+            observedAt: new Date(),
+            validUntil: new Date(Date.now() + 86_400_000),
+            existingObligation: false,
+            rules: { N01: 'PASS', N02: 'PASS', N03: 'PASS', N04: 'PASS', N05: 'PASS', N07: 'PASS', N13: 'PASS' },
+          },
+        },
+      );
 
   const approved = await approveNidhiDepositAccount(actor, account.id, decision.id);
   if (account.workflowRequestId) {
@@ -578,27 +592,40 @@ export async function confirmAndFundFixedDeposit(
     const makerActorForAccount = { ...actor, userId: account.makerId, role: makerUser?.role ?? 'admin' };
     const { nidhiPostingIntentRef } = await import('@/lib/accounting/nidhiLedger');
     const intentRef = nidhiPostingIntentRef(makerActorForAccount, matrix, draft);
-    const canonicalDecision = await recordSandboxPolicyDecision(
-      makerActorForAccount,
-      {
-        decisionRef: intentRef,
-        command: 'openDeposit',
-        subjectRef: draft.subjectRef,
-        facts: {
-          tenantId: actor.tenantId,
-          appType: actor.appType,
-          branchId: actor.branchId,
-          ref: `fd-fund-${account.id}`,
-          command: 'openDeposit',
-          subjectId: draft.subjectRef,
-          policyVersionId: account.productVersion.limits.policyVersionId,
-          observedAt: new Date(),
-          validUntil: new Date(Date.now() + 86_400_000),
-          existingObligation: true,
-          rules: { N01: 'PASS', N02: 'PASS', N03: 'PASS', N04: 'PASS', N05: 'PASS', N07: 'PASS', N13: 'PASS' },
-        },
-      },
-    );
+    const existingDecision = await prisma.nidhiPolicyDecision.findUnique({
+      where: { tenantId_appType_branchId_decisionRef: { ...scope, decisionRef: intentRef } },
+      select: { id: true, command: true, subjectRef: true, evaluation: true },
+    });
+    const existingEval = (existingDecision?.evaluation ?? {}) as { status?: string; facts?: { validUntil?: string } };
+    const canReuseExisting =
+      Boolean(existingDecision) &&
+      existingDecision!.command === 'openDeposit' &&
+      existingDecision!.subjectRef === draft.subjectRef &&
+      existingEval.status === 'ALLOW' &&
+      (!existingEval.facts?.validUntil || new Date(existingEval.facts.validUntil) > new Date());
+    const canonicalDecision = canReuseExisting
+      ? existingDecision!
+      : await recordSandboxPolicyDecision(
+          makerActorForAccount,
+          {
+            decisionRef: intentRef,
+            command: 'openDeposit',
+            subjectRef: draft.subjectRef,
+            facts: {
+              tenantId: actor.tenantId,
+              appType: actor.appType,
+              branchId: actor.branchId,
+              ref: `fd-fund-${account.id}`,
+              command: 'openDeposit',
+              subjectId: draft.subjectRef,
+              policyVersionId: account.productVersion.limits.policyVersionId,
+              observedAt: new Date(),
+              validUntil: new Date(Date.now() + 86_400_000),
+              existingObligation: true,
+              rules: { N01: 'PASS', N02: 'PASS', N03: 'PASS', N04: 'PASS', N05: 'PASS', N07: 'PASS', N13: 'PASS' },
+            },
+          },
+        );
     resolvedDecisionId = canonicalDecision.id;
   }
 

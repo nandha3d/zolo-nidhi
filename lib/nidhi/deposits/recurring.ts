@@ -8,6 +8,7 @@ import {
 import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
 import { nidhiMoney, nidhiReference } from '../approvalIntent';
 import { requireNidhiDepositShareEligibility } from '../membership/members';
+import { recordShareRestrictionSnapshotInTx } from '../membership/shareRestrictions';
 import { assertSandboxPolicyAuthority, type NidhiPolicyActor } from '../policyStore';
 import { assertNidhiDepositCapacity, contractedDepositQuote, recheckNidhiDepositApplication, scopedDepositAccount } from './accounts';
 import {
@@ -153,6 +154,10 @@ export async function postNidhiRecurringReceiptInTx(
     ...row, tenantId, appType, branchId, contributionId: contribution.id,
   })) });
   if (account.status === 'funding_pending') {
+    await recordShareRestrictionSnapshotInTx(tx, actor, {
+      memberProfileId: account.memberProfileId, obligationType: 'RD', obligationId: account.id,
+      inceptionDate: date, shareTermsId: account.shareTermsId,
+    });
     await tx.nidhiDepositAccount.update({ where: { id: account.id, tenantId, appType, branchId }, data: { status: 'active' } });
   }
   return contribution;

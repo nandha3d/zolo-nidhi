@@ -1,3 +1,4 @@
+import { seedApprovedShareCapital } from './helpers/shareholderFixtures';
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -471,6 +472,7 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
     },
   });
 
+  await seedApprovedShareCapital(makerActor, checkerActor, day);
   const shareApp = await requestNidhiShares(makerActor, {
     idempotencyKey: `sh-br-${Date.now()}`,
     memberId: member.id,

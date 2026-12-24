@@ -16,6 +16,8 @@ import {
   reserveNidhiDepositInTx,
 } from './deposits/accountLocks';
 import { requireNidhiMember } from './membership/members';
+import { assertNidhiCollateralPermitted } from './membership/prohibitedActivities';
+import { recordShareRestrictionSnapshotInTx } from './membership/shareRestrictions';
 import { nidhiApprovalIntentRef, nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
 import { NIDHI_APP_TYPE } from './edition';
 import { computeForeclosureQuote, nidhiUpperRef } from './lendingLifecycleRules';
@@ -190,6 +192,7 @@ export function validateNidhiSecuredLoanPolicy(
   }
 
   const colClass = String(input.collateralClass || '').toUpperCase();
+  assertNidhiCollateralPermitted(colClass);
   if ((NIDHI_GATED_COLLATERAL_CLASSES as readonly string[]).includes(colClass)) {
     throw new Error(`NIDHI_COLLATERAL_CLASS_GATED: ${colClass} requires approved valuation rules`);
   }
@@ -277,6 +280,7 @@ export async function proposeNidhiLendingPolicyTerms(
     evidenceHash: string;
   },
 ) {
+  assertNidhiCollateralPermitted(input.collateralClass);
   return prisma.$transaction(async (tx) => {
     await assertSandboxPolicyAuthority(tx, actor, 'make');
     const version = await tx.nidhiPolicyVersion.findFirst({
@@ -405,13 +409,27 @@ export async function registerNidhiDepositJointHoldersInTx(
   return created;
 }
 
-async function resolveFirstNamedJointHolderInTx(
+export async function resolveFirstNamedJointHolderInTx(
   tx: Prisma.TransactionClient,
   scope: { tenantId: string; appType: string; branchId: string },
   accountId: string,
   accountOwnerMemberProfileId: string,
   applicantMemberProfileId: string,
 ): Promise<boolean> {
+  // Rule 15(1): secondary joint equity holders in the Register of Members may not borrow as first-named.
+  const secondaryShareHolder = await tx.nidhiShareJointHolder.findFirst({
+    where: {
+      tenantId: scope.tenantId,
+      appType: scope.appType,
+      jointMemberProfileId: applicantMemberProfileId,
+      holderOrder: { gte: 2 },
+      endedAt: null,
+    },
+    select: { id: true },
+  });
+  if (secondaryShareHolder) {
+    throw new Error('NIDHI_JOINT_HOLDER_NOT_FIRST');
+  }
   const jointHolders = await tx.nidhiDepositJointHolder.findMany({
     where: { ...scope, accountId },
     orderBy: { holderOrder: 'asc' },
@@ -1094,6 +1112,14 @@ export async function sanctionNidhiSecuredLoanInTx(
       },
     },
     include: { instalments: { orderBy: { instalmentNo: 'asc' } } },
+  });
+
+  await recordShareRestrictionSnapshotInTx(tx, actor, {
+    memberProfileId: member.id,
+    obligationType: 'LOAN',
+    obligationId: createdLoan.id,
+    inceptionDate: input.startDate,
+    minimumShares: 0,
   });
 
   let reservationId: string | null = null;

@@ -59,6 +59,8 @@ const nextConfig: NextConfig = {
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   ...(PUBLIC_BASE_PATH ? { basePath: PUBLIC_BASE_PATH } : {}),
   output: 'standalone',
+  // ExcelJS reads local streams. Load unzipper's optional S3 adapter only when invoked.
+  serverExternalPackages: ['unzipper'],
   compress: true,
   allowedDevOrigins: [
     '127.0.0.1',
@@ -86,6 +88,11 @@ const nextConfig: NextConfig = {
     root: process.cwd(),
   },
   experimental: {
+    // Isolated browser tests start and stop their own server. A mid-request restart
+    // can interrupt the download of a page chunk before the client hydrates.
+    ...(process.env.NEXT_TEST_TSCONFIG
+      ? { webpackMemoryOptimizations: true, devMemoryThresholdRestart: false }
+      : {}),
     serverActions: {
       // Forms post camera photos and PDF documents inline. Images are shrunk
       // client-side first (lib/imageCompression.ts), but PDFs cannot be, so this

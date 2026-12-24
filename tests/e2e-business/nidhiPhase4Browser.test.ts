@@ -171,7 +171,7 @@ test('NidhiCore Phase 4 Chromium Maker/Checker & Multi-Viewport Browser E2E Suit
 
     // 1. Phase 4 Setup Readiness & Catalogue (P4-S01/S02)
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=4`);
-    await page.waitForSelector('h1', { timeout: 60_000 });
+    await page.waitForSelector('[data-phase4-hydrated="1"]', { timeout: 60_000 });
     await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-1440.png'), fullPage: true });
 
     // 2. Deposits -> Savings Workspace (P4-S17..S20)
@@ -187,7 +187,7 @@ test('NidhiCore Phase 4 Chromium Maker/Checker & Multi-Viewport Browser E2E Suit
     // 4. Mobile 360px overflow check on Phase 4 Setup
     await page.setViewportSize({ width: 360, height: 800 });
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=4`);
-    await page.waitForSelector('h1', { timeout: 60_000 });
+    await page.waitForSelector('[data-phase4-hydrated="1"]', { timeout: 60_000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 2, `Horizontal overflow at 360px: ${overflow}px`);
     await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-360.png'), fullPage: true });
@@ -195,7 +195,7 @@ test('NidhiCore Phase 4 Chromium Maker/Checker & Multi-Viewport Browser E2E Suit
     // Also test 1024px tablet viewport on Phase 4 Setup
     await page.setViewportSize({ width: 1024, height: 768 });
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=4`);
-    await page.waitForSelector('h1', { timeout: 60_000 });
+    await page.waitForSelector('[data-phase4-hydrated="1"]', { timeout: 60_000 });
     await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-1024.png'), fullPage: true });
 
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join('; ')}`);

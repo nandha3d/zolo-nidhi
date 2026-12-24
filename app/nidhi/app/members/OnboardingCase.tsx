@@ -984,7 +984,9 @@ export default function OnboardingCase({ value, copy, branch, scope, language, r
               subtitle={stepTip(copy, step)}
             >
               <div aria-busy={action.busy} className="workspace-stack">
-                {renderStepBody()}
+                {!wizardOpen ? renderStepBody() : (
+                  <InlineNotice tone="info" message={m.wizardPopupSubtitle} />
+                )}
               </div>
               <div className="member-footer">
                 <ActionButton

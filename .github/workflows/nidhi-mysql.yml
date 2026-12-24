@@ -1,0 +1,109 @@
+name: NidhiCore migrated MySQL tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  migrated:
+    name: Migrated MySQL / ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.suite == 'browser' && 45 || 30 }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        # Start long browser journeys first so short suites can use freed runners.
+        include:
+          - { suite: browser, chromium: true }
+          - { suite: membership, chromium: true }
+          - { suite: wp28, chromium: true }
+          - { suite: wp29-browser, chromium: true }
+          - { suite: phase3-browser, chromium: true }
+          - { suite: phase4-browser, chromium: true }
+          - { suite: provisioning, chromium: true }
+          - { suite: ledger }
+          - { suite: dev2 }
+          - { suite: wp15 }
+          - { suite: wp16 }
+          - { suite: wp17 }
+          - { suite: wp18 }
+          - { suite: wp19 }
+          - { suite: wp20 }
+          - { suite: wp21 }
+          - { suite: wp22 }
+          - { suite: wp23 }
+          - { suite: wp29 }
+          - { suite: phase3 }
+          - { suite: phase4 }
+    # Each matrix job gets its own MySQL server and empty schema.
+    services:
+      mysql:
+        image: mysql:8.4.4
+        env:
+          MYSQL_ROOT_PASSWORD: nidhi-ci-only
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: nidhi_sandbox_ci_suite
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping --silent"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    env:
+      NIDHI_LEDGER_TEST_DATABASE_URL: mysql://root:nidhi-ci-only@127.0.0.1:3306/nidhi_sandbox_ci_suite
+      NIDHI_SKIP_PRISMA_GENERATE: "1"
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Fetch pre-Nidhi schema from this repository
+        run: |
+          git fetch --no-tags --depth=1 origin 0c1a856961597d55fd136bc0b8cdef707f36ddd5
+          git config --local --unset-all "http.${GITHUB_SERVER_URL}/.extraheader"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - if: matrix.chromium
+        run: npx playwright install --with-deps chromium
+      - name: Create separate provisioning target
+        if: matrix.suite == 'provisioning'
+        env:
+          MYSQL_PWD: nidhi-ci-only
+        run: |
+          mysql -h 127.0.0.1 -u root -e 'CREATE DATABASE nidhi_sandbox_synthetic_cooperative'
+          echo "NIDHI_PROVISIONING_TEST_DATABASE_URL=$NIDHI_LEDGER_TEST_DATABASE_URL" >> "$GITHUB_ENV"
+          echo "NIDHI_PROVISIONING_TARGET_DATABASE_URL=${NIDHI_LEDGER_TEST_DATABASE_URL%/*}/nidhi_sandbox_synthetic_cooperative" >> "$GITHUB_ENV"
+      - name: Apply migrations and run suite
+        shell: bash
+        env:
+          # Keep the Next.js dev server alive across browser navigation and compilation.
+          NODE_OPTIONS: --max-old-space-size=5120
+          NIDHI_V4_EVIDENCE_DIR: ${{ runner.temp }}/evidence
+          NIDHI_WP28_SCREENSHOT_DIR: ${{ runner.temp }}/evidence/wp28
+        run: |
+          mkdir -p "$NIDHI_WP28_SCREENSHOT_DIR"
+          git rev-parse HEAD > "$NIDHI_WP28_SCREENSHOT_DIR/commit.txt"
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$NIDHI_WP28_SCREENSHOT_DIR/run.txt"
+          script=test:ci:nidhi
+          if [[ "$SUITE" != ledger ]]; then script+="-$SUITE"; fi
+          npm run "$script" | tee "$NIDHI_V4_EVIDENCE_DIR/results.txt"
+      - name: Verify WP28 backup and restore
+        if: matrix.suite == 'wp28'
+        env:
+          MYSQL_PWD: nidhi-ci-only
+          EVIDENCE: ${{ runner.temp }}/evidence/wp28
+        run: |
+          mysql -h 127.0.0.1 -u root -e 'CREATE DATABASE nidhi_sandbox_wp28_restore'
+          python3 scripts/test-nidhi-backup-restore.py \
+            --port 3306 --user root --source nidhi_sandbox_ci_suite --target nidhi_sandbox_wp28_restore \
+            --confirm-tenant synthetic-wp28-ci --require-workflow-evidence > "$EVIDENCE/restore.json"
+          cp docs/nidhicore-complete-release/evidence/WP28_ASSERTION_CROSSWALK.csv "$EVIDENCE/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && matrix.chromium
+        with:
+          name: nidhi-${{ matrix.suite }}-evidence
+          path: ${{ runner.temp }}/evidence
+          retention-days: 14

@@ -1148,6 +1148,8 @@ export async function saveOrSubmitFinancialReserveRevision(
     excludedCapital?: string | null;
     clientComputedNof?: string | null;
     auditedDepositTotal?: string | null;
+    dividendFiscalYear?: string | null;
+    dividendDistributableProfit?: string | null;
     npaStatus: 'KNOWN' | 'UNKNOWN';
     npaGrossAmount?: string | null;
     npaProvisionHeld?: string | null;
@@ -1213,6 +1215,14 @@ export async function saveOrSubmitFinancialReserveRevision(
     const primaryArtifact = input.evidenceArtifactId
       ? verifiedArtifacts.find((a) => a.id === input.evidenceArtifactId)
       : undefined;
+    const dividendFiscalYear = input.dividendFiscalYear?.trim() || null;
+    const dividendProfit = input.dividendDistributableProfit?.trim() || null;
+    if (dividendFiscalYear || dividendProfit) {
+      if (!dividendFiscalYear || !/^FY\d{4}-\d{2}$/.test(dividendFiscalYear) || !dividendProfit ||
+          parsePaise(dividendProfit) < BigInt(0) || input.auditedHistoryStatus !== 'AUDITED_AVAILABLE' || !primaryArtifact) {
+        throw new Error('NIDHI_DIVIDEND_PROFIT_UNVERIFIED');
+      }
+    }
 
     if (input.submit && input.auditedHistoryStatus === 'AUDITED_AVAILABLE' && !primaryArtifact) {
       throw new Error('NIDHI_SIGNED_CA_EVIDENCE_REQUIRED');
@@ -1278,6 +1288,7 @@ export async function saveOrSubmitFinancialReserveRevision(
       eligibleReserve: invEval.includedTotalFormatted,
       reserveRefs: invEval.evaluatedItems.map((i) => `${i.instrumentRefNormalized}:${i.eligibleAmountFormatted}`),
       sourceDocumentRef: input.sourceDocumentRef,
+      ...(dividendFiscalYear ? { dividendFiscalYear, dividendProfit } : {}),
     });
 
     const rowData = {
@@ -1297,6 +1308,8 @@ export async function saveOrSubmitFinancialReserveRevision(
       excludedCapital: nofBreakdown.excludedFormatted,
       netOwnedFunds: nofBreakdown.netOwnedFundsFormatted,
       auditedDepositTotal: input.auditedDepositTotal?.trim() || null,
+      dividendFiscalYear,
+      dividendDistributableProfit: dividendProfit,
       eligibleUnencumberedReserve: invEval.includedTotalFormatted,
       approvedReserveReferenceDate: new Date(`${resolvedRefIso}T00:00:00.000Z`),
       npaStatus: input.npaStatus,
@@ -1443,6 +1456,14 @@ export async function reviewFinancialReserveRevision(
       throw new Error('NIDHI_STATUTORY_INPUT_ALREADY_APPROVED');
     }
 
+    if (input.action === 'APPROVE' && (existing.dividendFiscalYear || existing.dividendDistributableProfit !== null)) {
+      if (existing.professionalReviewStatus !== 'CA_PROFESSIONALLY_SIGNED' || existing.caReviewerId === actor.userId || existing.caReviewerId === existing.makerId) {
+        throw new Error('NIDHI_DIVIDEND_PROFIT_UNVERIFIED');
+      }
+      const professional = await resolveNidhiProfessionalDesignationsInTx(tx, { tenantId: actor.tenantId, branchId: null, userId: existing.caReviewerId }, { requireVerifiedCredential: isProductionFinancialExecutionEnabled() });
+      if (!professional.designations.includes('chartered_accountant')) throw new Error('NIDHI_DIVIDEND_PROFIT_UNVERIFIED');
+    }
+
     const artifactIds = [
       ...(existing.evidenceArtifactId ? [existing.evidenceArtifactId] : []),
       ...existing.reserveInvestments.map((i) => i.evidenceArtifactId).filter((v): v is string => Boolean(v)),
@@ -1501,6 +1522,7 @@ export async function getPhase1SetupOverview(
   requestedAsOfIso?: string | null,
 ) {
   const ctx = await assertActorContext(prisma, actor, 'read');
+  const dividendProfessionalAuthority = await resolveNidhiProfessionalDesignationsInTx(prisma, actor, { requireVerifiedCredential: isProductionFinancialExecutionEnabled() });
   const businessDateIso = formatBusinessDate(new Date());
   const asOfIso = requestedAsOfIso && /^\d{4}-\d{2}-\d{2}$/.test(requestedAsOfIso) ? requestedAsOfIso : businessDateIso;
   const asOfDt = new Date(`${asOfIso}T00:00:00.000Z`);
@@ -1845,6 +1867,7 @@ export async function getPhase1SetupOverview(
       isReadOnlyViewer: ctx.isReadOnlyViewer,
       canMake: ctx.reviewerRole === 'maker',
       canCheck: ctx.reviewerRole === 'checker',
+      canCertifyDividendFacts: !ctx.isReadOnlyViewer && dividendProfessionalAuthority.activeProfessionalGrants.some((grant) => grant.designation === 'chartered_accountant' && grant.branchId === '*'),
       isAdmin: !ctx.isReadOnlyViewer && ctx.user.role === 'superadmin',
     },
     operatingStatus,
@@ -1921,6 +1944,8 @@ export async function getPhase1SetupOverview(
       excludedCapital: s.excludedCapital?.toFixed(2) ?? null,
       netOwnedFunds: s.netOwnedFunds.toFixed(2),
       auditedDepositTotal: s.auditedDepositTotal?.toFixed(2) ?? null,
+      dividendFiscalYear: s.dividendFiscalYear,
+      dividendDistributableProfit: s.dividendDistributableProfit?.toFixed(2) ?? null,
       eligibleUnencumberedReserve: s.eligibleUnencumberedReserve.toFixed(2),
       approvedReserveReferenceDate: asIsoDate(s.approvedReserveReferenceDate) ?? '',
       npaStatus: s.npaStatus,
@@ -2083,6 +2108,7 @@ export async function certifyFinancialNofRevision(
 ) {
   return prisma.$transaction(async (tx) => {
     await assertActorContext(tx, actor, 'read');
+    await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${actor.tenantId} FOR UPDATE`;
     const isProd = isProductionFinancialExecutionEnabled();
     const prof = await resolveNidhiProfessionalDesignationsInTx(tx, actor, { requireVerifiedCredential: isProd });
     const effective = isProd ? prof.verifiedDesignations : prof.designations;
@@ -2099,6 +2125,14 @@ export async function certifyFinancialNofRevision(
     }
     if (target.professionalReviewStatus === 'CA_PROFESSIONALLY_SIGNED') {
       throw new Error('NIDHI_PROFESSIONAL_OVERRIDE_FORBIDDEN');
+    }
+    if (target.dividendFiscalYear || target.dividendDistributableProfit !== null) {
+      if (target.approvedAt || target.reviewStatus !== 'SUBMITTED' || target.checkerId ||
+          !target.evidenceArtifactId || !target.dividendFiscalYear || target.dividendDistributableProfit === null ||
+          !prof.activeProfessionalGrants.some((grant) => grant.designation === 'chartered_accountant' && grant.branchId === '*')) {
+        throw new Error('NIDHI_DIVIDEND_PROFIT_UNVERIFIED');
+      }
+      await verifyTenantEvidenceArtifactsInTx(tx, actor.tenantId, [target.evidenceArtifactId]);
     }
 
     const updated = await tx.nidhiStatutoryInput.update({
@@ -2118,6 +2152,9 @@ export async function certifyFinancialNofRevision(
         newValue: JSON.stringify({
           revisionNumber: updated.revisionNumber,
           certifiedByRole: 'CA',
+          evidenceHash: updated.evidenceHash,
+          dividendFiscalYear: updated.dividendFiscalYear,
+          dividendDistributableProfit: updated.dividendDistributableProfit?.toFixed(2) ?? null,
           notes: input.notes.trim().slice(0, 500),
           productionMode: isProd,
         }),

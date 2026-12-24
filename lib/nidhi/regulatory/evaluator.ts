@@ -5,6 +5,8 @@ import prisma from '@/lib/db';
 import { NIDHI_APP_TYPE } from '../edition';
 import { computeCompanyDepositsAsOfDateInTx } from '../companyDepositAsOf';
 import { nidhiMemberShareCount } from '../membership/members';
+import { evaluateEntityRule84TransferCapacityInTx, readShareRestrictionIdentity } from '../membership/shareRestrictions';
+import { computeNidhiDividendEntitlements, dividendDeclarationSchema } from '../membership/dividendFiscalFacts';
 import {
   computeNofBreakdownPaise,
   deriveRule14ReferenceFromCalendars,
@@ -384,7 +386,7 @@ export async function evaluateStatutoryComplianceInTx(
         OR: [{ id: memberLookupRef }, { customerId: memberLookupRef }, { memberNumber: memberLookupRef }],
       },
       include: {
-        customer: { select: { id: true, kycStatus: true, status: true, businessType: true } },
+        customer: { select: { id: true, kycStatus: true, status: true, businessType: true, pan: true } },
       },
     })
     : null;
@@ -394,8 +396,6 @@ export async function evaluateStatutoryComplianceInTx(
 
   const [
     memberPaidShares,
-    transferredOutAgg,
-    allottedAgg,
     memberActiveDeposits,
     memberActiveLoansAgg,
     memberDefaultLoansCount,
@@ -411,18 +411,6 @@ export async function evaluateStatutoryComplianceInTx(
         { tenantId: actor.tenantId, appType: NIDHI_APP_TYPE, branchId: actor.branchId, userId: actor.userId ?? 'system', role: 'admin' },
         memberRow.id,
       )
-      : Promise.resolve(null),
-    memberRow
-      ? db.nidhiShareTransfer.aggregate({
-        where: { ...branchScope, fromMemberId: memberRow.id, status: 'EXECUTED' },
-        _sum: { shares: true },
-      })
-      : Promise.resolve(null),
-    memberRow
-      ? db.nidhiShareTransaction.aggregate({
-        where: { ...branchScope, memberProfileId: memberRow.id, event: { ...branchScope, reversal: { is: null } } },
-        _sum: { shareCount: true },
-      })
       : Promise.resolve(null),
     memberRow
       ? db.nidhiDepositAccount.count({
@@ -739,6 +727,88 @@ export async function evaluateStatutoryComplianceInTx(
           : (effectiveShareTerms?.minimumFdShares ?? 10);
 
   const jointHoldersCount = depositAccount?.jointHolders.length ?? 0;
+  let dividendInput: WP29EvaluationFacts['subject']['dividendInput'];
+  let dividendSettlementVerified = false;
+  if (input.command === 'payDividend') {
+    if (input.targetKind === 'declareDividend') {
+      const terms = dividendDeclarationSchema.pick({ fyCode: true, recordDate: true, businessDate: true,
+        dividendRatePct: true, statutoryCapPct: true, distributableProfit: true, faceValue: true }).safeParse({
+        fyCode: targetPayload.fyCode, recordDate: targetPayload.recordDate, businessDate: targetPayload.businessDate,
+        dividendRatePct: targetPayload.dividendRatePct, statutoryCapPct: targetPayload.statutoryCapPct,
+        distributableProfit: targetPayload.distributableProfit, faceValue: targetPayload.faceValue,
+      });
+      if (terms.success) {
+        try {
+          const quote = await computeNidhiDividendEntitlements(db, scope, terms.data);
+          dividendInput = { cumulativeFiscalRatePct: quote.cumulativeFiscalRatePct,
+            distributableProfitAvailable: quote.distributableProfitAvailable, proposedDividendAmount: quote.totalGross };
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.startsWith('NIDHI_')) throw error;
+          // Missing or conflicting trusted inputs leave the clause on hold.
+        }
+      }
+    } else if (['approvePayoutBatch', 'confirmPayoutAttempt', 'recordPayoutOutcome'].includes(input.targetKind ?? '')) {
+      const batchId = input.targetKind === 'approvePayoutBatch' ? asString(targetPayload.batchId) : null;
+      const attemptId = input.targetKind !== 'approvePayoutBatch' ? asString(targetPayload.attemptId) : null;
+      if (batchId || attemptId) {
+        const attempts = await db.nidhiPayoutAttempt.findMany({ where: { ...branchScope,
+          ...(batchId ? { batchId } : { id: attemptId! }), batch: { payoutType: 'DIVIDEND' }, obligation: { sourceType: 'DIVIDEND' } },
+          select: { obligation: { select: { contractVersionId: true, memberProfileId: true, grossAmount: true } } } });
+        if (attempts.length) {
+          const declarations = await db.nidhiDividendDeclaration.findMany({ where: { ...branchScope,
+            id: { in: attempts.map(({ obligation }) => obligation.contractVersionId) }, status: 'DECLARED', declarationEvent: { is: { reversal: { is: null } } } },
+            select: { id: true, entitlements: true } });
+          dividendSettlementVerified = attempts.every(({ obligation }) => {
+            const declaration = declarations.find((row) => row.id === obligation.contractVersionId);
+            return Array.isArray(declaration?.entitlements) && declaration.entitlements.some((row) => {
+              if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+              return row.memberProfileId === obligation.memberProfileId && row.grossAmount === obligation.grossAmount.toFixed(2);
+            });
+          });
+        }
+      }
+    }
+  }
+  const evaluatesShareRestriction = input.command === 'transferShares' || input.command === 'exitMembership';
+  let hasEntityObligations = false;
+  let rule84Baseline: number | null = null;
+  let rule84Outbound: number | null = null;
+  if (evaluatesShareRestriction) {
+    const identity = memberRow ? await readShareRestrictionIdentity(db, scope, memberRow.customerId, memberRow.customer.pan) : null;
+    if (!identity || identity.profiles.length !== 1) {
+      // Unknown or ambiguous identity must hold until company registry reconciliation.
+      hasEntityObligations = true;
+    } else {
+      const [deposits, savings, loans] = await Promise.all([
+        db.nidhiDepositAccount.findMany({
+          where: { ...scope, memberProfileId: { in: identity.profileIds }, status: { notIn: ['closed', 'cancelled', 'rejected', 'CLOSED', 'CANCELLED', 'REJECTED'] } },
+          select: { id: true, kind: true, shareTermsId: true },
+        }),
+        db.nidhiSavingsAccount.findMany({
+          where: { ...scope, memberProfileId: { in: identity.profileIds }, status: { not: 'CLOSED' } },
+          select: { id: true },
+        }),
+        db.loan.findMany({
+          where: { ...scope, customerId: { in: identity.customerIds }, status: { notIn: ['closed', 'rejected', 'cancelled'] } },
+          select: { id: true },
+        }),
+      ]);
+      hasEntityObligations = deposits.length > 0 || savings.length > 0 || loans.length > 0;
+      if (hasEntityObligations && memberPaidShares !== null) {
+        const capacity = await evaluateEntityRule84TransferCapacityInTx(db, scope, {
+          profileIds: identity.profileIds,
+          customerIds: identity.customerIds,
+          holding: memberPaidShares,
+          proposed: asNumber(targetPayload.shares ?? targetPayload.shareCount) ?? 0,
+          activeDeposits: deposits,
+          activeSavings: savings,
+          activeLoans: loans,
+        });
+        rule84Baseline = capacity.tightestBaseline;
+        rule84Outbound = capacity.tightestOutbound;
+      }
+    }
+  }
   const allArtifactsCleanAndVerified = uploadedEvidence.length === evidenceIdsInput.length &&
     uploadedEvidence.every((ev) => ev.sizeBytes > 0 && Boolean(ev.checksumSha256));
 
@@ -757,6 +827,8 @@ export async function evaluateStatutoryComplianceInTx(
       : false;
 
   const baseSubjectFacts: WP29EvaluationFacts['subject'] = {
+    dividendInput,
+    dividendSettlementVerified,
     memberPresent: Boolean(memberRow),
     memberStatus: memberRow?.membershipStatus ?? null,
     admissionSharePending,
@@ -774,8 +846,8 @@ export async function evaluateStatutoryComplianceInTx(
     paidShareCount: memberPaidShares,
     shareNominalValue: asMoneyString(effectiveShareTerms?.nominalValue) ?? asString(targetPayload.shareNominalValue),
     issueChargeAmount: asMoneyString(targetPayload.issueChargeAmount as string | undefined) ?? '0.00',
-    inceptionBaselineShares: allottedAgg?._sum.shareCount ?? memberPaidShares ?? null,
-    cumulativeTransferredShares: transferredOutAgg?._sum.shares ?? 0,
+    inceptionBaselineShares: rule84Baseline,
+    cumulativeTransferredShares: rule84Outbound,
     proposedTransferShares: asNumber(targetPayload.shares ?? targetPayload.shareCount),
     requiredMinimumShares: reqMinShares,
     companyMinimumAge: effectiveShareTerms?.minimumAge ?? null,
@@ -783,10 +855,7 @@ export async function evaluateStatutoryComplianceInTx(
     minimumFdShares: effectiveShareTerms?.minimumFdShares ?? null,
     minimumRdShares: effectiveShareTerms?.minimumRdShares ?? null,
     minimumSavingsShares: effectiveShareTerms?.minimumSavingsShares ?? null,
-    hasActiveObligations:
-      typeof targetPayload.hasActiveObligations === 'boolean'
-        ? targetPayload.hasActiveObligations
-        : memberActiveDeposits > 0 || (memberActiveLoansAgg?._sum.principal?.gt(0) ?? false),
+    hasActiveObligations: evaluatesShareRestriction ? hasEntityObligations : memberActiveDeposits > 0 || (memberActiveLoansAgg?._sum.principal?.gt(0) ?? false),
     hasPriorLoanDefault: memberDefaultLoansCount > 0,
     existingMemberLoanExposure: asMoneyString(memberActiveLoansAgg?._sum.principal ?? '0.00'),
     requestedAmount: requestedAmountStr,

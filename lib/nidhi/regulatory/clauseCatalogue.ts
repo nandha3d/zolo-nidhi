@@ -90,6 +90,10 @@ export const REGISTERED_HANDLER_KEYS = new Set<string>([
   'NON_EXECUTABLE_MANUAL_MONITORING',
 ]);
 
+// Rule 18, as substituted by G.S.R. 301(E) (2022).
+export const NIDHI_STATUTORY_DIVIDEND_RATE_CAP = '25.00';
+export const NIDHI_STATUTORY_MINIMUM_MEMBERS = 200;
+
 export const STARTER_STATUTORY_CLAUSES: readonly StatutoryClauseSeed[] = [
   // WP29-C: Company Cohort, Identity & Prohibitions
   {
@@ -224,7 +228,7 @@ export const STARTER_STATUTORY_CLAUSES: readonly StatutoryClauseSeed[] = [
     commands: ['exitMembership', 'openDeposit', 'acceptDeposit'],
     handlerKey: 'D02_MEMBER_THRESHOLD_GUARDIAN',
     handlerVersion: '1.0.0',
-    parameters: { minimumActiveMembers: 200, requireGuardianForMinorDeposit: true },
+    parameters: { minimumActiveMembers: NIDHI_STATUTORY_MINIMUM_MEMBERS, requireGuardianForMinorDeposit: true },
     evidenceContract: { requiredCategories: ['KYC', 'DOCUMENT'], independentReviewRequired: true },
   },
   {
@@ -627,7 +631,7 @@ export const STARTER_STATUTORY_CLAUSES: readonly StatutoryClauseSeed[] = [
     executionMode: 'MACHINE',
     citation: 'Nidhi Rules 2014 r.18; Companies Act s.123',
     title: 'Annual dividend <= 25% cap & distributable profit verification',
-    paraphrase: 'Verify cumulative fiscal-year dividend <= 25%, matching reserve transfer and sufficient distributable profits.',
+    paraphrase: 'Verify cumulative fiscal-year dividend <= 25% and sufficient distributable profits.',
     sourceCode: 'SRC-2014',
     sourcePage: 'p.10',
     effectiveFrom: '2014-04-01',
@@ -636,7 +640,7 @@ export const STARTER_STATUTORY_CLAUSES: readonly StatutoryClauseSeed[] = [
     commands: ['payDividend'],
     handlerKey: 'F04_DIVIDEND_LIMITS',
     handlerVersion: '1.0.0',
-    parameters: { maxAnnualDividendRatePct: '25.00' },
+    parameters: { maxAnnualDividendRatePct: NIDHI_STATUTORY_DIVIDEND_RATE_CAP },
     evidenceContract: { requiredCategories: ['DOCUMENT'], independentReviewRequired: true, requiresCaCsSignoff: true },
   },
   {

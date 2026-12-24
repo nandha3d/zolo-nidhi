@@ -10,8 +10,18 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
+const REQUIRED_CACHED_DELEGATES = [
+  'nidhiNomineeEvidenceLink',
+  'nidhiShareJointHolder',
+  'nidhiCorporateAction',
+  'nidhiCorporateMeeting',
+  'nidhiFilingObligation',
+  'nidhiUatEvidenceRecord',
+] as const;
+
 const cachedPrisma =
-  globalForPrisma.prisma && 'nidhiNomineeEvidenceLink' in globalForPrisma.prisma
+  globalForPrisma.prisma &&
+  REQUIRED_CACHED_DELEGATES.every((key) => key in globalForPrisma.prisma!)
     ? globalForPrisma.prisma
     : undefined;
 

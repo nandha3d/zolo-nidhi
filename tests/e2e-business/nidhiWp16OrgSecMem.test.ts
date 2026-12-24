@@ -1,3 +1,4 @@
+import { seedApprovedShareCapital } from './helpers/shareholderFixtures';
 import { buildSyntheticPolicySourceRegister } from './helpers/policyFixtures';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -598,6 +599,7 @@ test('WP16 ORG, SEC & MEM migrated MySQL suite: company/branch lifecycle, approv
     const stmt = await prisma.bankStatement.create({
       data: { bankAccountId: bankRecord.id, fileName: 'wp16.csv', fileFormat: 'csv', statementFrom: today, statementTo: today, openingBalance: 0, closingBalance: 0, importedById: maker.id },
     });
+    await seedApprovedShareCapital(makerActor, checkerActor, todayIso);
     const shReq = await requestNidhiShares(makerActor, { memberId: approvedMem.id, shareCount: 10, idempotencyKey: 'wp16-sh-1' });
     const shFund = shareSubscriptionDraft(shReq, todayIso);
     const shFundDec = await authorizeIntent('allotShares', shFund.subjectRef, nidhiPostingIntentRef(makerActor, matrix, shFund));

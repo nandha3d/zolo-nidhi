@@ -6,6 +6,7 @@ import {
   ActionLink,
   DashboardIllustration,
   EmptyState,
+  FilterBar,
   InlineNotice,
   MetricStrip,
   PageHeader,
@@ -34,6 +35,8 @@ import MemberProfileQuickActions from './MemberProfileQuickActions';
 import MemberShareholdingTable from '@/components/nidhi/MemberShareholdingTable';
 import { formatIndianDate, formatIndianInr, formatIndianNumber } from '@/lib/nidhi/indianFormat';
 import MemberApplicationModal from './MemberApplicationModal';
+import DepositTimelineModal from '../deposits/DepositTimelineModal';
+import LoanTimelineModal from '../lending/LoanTimelineModal';
 import { membersHref, stageLabel, type Labels } from './onboardingUi';
 import { StartOnboardingButton } from './OnboardingActions';
 
@@ -107,6 +110,11 @@ export default function MemberWorkspace({
   businessDate: string;
 }) {
   const [applicationCaseId, setApplicationCaseId] = useState<string | null>(null);
+  const [timelineDepositId, setTimelineDepositId] = useState<string | null>(null);
+  const [timelineLoanId, setTimelineLoanId] = useState<string | null>(null);
+  const [accountSearch, setAccountSearch] = useState('');
+  const [accountTypeFilter, setAccountTypeFilter] = useState('ALL');
+  const [accountStatusFilter, setAccountStatusFilter] = useState('ALL');
   const m = copy.memberOnboarding;
   const normalizedTab = tab === 'kyc' ? 'documents' : tab;
   const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
@@ -201,9 +209,9 @@ export default function MemberWorkspace({
       : null;
   const commonBlockerAction = commonBaseBlocker
     ? commonBaseBlocker.blockingRequirement === 'KYC_REQUIRED'
-      ? { label: m.renew, href: href('documents'), icon: 'verified_user' }
+      ? { label: m.renew, href: href('documents'), icon: 'verified_user', caseId: null as string | null }
       : commonBaseBlocker.blockingRequirement === 'MEMBERSHIP_REQUIRED' && data.cases[0]
-        ? { label: m.open, href: membersHref(scope, { view: 'case', caseId: data.cases[0].id }), icon: 'open_in_new' }
+        ? { label: m.open, href: null as string | null, icon: 'open_in_new', caseId: data.cases[0].id }
         : null
     : null;
 
@@ -439,13 +447,15 @@ export default function MemberWorkspace({
                     {copy.customerNomineesTitle}
                   </ActionLink>
                   {data.nominationSummary.onboardingCaseId && (
-                    <ActionLink
-                      href={membersHref(scope, { view: 'case', caseId: data.nominationSummary.onboardingCaseId })}
+                    <ActionButton
+                      type="button"
+                      onClick={() => setApplicationCaseId(data.nominationSummary.onboardingCaseId)}
                       variant="outline-pill"
                       size="sm"
+                      icon="open_in_new"
                     >
                       {m.open}
-                    </ActionLink>
+                    </ActionButton>
                   )}
                 </div>
               }
@@ -480,9 +490,21 @@ export default function MemberWorkspace({
                       : null,
                   ].filter(Boolean).join(' · ')}
                   action={commonBlockerAction ? (
-                    <ActionLink href={commonBlockerAction.href} variant="primary-pill" size="sm" icon={commonBlockerAction.icon}>
-                      {commonBlockerAction.label}
-                    </ActionLink>
+                    commonBlockerAction.caseId ? (
+                      <ActionButton
+                        type="button"
+                        onClick={() => setApplicationCaseId(commonBlockerAction.caseId)}
+                        variant="primary-pill"
+                        size="sm"
+                        icon={commonBlockerAction.icon}
+                      >
+                        {commonBlockerAction.label}
+                      </ActionButton>
+                    ) : commonBlockerAction.href ? (
+                      <ActionLink href={commonBlockerAction.href} variant="primary-pill" size="sm" icon={commonBlockerAction.icon}>
+                        {commonBlockerAction.label}
+                      </ActionLink>
+                    ) : undefined
                   ) : undefined}
                 />
               )}
@@ -676,102 +698,189 @@ export default function MemberWorkspace({
           }
         >
           {(() => {
+            const depositKinds = Array.from(new Set(data.deposits.map((item) => item.kind))).sort();
+            const depositStatuses = Array.from(new Set(data.deposits.map((item) => item.status))).sort();
+            const loanStatuses = Array.from(new Set(data.loans.map((item) => item.status))).sort();
+            const statusOptions = selected === 'deposits'
+              ? depositStatuses
+              : selected === 'loans'
+                ? loanStatuses
+                : Array.from(new Set([...depositStatuses, ...loanStatuses])).sort();
+            const typeOptions = selected === 'deposits'
+              ? depositKinds
+              : selected === 'statements'
+                ? [...depositKinds, ...(data.loans.length > 0 ? ['LOAN'] : [])]
+                : [];
+            const needle = accountSearch.trim().toLowerCase();
+            const filteredDeposits = selected !== 'loans'
+              ? data.deposits.filter((item) => {
+                  if (accountTypeFilter !== 'ALL' && item.kind !== accountTypeFilter) return false;
+                  if (accountStatusFilter !== 'ALL' && item.status !== accountStatusFilter) return false;
+                  if (needle && !item.accountNumber.toLowerCase().includes(needle) && !item.kind.toLowerCase().includes(needle)) return false;
+                  return true;
+                })
+              : [];
+            const filteredLoans = selected !== 'deposits'
+              ? data.loans.filter((item) => {
+                  if (selected === 'statements' && accountTypeFilter !== 'ALL' && accountTypeFilter !== 'LOAN') return false;
+                  if (accountStatusFilter !== 'ALL' && item.status !== accountStatusFilter) return false;
+                  if (needle && !item.loanCode.toLowerCase().includes(needle)) return false;
+                  return true;
+                })
+              : [];
+            const activeFilterCount =
+              (accountSearch.trim() ? 1 : 0) +
+              (accountTypeFilter !== 'ALL' ? 1 : 0) +
+              (accountStatusFilter !== 'ALL' ? 1 : 0);
+
             const accountItems: RecordListItem[] = [
-              ...(selected !== 'loans'
-                ? data.deposits.map((item): RecordListItem => ({
-                    id: item.id,
-                    title: item.accountNumber,
-                    href: `${NIDHI_CUSTOMER_DEPOSITS_PATH}?${scope}&tab=accounts&accountId=${encodeURIComponent(item.id)}`,
-                    subtitle: `${item.kind} · ${amount(item.postedPrincipal, m.noDeposits)}`,
-                    avatarIcon: 'savings',
-                    avatarTone: 'success',
-                    actions: (
-                      <div className="workspace-row-actions">
-                        <ActionLink
-                          href={`${NIDHI_CUSTOMER_DEPOSITS_PATH}?${scope}&tab=accounts&accountId=${encodeURIComponent(item.id)}`}
-                          variant="outline-pill"
-                          size="sm"
-                          icon="timeline"
-                        >
-                          {copy.timelineViewBtn}
+              ...filteredDeposits.map((item): RecordListItem => ({
+                id: item.id,
+                title: item.accountNumber,
+                subtitle: `${item.kind} · ${amount(item.postedPrincipal)}`,
+                avatarIcon: 'savings',
+                avatarTone: 'success',
+                badges: [
+                  {
+                    status: item.status.toUpperCase(),
+                    label: item.status,
+                    tone: item.status === 'active' ? 'success' : item.status === 'closed' ? 'neutral' : 'warning',
+                  },
+                ],
+                actions: (
+                  <div className="workspace-row-actions">
+                    <ActionButton
+                      type="button"
+                      onClick={() => setTimelineDepositId(item.id)}
+                      variant="outline-pill"
+                      size="sm"
+                      icon="timeline"
+                    >
+                      {copy.timelineViewBtn}
+                    </ActionButton>
+                    {selected === 'statements' && (
+                      <>
+                        <ActionLink href={statement('deposit', item.id, 'pdf')} variant="primary-pill" size="sm" icon="picture_as_pdf">
+                          PDF
                         </ActionLink>
-                        {selected === 'statements' && (
-                          <>
-                            <ActionLink href={statement('deposit', item.id, 'pdf')} variant="primary-pill" size="sm" icon="picture_as_pdf">
-                              PDF
-                            </ActionLink>
-                            <ActionLink href={statement('deposit', item.id, 'csv')} variant="outline-pill" size="sm" icon="download">
-                              CSV
-                            </ActionLink>
-                          </>
-                        )}
-                      </div>
-                    ),
-                  }))
-                : []),
-              ...(selected !== 'deposits'
-                ? data.loans.map((item): RecordListItem => ({
-                    id: item.id,
-                    title: item.loanCode,
-                    href: `${NIDHI_CUSTOMER_LENDING_PATH}?${scope}&tab=portfolio&loanId=${encodeURIComponent(item.id)}`,
-                    subtitle: amount(item.outstandingPrincipal, m.noLoans),
-                    avatarIcon: 'account_balance_wallet',
-                    avatarTone: 'info',
-                    actions: (
-                      <div className="workspace-row-actions">
-                        <ActionLink
-                          href={`${NIDHI_CUSTOMER_LENDING_PATH}?${scope}&tab=portfolio&loanId=${encodeURIComponent(item.id)}`}
-                          variant="outline-pill"
-                          size="sm"
-                          icon="timeline"
-                        >
-                          {copy.timelineViewBtn}
+                        <ActionLink href={statement('deposit', item.id, 'csv')} variant="outline-pill" size="sm" icon="download">
+                          CSV
                         </ActionLink>
-                        {selected === 'statements' && (
-                          <>
-                            <ActionLink href={statement('loan', item.id, 'pdf')} variant="primary-pill" size="sm" icon="picture_as_pdf">
-                              PDF
-                            </ActionLink>
-                            <ActionLink href={statement('loan', item.id, 'csv')} variant="outline-pill" size="sm" icon="download">
-                              CSV
-                            </ActionLink>
-                          </>
-                        )}
-                      </div>
-                    ),
-                  }))
-                : []),
+                      </>
+                    )}
+                  </div>
+                ),
+              })),
+              ...filteredLoans.map((item): RecordListItem => ({
+                id: item.id,
+                title: item.loanCode,
+                subtitle: amount(item.outstandingPrincipal),
+                avatarIcon: 'account_balance_wallet',
+                avatarTone: 'info',
+                badges: [
+                  {
+                    status: item.status.toUpperCase(),
+                    label: item.status,
+                    tone: item.status === 'active' ? 'success' : item.status === 'closed' ? 'neutral' : 'warning',
+                  },
+                ],
+                actions: (
+                  <div className="workspace-row-actions">
+                    <ActionButton
+                      type="button"
+                      onClick={() => setTimelineLoanId(item.id)}
+                      variant="outline-pill"
+                      size="sm"
+                      icon="timeline"
+                    >
+                      {copy.timelineViewBtn}
+                    </ActionButton>
+                    {selected === 'statements' && (
+                      <>
+                        <ActionLink href={statement('loan', item.id, 'pdf')} variant="primary-pill" size="sm" icon="picture_as_pdf">
+                          PDF
+                        </ActionLink>
+                        <ActionLink href={statement('loan', item.id, 'csv')} variant="outline-pill" size="sm" icon="download">
+                          CSV
+                        </ActionLink>
+                      </>
+                    )}
+                  </div>
+                ),
+              })),
             ];
-            if (accountItems.length > 0) {
-              return <RecordList variant="directory-cards" size="md" listClassName="member-records" items={accountItems} />;
-            }
-            if (selected === 'deposits') {
-              return (
-                <EmptyState
-                  icon="savings"
-                  title={m.noDeposits}
-                  action={canOpenDeposit && depositHref ? (
-                    <ActionLink href={depositHref} variant="primary-pill" size="sm" icon="savings">
-                      {m.depositNow}
-                    </ActionLink>
-                  ) : undefined}
-                />
-              );
-            }
-            if (selected === 'loans') {
-              return (
-                <EmptyState
-                  icon="account_balance_wallet"
-                  title={m.noLoans}
-                  action={canOpenLoan && loanHref ? (
-                    <ActionLink href={loanHref} variant="primary-pill" size="sm" icon="account_balance_wallet">
-                      {m.applyLoanNow}
-                    </ActionLink>
-                  ) : undefined}
-                />
-              );
-            }
-            return <EmptyState icon="description" title={m.noStatements} />;
+            return (
+              <div className="workspace-stack">
+                {(data.deposits.length > 0 || data.loans.length > 0) && (
+                  <FilterBar
+                    copy={copy}
+                    search={accountSearch}
+                    onSearchChange={setAccountSearch}
+                    searchPlaceholder={copy.uiSearchPlaceholder}
+                    activeFilterCount={activeFilterCount}
+                    onClear={() => {
+                      setAccountSearch('');
+                      setAccountTypeFilter('ALL');
+                      setAccountStatusFilter('ALL');
+                    }}
+                    selects={[
+                      ...(typeOptions.length > 0
+                        ? [{
+                            id: 'member-account-type-filter',
+                            label: copy.dep.schemeNameLabel,
+                            value: accountTypeFilter,
+                            onChange: setAccountTypeFilter,
+                            options: [
+                              { value: 'ALL', label: copy.uiAll },
+                              ...typeOptions.map((val) => ({
+                                value: val,
+                                label: val === 'LOAN' ? m.loans : val,
+                              })),
+                            ],
+                          }]
+                        : []),
+                      ...(statusOptions.length > 0
+                        ? [{
+                            id: 'member-account-status-filter',
+                            label: copy.statusLabel,
+                            value: accountStatusFilter,
+                            onChange: setAccountStatusFilter,
+                            options: [
+                              { value: 'ALL', label: copy.uiAll },
+                              ...statusOptions.map((val) => ({ value: val, label: val })),
+                            ],
+                          }]
+                        : []),
+                    ]}
+                  />
+                )}
+                {accountItems.length > 0 ? (
+                  <RecordList variant="directory-cards" size="md" listClassName="member-records" items={accountItems} />
+                ) : selected === 'deposits' ? (
+                  <EmptyState
+                    icon="savings"
+                    title={m.noDeposits}
+                    action={canOpenDeposit && depositHref ? (
+                      <ActionLink href={depositHref} variant="primary-pill" size="sm" icon="savings">
+                        {m.depositNow}
+                      </ActionLink>
+                    ) : undefined}
+                  />
+                ) : selected === 'loans' ? (
+                  <EmptyState
+                    icon="account_balance_wallet"
+                    title={m.noLoans}
+                    action={canOpenLoan && loanHref ? (
+                      <ActionLink href={loanHref} variant="primary-pill" size="sm" icon="account_balance_wallet">
+                        {m.applyLoanNow}
+                      </ActionLink>
+                    ) : undefined}
+                  />
+                ) : (
+                  <EmptyState icon="description" title={m.noStatements} />
+                )}
+              </div>
+            );
           })()}
         </PanelCard>
       )}
@@ -844,6 +953,34 @@ export default function MemberWorkspace({
           access={access}
         />
       )}
+
+      <DepositTimelineModal
+        copy={copy}
+        language={language}
+        activeBranchId={branch}
+        businessDate={businessDate}
+        accountId={timelineDepositId}
+        fullViewHref={
+          timelineDepositId
+            ? `${NIDHI_CUSTOMER_DEPOSITS_PATH}?${scope}&tab=accounts&accountId=${encodeURIComponent(timelineDepositId)}`
+            : undefined
+        }
+        onClose={() => setTimelineDepositId(null)}
+      />
+
+      <LoanTimelineModal
+        copy={copy}
+        language={language}
+        activeBranchId={branch}
+        businessDate={businessDate}
+        loanId={timelineLoanId}
+        fullViewHref={
+          timelineLoanId
+            ? `${NIDHI_CUSTOMER_LENDING_PATH}?${scope}&tab=portfolio&loanId=${encodeURIComponent(timelineLoanId)}`
+            : undefined
+        }
+        onClose={() => setTimelineLoanId(null)}
+      />
     </div>
   );
 }

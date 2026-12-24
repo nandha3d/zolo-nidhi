@@ -2,7 +2,7 @@
 
 import { formRequestKey } from '@/components/nidhi/workflow/requestKey';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { InlineNotice, MetricStrip, PageHeader, type MetricItem } from '@/components/nidhi/ui';
 import type { en } from '@/i18n/en';
@@ -46,6 +46,23 @@ export default function MemberPortalClient({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; message: string } | null>(null);
   const [paymentRef, setPaymentRef] = useState<string | null>(null);
+  const [myShares, setMyShares] = useState<{
+    memberNumber: string;
+    shareCount: number;
+    nominalValue: string | null;
+    paidUpNominal: string | null;
+    certificates: Array<{ serialNumber: string; range: string; shareCount: number; status: string; issuedAt: string }>;
+    dividends: Array<{ id: string; periodCutoff: string; grossAmount: string; taxAmount: string; netAmount: string; status: string }>;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${NIDHI_MEMBER_PORTAL_API_PATH}?view=shares`)
+      .then((res) => res.ok ? res.json() : null)
+      .then((json) => { if (active && json?.data) setMyShares(json.data); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const payableLoans = data.loans.filter(({ status }) => ['active', 'overdue'].includes(status));
   const accountLabel = copy.customerTargetAccountLabel;
   const typeLabel = copy.collectionTargetTypeLabel;
@@ -221,6 +238,8 @@ export default function MemberPortalClient({
               <span>Type</span>
               <select name="kind" className="form-control" defaultValue="STATEMENT_COPY">
                 <option value="STATEMENT_COPY">STATEMENT_COPY</option>
+                <option value="SHARE_CERTIFICATE_COPY">SHARE_CERTIFICATE_COPY</option>
+                <option value="SHARE_TRANSFER_REQUEST">SHARE_TRANSFER_REQUEST</option>
                 <option value="CONTACT_UPDATE">CONTACT_UPDATE</option>
                 <option value="NOMINEE_CHANGE">NOMINEE_CHANGE</option>
                 <option value="CLOSURE_REQUEST">CLOSURE_REQUEST</option>
@@ -255,6 +274,44 @@ export default function MemberPortalClient({
           </form>
         </section>}
       </div>
+      {myShares && (
+        <section className="card workspace-panel">
+          <div className="card-header">
+            <h2>{copy.caMemberMySharesTitle}</h2>
+          </div>
+          <MetricStrip
+            size="sm"
+            items={[
+              { id: 'shareCount', label: copy.customerShareCountLabel, value: String(myShares.shareCount), icon: 'pie_chart' },
+              { id: 'nominal', label: copy.customerShareNominalValue, value: myShares.nominalValue ?? '—', icon: 'currency_rupee' },
+              { id: 'paidUp', label: copy.memberAccountAmountLabel, value: myShares.paidUpNominal ?? '—', icon: 'account_balance' },
+            ]}
+            ariaLabel={copy.caMemberMySharesTitle}
+          />
+          {myShares.certificates.length > 0 && (
+            <div className="table-container workspace-subtable">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">{copy.customerCertificateLabel}</th>
+                    <th scope="col">{copy.customerShareCountLabel}</th>
+                    <th scope="col">{statusLabel}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {myShares.certificates.map((cert) => (
+                    <tr key={cert.serialNumber}>
+                      <td data-label={copy.customerCertificateLabel}><code>{cert.serialNumber}</code> ({cert.range})</td>
+                      <td data-label={copy.customerShareCountLabel}>{cert.shareCount}</td>
+                      <td data-label={statusLabel}>{cert.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
       {(data.payments.length > 0 || (paymentsAllowed && payableLoans.length > 0)) && (
         <section className="card workspace-panel">
           <div className="card-header"><h2>{copy.memberSandboxPayments}</h2></div>

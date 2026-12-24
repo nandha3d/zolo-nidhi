@@ -83,6 +83,15 @@ export function planCertificateSplit(
       ? a.distinctiveFrom - b.distinctiveFrom
       : a.id.localeCompare(b.id),
   );
+  for (let index = 0; index < ordered.length; index++) {
+    const cert = ordered[index];
+    if (!Number.isSafeInteger(cert.distinctiveFrom) || cert.distinctiveFrom <= 0 ||
+        !Number.isSafeInteger(cert.distinctiveTo) || cert.distinctiveTo < cert.distinctiveFrom ||
+        cert.shareCount !== cert.distinctiveTo - cert.distinctiveFrom + 1 ||
+        (index > 0 && ordered[index - 1].distinctiveTo >= cert.distinctiveFrom)) {
+      throw new Error('NIDHI_SHARE_CERTIFICATE_RANGE_CONFLICT');
+    }
+  }
   const totalAvailable = ordered.reduce((sum, cert) => sum + cert.shareCount, 0);
   if (totalAvailable < transferShares) {
     throw new Error('NIDHI_SHARE_CERTIFICATE_INSUFFICIENT');
@@ -130,4 +139,138 @@ export function planCertificateSplit(
   }
 
   return { updates, transfereeCerts, transferorRemainder };
+}
+
+export type Rule84ObligationInput = {
+  ref: string;
+  kind: 'FD' | 'RD' | 'SAVINGS' | 'LOAN';
+  inceptionDate: string;
+  baseline: number | null;
+  outboundSinceInception: number;
+};
+
+export type Rule84ObligationResult = {
+  ref: string;
+  kind: 'FD' | 'RD' | 'SAVINGS' | 'LOAN';
+  inceptionDate: string;
+  baseline: number | null;
+  outbound: number;
+  remaining: number | null;
+};
+
+export type Rule84TransferCapacityResult = {
+  perObligation: Rule84ObligationResult[];
+  statutoryAvailable: number;
+  status: 'PASS' | 'CAP_EXCEEDED' | 'MINIMUM_BLOCKED' | 'BASELINE_MISSING';
+  tightestBaseline: number | null;
+  tightestOutbound: number | null;
+};
+
+/**
+ * Pure integer Rule 8(4) transfer capacity across active obligations.
+ * Each active obligation permits cumulative outbound transfers up to floor(inceptionShares / 2)
+ * since that obligation's inception, subject to retaining the applicable minimum holding.
+ * Purchases after inception never raise the inception baseline.
+ */
+export function computeRule84TransferCapacity(input: {
+  holding: number;
+  proposed: number;
+  minimumShares: number;
+  obligations: readonly Rule84ObligationInput[];
+}): Rule84TransferCapacityResult {
+  const holding = Math.max(0, Math.trunc(input.holding));
+  const proposed = Math.max(0, Math.trunc(input.proposed));
+  const minimumShares = Math.max(0, Math.trunc(input.minimumShares));
+
+  if (input.obligations.length === 0) {
+    const statutoryAvailable = Math.max(0, holding - minimumShares);
+    return {
+      perObligation: [],
+      statutoryAvailable,
+      status: proposed <= statutoryAvailable ? 'PASS' : 'MINIMUM_BLOCKED',
+      tightestBaseline: null,
+      tightestOutbound: null,
+    };
+  }
+
+  let hasMissing = false;
+  let tightestCap = Number.MAX_SAFE_INTEGER;
+  let tightestBaseline: number | null = null;
+  let tightestOutbound: number | null = null;
+  const perObligation: Rule84ObligationResult[] = [];
+
+  for (const obl of input.obligations) {
+    const outbound = Math.max(0, Math.trunc(obl.outboundSinceInception));
+    if (obl.baseline === null || !Number.isInteger(obl.baseline) || obl.baseline < 0) {
+      hasMissing = true;
+      perObligation.push({
+        ref: obl.ref,
+        kind: obl.kind,
+        inceptionDate: obl.inceptionDate,
+        baseline: null,
+        outbound,
+        remaining: null,
+      });
+      continue;
+    }
+    const baseline = Math.trunc(obl.baseline);
+    const maxOutbound = Math.floor(baseline / 2);
+    const remaining = Math.max(0, maxOutbound - outbound);
+    perObligation.push({
+      ref: obl.ref,
+      kind: obl.kind,
+      inceptionDate: obl.inceptionDate,
+      baseline,
+      outbound,
+      remaining,
+    });
+    if (remaining < tightestCap) {
+      tightestCap = remaining;
+      tightestBaseline = baseline;
+      tightestOutbound = outbound;
+    }
+  }
+
+  if (hasMissing) {
+    return {
+      perObligation,
+      statutoryAvailable: 0,
+      status: 'BASELINE_MISSING',
+      tightestBaseline: null,
+      tightestOutbound: null,
+    };
+  }
+
+  const minFloorRemaining = Math.max(0, holding - minimumShares);
+  const statutoryAvailable = Math.max(0, Math.min(minFloorRemaining, tightestCap));
+  let status: Rule84TransferCapacityResult['status'] = 'PASS';
+  if (proposed > minFloorRemaining) {
+    status = 'MINIMUM_BLOCKED';
+  } else if (proposed > tightestCap) {
+    status = 'CAP_EXCEEDED';
+  }
+  return { perObligation, statutoryAvailable, status, tightestBaseline, tightestOutbound };
+}
+
+/**
+ * Candidate statutory certificate delivery deadline per Companies Act s.56(4):
+ * +2 calendar months for allotment, +1 calendar month for transfer/transmission,
+ * clamped to the last valid day of the target month. Subject to CS review.
+ */
+export function certificateDeliveryDueDate(
+  kind: 'ALLOTMENT' | 'TRANSFER' | 'TRANSMISSION',
+  eventDate: string | Date,
+): Date {
+  const iso = typeof eventDate === 'string' ? eventDate.slice(0, 10) : eventDate.toISOString().slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) throw new Error('NIDHI_INVALID_DATE');
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const monthsToAdd = kind === 'ALLOTMENT' ? 2 : 1;
+  const targetMonthIndex = monthIndex + monthsToAdd;
+  const targetYear = year + Math.floor(targetMonthIndex / 12);
+  const normalizedMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDayOfTarget = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(targetYear, normalizedMonth, Math.min(day, lastDayOfTarget)));
 }

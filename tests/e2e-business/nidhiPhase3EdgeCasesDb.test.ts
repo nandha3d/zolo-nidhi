@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import prisma from '../../lib/db';
+import { seedSyntheticDepositCompliance } from './helpers/policyFixtures';
+import { proposeWorkingDayCalendar, reviewWorkingDayCalendar } from '../../lib/nidhi/phase1Setup';
+import { computeRule14ReferenceDate } from '../../lib/nidhi/reports';
 import { buildSandboxLedgerMatrixSummary, ensureNidhiSandboxCoaAndPeriodInTx } from '../../lib/nidhi/activation';
 import { nidhiPostingIntentRef, recordSandboxPolicyDecision } from '../../lib/nidhi/policyStore';
 import { nidhiPostingIntentRef as ledgerIntentRef } from '../../lib/accounting/nidhiLedger';
@@ -98,10 +101,26 @@ function makeAuthorizers(ctx: Awaited<ReturnType<typeof seedPhase2TenantWithComp
   return { authorizeIntent, authorizePosting, matrix };
 }
 
+async function approveFundingCalendar(
+  { makerActor, checkerActor }: Awaited<ReturnType<typeof seedPhase2TenantWithCompletedPhase1>>,
+  valueDate: string,
+) {
+  const lastWorkingDay = computeRule14ReferenceDate(valueDate);
+  const calendar = await proposeWorkingDayCalendar(makerActor, {
+    yearMonth: lastWorkingDay.slice(0, 7),
+    lastWorkingDay,
+    workingDays: [lastWorkingDay],
+    rationale: 'Rule 14 reference for synthetic deposit funding',
+    effectiveFrom: valueDate,
+  });
+  await reviewWorkingDayCalendar(checkerActor, { calendarId: calendar.id, action: 'APPROVE', notes: 'Verified funding calendar.' });
+}
+
 test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, future cutover, overlap rejection, immutability & branch isolation', async () => {
   const day = '2026-05-15';
   const date = new Date(`${day}T00:00:00.000Z`);
   const ctx = await seedPhase2TenantWithCompletedPhase1({ prefix: 'p3-edge-08', businessDate: day });
+  await approveFundingCalendar(ctx, '2026-06-01');
   const { tenantId, brHo, brMadurai, maker, checker, viewerActor, makerActor, makerMduActor, checkerActor, baseline } = ctx;
   const pv = baseline.activePol;
   const member = baseline.mem1;
@@ -692,7 +711,11 @@ test('Phase 3 P3-09B: elapsed gap review, prior payout recovery, negative block,
   const openedOn = '2025-06-15';
   const openedDate = new Date(`${openedOn}T00:00:00.000Z`);
   const bDate = new Date(`${day}T00:00:00.000Z`);
-  const ctx = await seedPhase2TenantWithCompletedPhase1({ prefix: 'p3-edge-09b', businessDate: day });
+  const deathAccountOpenedOn = '2026-04-15';
+  const ctx = await seedPhase2TenantWithCompletedPhase1({ prefix: 'p3-edge-09b', businessDate: deathAccountOpenedOn });
+  // The Phase 2 profile starts in April 2026. Cover earlier funding without overlapping it.
+  await seedSyntheticDepositCompliance(ctx.makerActor, ctx.checkerActor, bDate, '2026-04-01');
+  await approveFundingCalendar(ctx, day);
   const { tenantId, brHo, maker, checker, makerActor, makerMduActor, checkerActor, baseline } = ctx;
   const pv = baseline.activePol;
   const member = baseline.mem1;
@@ -947,7 +970,7 @@ test('Phase 3 P3-09B: elapsed gap review, prior payout recovery, negative block,
   assert.equal((await prisma.nidhiDepositAccount.findUniqueOrThrow({ where: { id: fdMature.id } })).status, 'closed');
 
   // Account B (opened 2026-04-15, < 3m elapsed on 2026-06-15): P3-09B-AC06A & AC06B Deceased Claim
-  const fdDeath = await openAndFundFd('fd-09b-std', `rk-death-${Date.now()}`, '2026-04-15', '50000.00');
+  const fdDeath = await openAndFundFd('fd-09b-std', `rk-death-${Date.now()}`, deathAccountOpenedOn, '50000.00');
   const deathAccrual = await quoteNidhiDepositAccrual(makerActor, fdDeath.id, day);
   await postNidhiDepositAccrual(checkerActor, matrix, fdDeath.id, day, (await authorizePosting('payInterest', deathAccrual!)).id);
 

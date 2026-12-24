@@ -1,3 +1,4 @@
+import { seedApprovedShareCapital } from './helpers/shareholderFixtures';
 import { buildSyntheticPolicySourceRegister, seedSyntheticDepositCompliance } from './helpers/policyFixtures';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -208,6 +209,7 @@ test('WP18 PRD, FD & RD migrated MySQL suite: loan/deposit schemes, retirement, 
   const nomDec = await authorizeIntent('verifyNominees', m1.id, nomineeRevisionIntent(makerActor, m1.id, nom));
   await verifyNidhiNominees(checkerActor, m1.id, nomInput.revision, nomDec.id);
 
+  await seedApprovedShareCapital(makerActor, checkerActor, todayIso);
   const shReq = await requestNidhiShares(makerActor, { memberId: m1.id, shareCount: 15, idempotencyKey: 'wp18-sh-1' });
   const shSub = shareSubscriptionDraft(shReq, todayIso);
   const shSubDec = await authorizeIntent('allotShares', shSub.subjectRef, nidhiPostingIntentRef(makerActor, matrix, shSub));

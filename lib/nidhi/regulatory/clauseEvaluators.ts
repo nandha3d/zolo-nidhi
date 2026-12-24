@@ -1,5 +1,6 @@
 import type { NidhiCommand } from '../policy';
 import type { NidhiCompanyCohort, RegulatoryControlClass } from './clauseCatalogue';
+import { NIDHI_STATUTORY_DIVIDEND_RATE_CAP } from './clauseCatalogue';
 
 export type WP29ClauseStatus =
   | 'PASS'
@@ -162,6 +163,7 @@ export type WP29EvaluationFacts = {
       distributableProfitAvailable: string;
       proposedDividendAmount: string;
     };
+    dividendSettlementVerified?: boolean;
     ndhFilingInput?: {
       formCode: 'NDH-1' | 'NDH-2' | 'NDH-3' | 'NDH-4' | 'NDH-5';
       hasSrnReceipt: boolean;
@@ -180,6 +182,12 @@ export function parsePaise(raw: string | number): bigint {
   const [whole, frac = ''] = unsigned.split('.');
   const paise = BigInt(whole) * BigInt(100) + BigInt(frac.padEnd(2, '0'));
   return neg ? -paise : paise;
+}
+
+function parseDividendRate(raw: string): bigint {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(raw);
+  if (!match) throw new Error('NIDHI_INVALID_DIVIDEND_RATE');
+  return BigInt(match[1] + (match[2] ?? '').padEnd(6, '0'));
 }
 
 export function formatPaise(paise: bigint): string {
@@ -491,8 +499,11 @@ export function evaluateSingleClause(
       if (!subject.hasActiveObligations) {
         return { ...res, expected: 'No active obligations restricting transfer', observed: 'No active deposit/loan obligation', formulaTrace: 'hasActiveObligations=false' };
       }
-      const baseline = subject.inceptionBaselineShares ?? subject.paidShareCount ?? 0;
-      const cumulativeAfter = (subject.cumulativeTransferredShares ?? 0) + (subject.proposedTransferShares ?? 0);
+      if (subject.inceptionBaselineShares == null || subject.cumulativeTransferredShares == null) {
+        return fail(res, 'Verified obligation inception holding unavailable', 'Verified inception holding and subsequent transfers', 'Missing obligation snapshot', 'wp28CheckReviewRequired', 'MISSING_EVIDENCE');
+      }
+      const baseline = subject.inceptionBaselineShares;
+      const cumulativeAfter = subject.cumulativeTransferredShares + (subject.proposedTransferShares ?? 0);
       const maxCum = Math.floor(baseline * 0.5);
       const remainingAfter = (subject.paidShareCount ?? 0) - (subject.proposedTransferShares ?? 0);
       const minRequired = subject.requiredMinimumShares ?? 10;
@@ -860,20 +871,26 @@ export function evaluateSingleClause(
 
     case 'F04_DIVIDEND_LIMITS': {
       const res = makeBaseResult(meta.clauseCode, meta.legacyGroup, meta.controlClass, meta.citation, meta.title, meta.sourceCode, meta.sourcePage, '/nidhi/app/shares', facts);
-      if (facts.command !== 'payDividend' || !subject.dividendInput) {
-        return { ...res, applicable: false, status: 'NOT_APPLICABLE', applicabilityReason: 'Applies only to dividend declaration/payout' };
+      if (facts.command !== 'payDividend') {
+        return { ...res, applicable: false, status: 'NOT_APPLICABLE', applicabilityReason: 'Applies only to dividend declaration' };
       }
-      const ratePaise = parsePaise(subject.dividendInput.cumulativeFiscalRatePct);
-      const maxRatePaise = parsePaise('25.00');
+      if (subject.dividendSettlementVerified) {
+        return { ...res, applicable: false, status: 'NOT_APPLICABLE', applicabilityReason: 'Settlement of a verified existing dividend obligation' };
+      }
+      if (!subject.dividendInput) {
+        return fail(res, 'Verified dividend facts unavailable', 'Verified fiscal-year declarations and distributable profit', 'Missing dividend facts', 'wp28CheckReviewRequired', 'MISSING_EVIDENCE');
+      }
+      const rate = parseDividendRate(subject.dividendInput.cumulativeFiscalRatePct);
+      const maxRate = parseDividendRate(NIDHI_STATUTORY_DIVIDEND_RATE_CAP);
       const profitPaise = parsePaise(subject.dividendInput.distributableProfitAvailable);
       const propAmtPaise = parsePaise(subject.dividendInput.proposedDividendAmount);
-      if (ratePaise > maxRatePaise) {
+      if (rate > maxRate) {
         return fail(res, `Cumulative dividend ${subject.dividendInput.cumulativeFiscalRatePct}% > 25.00% statutory ceiling (Rule 18)`, '<= 25.00% per annum', `${subject.dividendInput.cumulativeFiscalRatePct}% > 25.00%`);
       }
       if (propAmtPaise > profitPaise) {
         return fail(res, `Dividend ₹${formatPaise(propAmtPaise)} exceeds distributable profit ₹${formatPaise(profitPaise)}`, '<= distributable profit', `${formatPaise(propAmtPaise)} > ${formatPaise(profitPaise)}`);
       }
-      return { ...res, unit: '%', expected: '<= 25.00% & within distributable profit', observed: `${subject.dividendInput.cumulativeFiscalRatePct}% (₹${formatPaise(propAmtPaise)})`, formulaTrace: `rate<=${formatPaise(maxRatePaise)} && amt<=profit` };
+      return { ...res, unit: '%', expected: '<= 25.00% & within distributable profit', observed: `${subject.dividendInput.cumulativeFiscalRatePct}% (₹${formatPaise(propAmtPaise)})`, formulaTrace: `rate<=${NIDHI_STATUTORY_DIVIDEND_RATE_CAP} && amt<=profit` };
     }
 
     case 'F05_MORTGAGE_PRUDENTIAL_NPA': {

@@ -14,6 +14,7 @@ import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from '../approvalIntent
 import { requireNidhiBranchAuthority } from '../branchAuthority';
 import { NIDHI_APP_TYPE } from '../edition';
 import { requireNidhiDepositShareEligibility } from '../membership/members';
+import { recordShareRestrictionSnapshotInTx } from '../membership/shareRestrictions';
 import { onboardingEnabled, requireCurrentOnboardingKyc } from '../membership/onboardingPolicy';
 import { assessNidhiPolicy } from '../policy';
 import type { NidhiPolicyActor } from '../policyStore';
@@ -687,9 +688,9 @@ export async function openSavingsAccount(
       }),
       onboardingEnabled(tx, actor.tenantId),
     ]);
-    if (hasShareTerms || hasOnboarding) {
-      await requireNidhiDepositShareEligibility(tx, actor, parsed.memberProfileId, 'SAVINGS');
-    }
+    const shareEligibility = hasShareTerms || hasOnboarding
+      ? await requireNidhiDepositShareEligibility(tx, actor, parsed.memberProfileId, 'SAVINGS')
+      : null;
 
     const bDateIso = parsed.businessDate ?? formatBusinessDate(new Date());
     const bDate = depositCalendarDay(bDateIso);
@@ -776,6 +777,13 @@ export async function openSavingsAccount(
         openedById: actor.userId,
         approvedById: actor.userId,
       },
+    });
+    await recordShareRestrictionSnapshotInTx(tx, actor, {
+      memberProfileId: parsed.memberProfileId,
+      obligationType: 'SAVINGS',
+      obligationId: acct.id,
+      inceptionDate: bDate,
+      shareTermsId: shareEligibility?.termsId ?? null,
     });
 
     const txs: Array<{

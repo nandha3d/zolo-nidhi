@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import ModuleThemeSync from '@/components/layout/ModuleThemeSync';
 import WorkspacePreference from '@/components/layout/WorkspacePreference';
 import WorkspaceShell from '@/components/layout/WorkspaceShell';
+import { InlineNotice } from '@/components/nidhi/ui';
 import { getAppConfig } from '@/lib/appConfig';
 import { auth } from '@/lib/auth';
 import { getCurrentLanguage, getDictionarySync, supportedLanguages } from '@/lib/i18n';
@@ -136,7 +137,7 @@ export default function CustomerWorkspaceFrame({
   return (
     <div lang={language} style={variables} className="nidhi-customer">
       <ModuleThemeSync {...theme} />
-      <Suspense fallback={children}>
+      <Suspense fallback={<InlineNotice tone="info" message={dict.pa.common.loading} />}>
         <CustomerGuidedTourProvider
           activeBranchId={workspace.activeBranch.id}
           scopeQuery={scopeQuery}

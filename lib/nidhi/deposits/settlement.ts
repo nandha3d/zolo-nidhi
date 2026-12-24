@@ -12,6 +12,7 @@ import {
 import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
 import { nidhiApprovalIntentRef, nidhiEvidenceHash, nidhiReference } from '../approvalIntent';
 import { requireCurrentPolicyVersion, requireNidhiDepositShareEligibility, requireNidhiMember } from '../membership/members';
+import { recordShareRestrictionSnapshotInTx } from '../membership/shareRestrictions';
 import {
   computeDeceasedClaimInterestRate,
   deceasedClaimSpecialRuleSchema,
@@ -931,6 +932,13 @@ export async function executeNidhiDepositRenewalInTx(
       checkerId: actor.userId,
       approvedAt: new Date(),
     },
+  });
+  await recordShareRestrictionSnapshotInTx(tx, actor, {
+    memberProfileId: oldAccount.memberProfileId,
+    obligationType: 'FD',
+    obligationId: newAccount.id,
+    inceptionDate: bDate,
+    shareTermsId: termsId,
   });
 
   await tx.nidhiDepositContribution.create({

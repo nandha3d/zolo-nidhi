@@ -28,16 +28,44 @@ import {
   declareNidhiDividend,
   executeNidhiShareTransfer,
   executeNidhiShareTransmissionOrRedemption,
+  getNidhiDividendWorkbench,
   issueOrReprintNidhiShareCertificate,
   quoteNidhiDividend,
+  quoteNidhiMemberCessation,
+  quoteNidhiShareTransfer,
+  recordNidhiCertificateDelivery,
 } from '@/lib/nidhi/membership/shareLifecycle';
+import { readVerifiedDividendFiscalFact } from '@/lib/nidhi/membership/dividendFiscalFacts';
+import {
+  corporateActionPreviewInputSchema,
+  createCorporateActionDraft,
+  executeCorporateAction,
+  previewNidhiCorporateAction,
+  requestCorporateActionReview,
+} from '@/lib/nidhi/membership/corporateActions';
+import {
+  attachFilingEvidence,
+  certifyCorporateMeeting,
+  createCorporateMeeting,
+  createCorporateMeetingSchema,
+  createFilingObligation,
+  createFilingObligationSchema,
+  previewCompanyPollVoteCap,
+  verifyFilingObligation,
+} from '@/lib/nidhi/membership/corporateGovernance';
+import { NIDHI_STATUTORY_DIVIDEND_RATE_CAP } from '@/lib/nidhi/regulatory/clauseCatalogue';
+import { DepositDecimal } from '@/lib/nidhi/deposits/terms';
 import {
   allotNidhiShares,
   approveAuthorizedCapitalCeiling,
+  approveShareJointHolder,
   cancelOrRefundNidhiShareApplication,
+  getEffectiveAuthorizedSharesInTx,
   postNidhiShareSubscription,
   proposeAuthorizedCapitalCeiling,
+  proposeShareJointHolder,
   requestNidhiShares,
+  shareJointHolderProposalSchema,
 } from '@/lib/nidhi/membership/shares';
 
 const commandSchema = z.discriminatedUnion('command', [
@@ -153,10 +181,10 @@ const commandSchema = z.discriminatedUnion('command', [
     resolutionRef: nidhiReference,
     recordDate: z.iso.date(),
     businessDate: z.iso.date(),
-    distributableProfit: nidhiMoney,
+    distributableProfit: nidhiMoney.optional(),
     dividendRatePct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
-    statutoryCapPct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
-    faceValue: nidhiMoney,
+    statutoryCapPct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/).optional(),
+    faceValue: nidhiMoney.optional(),
     evidenceHash: nidhiEvidenceHash.optional(),
     evidenceArtifactId: nidhiReference.optional(),
     termsDecisionId: nidhiReference.optional(),
@@ -217,15 +245,97 @@ const commandSchema = z.discriminatedUnion('command', [
     resolutionRef: nidhiReference,
     recordDate: z.iso.date(),
     businessDate: z.iso.date(),
-    distributableProfit: nidhiMoney,
+    distributableProfit: nidhiMoney.optional(),
     dividendRatePct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
-    statutoryCapPct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
-    faceValue: nidhiMoney,
+    statutoryCapPct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/).optional(),
+    faceValue: nidhiMoney.optional(),
     evidenceHash: nidhiEvidenceHash.optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('quoteShareTransfer'),
+    fromMemberId: nidhiReference,
+    toMemberId: nidhiReference,
+    shares: nidhiCount,
+  }).strict(),
+  z.object({
+    command: z.literal('proposeShareJointHolder'),
+    ...shareJointHolderProposalSchema.shape,
+    evidenceHash: nidhiEvidenceHash.optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('approveShareJointHolder'),
+    approvalId: nidhiReference,
+  }).strict(),
+  z.object({
+    command: z.literal('recordCertificateDelivery'),
+    certificateId: nidhiReference,
+    dispatchEvidenceHash: nidhiEvidenceHash,
+    deliveredAt: z.iso.date().optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('getDividendWorkbench'),
+  }).strict(),
+  z.object({
+    command: z.literal('quoteMemberCessation'),
+    memberProfileId: nidhiReference,
+  }).strict(),
+  z.object({
+    command: z.literal('previewCorporateAction'),
+    payload: corporateActionPreviewInputSchema,
+  }).strict(),
+  z.object({
+    command: z.literal('createCorporateActionDraft'),
+    idempotencyKey: nidhiReference,
+    payload: corporateActionPreviewInputSchema,
+  }).strict(),
+  z.object({
+    command: z.literal('requestCorporateActionReview'),
+    actionId: nidhiReference,
+    expectedRevision: z.number().int().positive(),
+  }).strict(),
+  z.object({
+    command: z.literal('executeCorporateAction'),
+    actionId: nidhiReference.optional(),
+    kind: z.string().trim().max(48).optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('createCorporateMeeting'),
+    ...createCorporateMeetingSchema.shape,
+  }).strict(),
+  z.object({
+    command: z.literal('certifyCorporateMeeting'),
+    meetingId: nidhiReference,
+    attendeesPresent: z.number().int().nonnegative().max(100000),
+    minutesEvidenceHash: nidhiEvidenceHash,
+  }).strict(),
+  z.object({
+    command: z.literal('createFilingObligation'),
+    ...createFilingObligationSchema.shape,
+  }).strict(),
+  z.object({
+    command: z.literal('attachFilingEvidence'),
+    filingId: nidhiReference,
+    acknowledgementRef: z.string().trim().min(3).max(128),
+    evidenceHash: nidhiEvidenceHash,
+  }).strict(),
+  z.object({
+    command: z.literal('verifyFilingObligation'),
+    filingId: nidhiReference,
+  }).strict(),
+  z.object({
+    command: z.literal('previewPollVoteCap'),
+    capPct: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
   }).strict(),
 ]);
 
-const READ_COMMANDS = new Set(['quoteDividend']);
+const READ_COMMANDS = new Set([
+  'quoteDividend',
+  'quoteShareTransfer',
+  'getDividendWorkbench',
+  'quoteMemberCessation',
+  'previewCorporateAction',
+  'previewPollVoteCap',
+]);
 const MAKER_COMMANDS = new Set([
   'proposeShareTerms',
   'requestShares',
@@ -233,6 +343,13 @@ const MAKER_COMMANDS = new Set([
   'recordSyntheticSharePayment',
   'prepareDividendBatch',
   'proposeAuthorizedCapital',
+  'proposeShareJointHolder',
+  'recordCertificateDelivery',
+  'createCorporateActionDraft',
+  'requestCorporateActionReview',
+  'createCorporateMeeting',
+  'createFilingObligation',
+  'attachFilingEvidence',
 ]);
 
 function withNoStore(res: Response) {
@@ -465,6 +582,15 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  if (input.command === 'executeCorporateAction') {
+    try {
+      await executeCorporateAction(result.staff, { actionId: input.actionId, kind: input.kind });
+      return withNoStore(fail('NIDHI_CORPORATE_ACTION_CAPABILITY_DISABLED', 403));
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'NIDHI_CORPORATE_ACTION_CAPABILITY_DISABLED';
+      return withNoStore(fail(code, 403));
+    }
+  }
   const reviewer = result.workspace.financialAuthority.reviewer;
   if (!READ_COMMANDS.has(input.command)) {
     const expectedRole =
@@ -1042,10 +1168,109 @@ export async function POST(request: Request) {
       });
       return withNoStore(ok({ id: transfer.id, status: transfer.status }));
     }
+    if (input.command === 'quoteShareTransfer') {
+      return withNoStore(ok(await quoteNidhiShareTransfer(actor, {
+        fromMemberId: input.fromMemberId,
+        toMemberId: input.toMemberId,
+        shares: input.shares,
+      })));
+    }
+    if (input.command === 'proposeShareJointHolder') {
+      const { command: _cmd, evidenceHash: rawHash, ...rest } = input;
+      void _cmd;
+      const evidenceHash = await resolveServerEvidenceHash(actor, { evidenceHash: rawHash, fallbackPayload: rest });
+      return withNoStore(ok(await proposeShareJointHolder(actor, { ...rest, evidenceHash })));
+    }
+    if (input.command === 'approveShareJointHolder') {
+      return withNoStore(ok(await approveShareJointHolder(actor, input.approvalId)));
+    }
+    if (input.command === 'recordCertificateDelivery') {
+      return withNoStore(ok(await recordNidhiCertificateDelivery(actor, {
+        certificateId: input.certificateId,
+        dispatchEvidenceHash: input.dispatchEvidenceHash,
+        deliveredAt: input.deliveredAt,
+      })));
+    }
+    if (input.command === 'getDividendWorkbench') {
+      return withNoStore(ok(await getNidhiDividendWorkbench(actor)));
+    }
+    if (input.command === 'quoteMemberCessation') {
+      return withNoStore(ok(await quoteNidhiMemberCessation(actor, { memberProfileId: input.memberProfileId })));
+    }
+    if (input.command === 'previewCorporateAction') {
+      return withNoStore(ok(await previewNidhiCorporateAction(actor, input.payload)));
+    }
+    if (input.command === 'createCorporateActionDraft') {
+      const result = await createCorporateActionDraft(actor, { idempotencyKey: input.idempotencyKey, payload: input.payload });
+      return withNoStore(ok({ id: result.action.id, status: result.action.status, revision: result.action.revision, replayed: result.replayed, requestDigest: result.action.requestDigest }));
+    }
+    if (input.command === 'requestCorporateActionReview') {
+      const updated = await requestCorporateActionReview(actor, { actionId: input.actionId, expectedRevision: input.expectedRevision });
+      return withNoStore(ok({ id: updated.id, status: updated.status, revision: updated.revision }));
+    }
+    if (input.command === 'createCorporateMeeting') {
+      const { command: _cmd, ...rest } = input;
+      void _cmd;
+      const meeting = await createCorporateMeeting(actor, rest);
+      return withNoStore(ok({ id: meeting.id, status: meeting.status }));
+    }
+    if (input.command === 'certifyCorporateMeeting') {
+      const updated = await certifyCorporateMeeting(actor, {
+        meetingId: input.meetingId,
+        attendeesPresent: input.attendeesPresent,
+        minutesEvidenceHash: input.minutesEvidenceHash,
+      });
+      return withNoStore(ok({ id: updated.id, status: updated.status }));
+    }
+    if (input.command === 'createFilingObligation') {
+      const { command: _cmd, ...rest } = input;
+      void _cmd;
+      const filing = await createFilingObligation(actor, rest);
+      return withNoStore(ok({ id: filing.id, status: filing.status }));
+    }
+    if (input.command === 'attachFilingEvidence') {
+      const updated = await attachFilingEvidence(actor, {
+        filingId: input.filingId,
+        acknowledgementRef: input.acknowledgementRef,
+        evidenceHash: input.evidenceHash,
+      });
+      return withNoStore(ok({ id: updated.id, status: updated.status }));
+    }
+    if (input.command === 'verifyFilingObligation') {
+      const updated = await verifyFilingObligation(actor, { filingId: input.filingId });
+      return withNoStore(ok({ id: updated.id, status: updated.status }));
+    }
+    if (input.command === 'previewPollVoteCap') {
+      return withNoStore(ok(await previewCompanyPollVoteCap(actor, input.capPct)));
+    }
     if (input.command === 'declareDividend') {
       const { command: _cmd, evidenceArtifactId, evidenceHash: rawHash, termsDecisionId: rawTermsDec, decisionId: rawDec, workflowRequestId, ...rest } = input;
       void _cmd;
-      const evidenceHash = await resolveServerEvidenceHash(actor, { evidenceHash: rawHash, evidenceArtifactId, fallbackPayload: rest });
+      const proposedRate = new DepositDecimal(rest.dividendRatePct);
+      if (proposedRate.lte(0) || proposedRate.gt(NIDHI_STATUTORY_DIVIDEND_RATE_CAP)) {
+        return withNoStore(fail('NIDHI_DIVIDEND_CAP_EXCEEDED', 400));
+      }
+      if (rest.statutoryCapPct !== undefined && !new DepositDecimal(rest.statutoryCapPct).eq(NIDHI_STATUTORY_DIVIDEND_RATE_CAP)) {
+        return withNoStore(fail('NIDHI_DIVIDEND_CAP_EXCEEDED', 400));
+      }
+      const [fiscalFact, effCap] = await prisma.$transaction(async (tx) => [
+        await readVerifiedDividendFiscalFact(tx, { tenantId: actor.tenantId, appType: actor.appType }, rest.businessDate),
+        await getEffectiveAuthorizedSharesInTx(tx, actor, rest.businessDate),
+      ]);
+      if (!fiscalFact || !effCap) return withNoStore(fail('NIDHI_DIVIDEND_PROFIT_UNVERIFIED', 422));
+      if (rest.distributableProfit !== undefined && !new DepositDecimal(rest.distributableProfit).eq(fiscalFact.profit)) {
+        return withNoStore(fail('NIDHI_DIVIDEND_REQUEST_CONFLICT', 409));
+      }
+      if (rest.faceValue !== undefined && !new DepositDecimal(rest.faceValue).eq(effCap.nominalValue)) {
+        return withNoStore(fail('NIDHI_DIVIDEND_REQUEST_CONFLICT', 409));
+      }
+      const normalized = {
+        ...rest,
+        distributableProfit: fiscalFact.profit,
+        statutoryCapPct: fiscalFact.cap,
+        faceValue: effCap.nominalValue,
+      };
+      const evidenceHash = await resolveServerEvidenceHash(actor, { evidenceHash: rawHash, evidenceArtifactId, fallbackPayload: normalized });
       const decisionId = await resolveDecisionIdForOperation(actor, {
         decisionId: rawDec,
         workflowRequestId,
@@ -1053,7 +1278,7 @@ export async function POST(request: Request) {
         subjectRef: rest.resolutionRef,
       });
       const termsDecisionId = rawTermsDec?.trim() || decisionId;
-      const decl = await declareNidhiDividend(actor, matrix, { ...rest, evidenceHash, termsDecisionId, decisionId });
+      const decl = await declareNidhiDividend(actor, matrix, { ...normalized, evidenceHash, termsDecisionId, decisionId });
       await markWorkflowExecuted(actor, {
         requestId: workflowRequestId,
         policyDecisionId: decisionId,
@@ -1065,8 +1290,32 @@ export async function POST(request: Request) {
     if (input.command === 'quoteDividend') {
       const { command: _cmd, evidenceHash: rawHash, ...rest } = input;
       void _cmd;
-      const evidenceHash = await resolveServerEvidenceHash(actor, { evidenceHash: rawHash, fallbackPayload: rest });
-      return withNoStore(ok(await quoteNidhiDividend(actor, { ...rest, evidenceHash })));
+      const proposedRate = new DepositDecimal(rest.dividendRatePct);
+      if (proposedRate.lte(0) || proposedRate.gt(NIDHI_STATUTORY_DIVIDEND_RATE_CAP)) {
+        return withNoStore(fail('NIDHI_DIVIDEND_CAP_EXCEEDED', 400));
+      }
+      if (rest.statutoryCapPct !== undefined && !new DepositDecimal(rest.statutoryCapPct).eq(NIDHI_STATUTORY_DIVIDEND_RATE_CAP)) {
+        return withNoStore(fail('NIDHI_DIVIDEND_CAP_EXCEEDED', 400));
+      }
+      const [fiscalFact, effCap] = await prisma.$transaction(async (tx) => [
+        await readVerifiedDividendFiscalFact(tx, { tenantId: actor.tenantId, appType: actor.appType }, rest.businessDate),
+        await getEffectiveAuthorizedSharesInTx(tx, actor, rest.businessDate),
+      ]);
+      if (!fiscalFact || !effCap) return withNoStore(fail('NIDHI_DIVIDEND_PROFIT_UNVERIFIED', 422));
+      if (rest.distributableProfit !== undefined && !new DepositDecimal(rest.distributableProfit).eq(fiscalFact.profit)) {
+        return withNoStore(fail('NIDHI_DIVIDEND_REQUEST_CONFLICT', 409));
+      }
+      if (rest.faceValue !== undefined && !new DepositDecimal(rest.faceValue).eq(effCap.nominalValue)) {
+        return withNoStore(fail('NIDHI_DIVIDEND_REQUEST_CONFLICT', 409));
+      }
+      const normalized = {
+        ...rest,
+        distributableProfit: fiscalFact.profit,
+        statutoryCapPct: fiscalFact.cap,
+        faceValue: effCap.nominalValue,
+      };
+      const evidenceHash = await resolveServerEvidenceHash(actor, { evidenceHash: rawHash, fallbackPayload: normalized });
+      return withNoStore(ok(await quoteNidhiDividend(actor, { ...normalized, evidenceHash })));
     }
     if (input.command === 'proposeAuthorizedCapital') {
       const { command: _cmd, evidenceHash: rawHash, ...rest } = input;
@@ -1098,13 +1347,25 @@ export async function POST(request: Request) {
     const code = err instanceof Error ? err.message : 'NIDHI_SHARE_COMMAND_FAILED';
     const status =
       code === 'NIDHI_SHARE_CERTIFICATE_ALREADY_ACTIVE' ||
-      code === 'NIDHI_SHARE_CERTIFICATE_REQUEST_CONFLICT'
+      code === 'NIDHI_SHARE_CERTIFICATE_REQUEST_CONFLICT' ||
+      code === 'NIDHI_IDEMPOTENCY_CONFLICT' ||
+      code === 'NIDHI_STALE_ACTION_REVISION' ||
+      code === 'NIDHI_JOINT_HOLDER_ORDER_CONFLICT' ||
+      code === 'NIDHI_DIVIDEND_REQUEST_CONFLICT'
         ? 409
-        : code === 'NIDHI_MAKER_AUTHORITY_REQUIRED' || code === 'NIDHI_CHECKER_AUTHORITY_REQUIRED'
+        : code === 'NIDHI_MAKER_AUTHORITY_REQUIRED' ||
+          code === 'NIDHI_CHECKER_AUTHORITY_REQUIRED' ||
+          code === 'NIDHI_CORPORATE_ACTION_CAPABILITY_DISABLED' ||
+          code === 'NIDHI_CORPORATE_ACTION_PROHIBITED' ||
+          code === 'NIDHI_POLICY_AUTHORITY_DENIED'
           ? 403
-          : code.startsWith('NIDHI_')
-            ? 400
-            : 500;
+          : code === 'NIDHI_MEETING_CERTIFICATION_BLOCKED' ||
+            code === 'NIDHI_DIVIDEND_PROFIT_UNVERIFIED' ||
+            code === 'NIDHI_ACTION_EVIDENCE_REQUIRED'
+            ? 422
+            : code.startsWith('NIDHI_')
+              ? 400
+              : 500;
     return withNoStore(fail(code, status));
   }
 }

@@ -1,3 +1,4 @@
+import { seedApprovedShareCapital } from './helpers/shareholderFixtures';
 import { buildSyntheticPolicySourceRegister, seedSyntheticDepositCompliance } from './helpers/policyFixtures';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -331,6 +332,7 @@ test('WP15 GL & INT migrated MySQL controls: CoA, manual vouchers, reconciliatio
     const nomDec = await authorizeIntent('verifyNominees', member.id, nomineeRevisionIntent(makerActor, member.id, nominees));
     await verifyNidhiNominees(checkerActor, member.id, nomineeData.revision, nomDec.id);
 
+    await seedApprovedShareCapital(makerActor, checkerActor, todayIso);
     const shareReq = await requestNidhiShares(makerActor, {
       memberId: member.id,
       shareCount: 10,

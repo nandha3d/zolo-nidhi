@@ -1,3 +1,4 @@
+import { seedApprovedShareCapital } from './helpers/shareholderFixtures';
 import './helpers/apiClient';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -687,6 +688,7 @@ test('NidhiCore Integrated Membership, Nominees, Member 360, Shares, Deposits & 
   });
 
   // Give member2 15 initial shares (Scenario 13 setup -> 15 shares = Rs.150) + active certificate
+  await seedApprovedShareCapital(makerActor, checkerActor, day);
   const app15 = await requestNidhiShares(makerActor, {
     memberId: member2.id,
     shareCount: 15,

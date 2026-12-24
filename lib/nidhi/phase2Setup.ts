@@ -280,7 +280,7 @@ export async function getPhase2SetupOverview(
         tenantId: actor.tenantId,
         appType: NIDHI_APP_TYPE,
         allotment: { is: null },
-        subscriptionEventId: { not: null },
+        subscriptionEvent: { is: { reversal: { is: null } } },
       },
       _sum: { shareCount: true },
     }),
@@ -443,8 +443,8 @@ export async function getPhase2SetupOverview(
       (!t.effectiveFrom || (asIsoDate(t.effectiveFrom) ?? '') <= businessDateIso) &&
       (!t.effectiveTo || (asIsoDate(t.effectiveTo) ?? '9999-12-31') >= businessDateIso),
   );
-  const approvedCapRow = capitalApprovals.find((a) => a.status === 'approved');
-  const approvedCapShares = approvedCapRow ? Number(approvedCapRow.amount) : null;
+  const approvedCapRow = await getEffectiveAuthorizedSharesInTx(prisma, actor, businessDateIso);
+  const approvedCapShares = approvedCapRow?.authorizedShares ?? null;
   const issuedShares = issuedShareAgg._sum.shareCount ?? 0;
   const reservedShares = reservedShareAgg._sum.shareCount ?? 0;
   const capitalExceeded = approvedCapShares !== null && issuedShares + reservedShares > approvedCapShares;

@@ -10,6 +10,7 @@ import { NIDHI_JOURNAL_SOURCE } from '@/lib/accounting/postingKeys';
 import { nidhiApprovalIntentRef, nidhiEvidenceHash, nidhiMoney, nidhiReference } from '../approvalIntent';
 import { requireNidhiBranchAuthority } from '../branchAuthority';
 import { requireNidhiDepositShareEligibility } from '../membership/members';
+import { recordShareRestrictionSnapshotInTx } from '../membership/shareRestrictions';
 import type { NidhiPolicyActor } from '../policyStore';
 import {
   computeDepositCapFromNof,
@@ -102,7 +103,7 @@ export function applyNidhiDepositAccount(actor: Actor, input: z.input<typeof app
         if (application.quoteHash !== quoted.quoteHash) throw new Error('NIDHI_DEPOSIT_REQUOTE');
         const { shares, termsId } = await requireNidhiDepositShareEligibility(tx, actor, application.memberId, quoted.kind);
         const nomineeRevision = await effectiveNomineeRevision(tx, actor, application.memberId, openedOn);
-        return tx.nidhiDepositAccount.update({
+        const updated = await tx.nidhiDepositAccount.update({
           where: { id: prior.id },
           data: {
             productVersionId: quoted.versionId,
@@ -122,6 +123,7 @@ export function applyNidhiDepositAccount(actor: Actor, input: z.input<typeof app
             returnReason: null,
           },
         });
+        return updated;
       }
       if (prior.makerId !== makerId || prior.memberProfileId !== application.memberId || prior.quoteHash !== application.quoteHash ||
         prior.evidenceHash !== application.evidenceHash || prior.openedOn.getTime() !== openedOn.getTime() ||
@@ -134,7 +136,7 @@ export function applyNidhiDepositAccount(actor: Actor, input: z.input<typeof app
     const { shares, termsId } = await requireNidhiDepositShareEligibility(tx, actor, application.memberId, quoted.kind);
     const nomineeRevision = await effectiveNomineeRevision(tx, actor, application.memberId, openedOn);
     const accountNumber = `${quoted.kind}-${application.openedOn.replace(/-/g, '').slice(0, 6)}-${randomUUID().slice(0, 8).toUpperCase()}`;
-    return tx.nidhiDepositAccount.create({
+    const created = await tx.nidhiDepositAccount.create({
       data: {
         tenantId, appType, branchId, memberProfileId: application.memberId, productVersionId: quoted.versionId,
         shareTermsId: termsId, eligibleShareCount: shares, nomineeRevision, accountNumber, requestKey: application.requestKey,
@@ -143,6 +145,7 @@ export function applyNidhiDepositAccount(actor: Actor, input: z.input<typeof app
         quoteHash: quoted.quoteHash, evidenceHash: application.evidenceHash, makerId, submittedAt: new Date(),
       }
     });
+    return created;
   });
 }
 
@@ -335,6 +338,10 @@ export function fundNidhiFixedDeposit(
       data: {
         tenantId, appType, branchId, accountId: id, requestKey, amount: account.contractedAmount, valueDate: account.openedOn, eventId: event.id,
       }
+    });
+    await recordShareRestrictionSnapshotInTx(tx, actor, {
+      memberProfileId: account.memberProfileId, obligationType: 'FD', obligationId: account.id,
+      inceptionDate: account.openedOn, shareTermsId: account.shareTermsId,
     });
     await tx.nidhiDepositAccount.update({ where: { id, tenantId, appType, branchId }, data: { status: 'active' } });
     const opSetting = await tx.appSetting.findUnique({

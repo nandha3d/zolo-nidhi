@@ -107,3 +107,9 @@ test('WP17 pure rules: authorized capital ceiling, deceased claim special intere
     );
   });
 });
+
+test('SH-05: certificate split must reject inconsistent and overlapping active ranges', () => {
+  const first = { id: 'one', allotmentId: 'a', serialNumber: 'A', distinctiveFrom: 1, distinctiveTo: 10, shareCount: 10 };
+  assert.throws(() => planCertificateSplit([first, { ...first, id: 'two', serialNumber: 'B', distinctiveFrom: 5, distinctiveTo: 14 }], 1, 'transfer'), /NIDHI_SHARE_CERTIFICATE_RANGE_CONFLICT/);
+  assert.throws(() => planCertificateSplit([{ ...first, shareCount: 11 }], 1, 'transfer'), /NIDHI_SHARE_CERTIFICATE_RANGE_CONFLICT/);
+});

@@ -1,3 +1,5 @@
+import { seedCertifiedDividendFacts, seedExistingDividendBatch } from './helpers/shareholderFixtures';
+import { dividendFiscalYearForDate } from '../../lib/nidhi/membership/dividendFiscalFacts';
 import { buildSyntheticPolicySourceRegister, seedSyntheticDepositCompliance } from './helpers/policyFixtures';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -280,7 +282,7 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
 
     // Quote & declare dividend using today as recordDate
     const divPayload = {
-      fyCode: 'FY2026-27',
+      fyCode: dividendFiscalYearForDate(todayIso),
       resolutionRef: 'agm-wp17-01',
       recordDate: todayIso,
       businessDate: todayIso,
@@ -290,6 +292,8 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
       faceValue: '10.00',
       evidenceHash: 'e'.repeat(64),
     };
+    await assert.rejects(quoteNidhiDividend(makerActor, divPayload), /NIDHI_DIVIDEND_PROFIT_UNVERIFIED/);
+    divPayload.evidenceHash = await seedCertifiedDividendFacts(makerActor, checkerActor, todayIso, divPayload.distributableProfit, divPayload.resolutionRef);
     const divQuote = await quoteNidhiDividend(makerActor, divPayload);
     assert.equal(divQuote.eligibleShares, 10);
     assert.equal(divQuote.totalGross, '10.00');
@@ -308,14 +312,22 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
       termsDecisionId: termsDec.id,
       decisionId: declDec.id,
     });
-    const batch = await createNidhiDividendPayoutBatch(makerActor, {
+    const payoutRequest = {
       declarationId: decl.id,
       memberProfileId: m2.id,
       batchKey: 'wp17-div-m2',
       businessDate: todayIso,
       taxAmount: '0.00',
       evidenceHash: 'f'.repeat(64),
-    });
+    };
+    const beforeBatches = await prisma.nidhiPayoutBatch.count({ where: scope });
+    const beforeObligations = await prisma.nidhiPayoutObligation.count({ where: scope });
+    await assert.rejects(createNidhiDividendPayoutBatch(makerActor, payoutRequest), /NIDHI_DIVIDEND_TAX_POLICY_REQUIRED/);
+    assert.equal(await prisma.nidhiPayoutBatch.count({ where: scope }), beforeBatches);
+    assert.equal(await prisma.nidhiPayoutObligation.count({ where: scope }), beforeObligations);
+    // A historical obligation remains serviceable despite the new-batch hold.
+    const batch = await seedExistingDividendBatch(makerActor, payoutRequest);
+    assert.equal((await createNidhiDividendPayoutBatch(makerActor, payoutRequest)).id, batch.id);
     const batchApproval = await authorizeIntent('payDividend', batch.id, nidhiPayoutBatchIntentRef(makerActor, batch));
     await approveNidhiPayoutBatch(checkerActor, batch.id, batch.payloadHash, batchApproval.id);
     const attempt = batch.attempts[0]!;
@@ -345,7 +357,7 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
     assert.equal(divReconciled.confirmedNet, '4.00');
   });
 
-  await t.test('US-SHR-005 & US-MEM-007: share transmission, full-holding redemption, and deceased member exit', async () => {
+  await t.test('US-SHR-005 & US-MEM-007: share transmission, cessation purchase hold, and deceased member exit controls', async () => {
     // Transmit m2's 4 shares -> m3 (marks m2 cert TRANSMITTED, never deletes)
     const txInput = {
       requestKey: 'wp17-tx-m2-m3',
@@ -371,7 +383,7 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
     });
     assert.ok(transmittedCert);
 
-    // Separate member m4 buys 5 shares then performs full REDEMPTION (marks REDEEMED + reverses GL cleanly)
+    // Separate member m4 buys 5 shares; an unreviewed cessation purchase must preserve the allotment and journals.
     const { mem: m4 } = await admitMember('wp17-m4', 'ABCDE4444D', '9000001704');
     const app4 = await requestNidhiShares(makerActor, { memberId: m4.id, shareCount: 5, idempotencyKey: 'wp17-sh-m4' });
     const sub4 = shareSubscriptionDraft(app4, todayIso);
@@ -396,7 +408,8 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
     const redeemBankLine = await prisma.bankStatementLine.create({
       data: { statementId: stmt.id, postingDate: today, reference: subRevDraft.sourceRef, description: 'Redeem M4', debit: '50.00', credit: '0' },
     });
-    const redeemed = await executeNidhiShareTransmissionOrRedemption(checkerActor, matrix, {
+    const beforeRedemptionEvents = await prisma.nidhiFinancialEvent.count({ where: scope });
+    await assert.rejects(executeNidhiShareTransmissionOrRedemption(checkerActor, matrix, {
       mode: 'REDEMPTION',
       memberProfileId: m4.id,
       shares: 5,
@@ -408,11 +421,11 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
       allotmentDecisionId: allotRevDec.id,
       subscriptionDecisionId: subRevDec.id,
       settlementLineId: redeemBankLine.id,
-    });
-    assert.equal(redeemed.mode, 'REDEMPTION');
-    assert.equal(await prisma.$transaction((tx) => nidhiMemberShareCount(tx, checkerActor, m4.id)), 0);
+    }), /NIDHI_SHARE_CESSATION_PURCHASE_REVIEW_REQUIRED/);
+    assert.equal(await prisma.nidhiFinancialEvent.count({ where: scope }), beforeRedemptionEvents);
+    assert.equal(await prisma.$transaction((tx) => nidhiMemberShareCount(tx, checkerActor, m4.id)), 5);
     const cert4After = await prisma.nidhiShareCertificate.findUniqueOrThrow({ where: { id: cert4.id } });
-    assert.equal(cert4After.status, 'REDEEMED');
+    assert.equal(cert4After.status, 'ACTIVE');
 
     // Deceased member exit rejects without legalApprovalRef + claimantVerified
     const unverifiedExit = {
@@ -428,7 +441,7 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
       /NIDHI_MEMBER_EXIT_CLAIM_REVIEW_REQUIRED/,
     );
 
-    // Verified deceased exit completes cleanly once obligations & shares = 0
+    // Verified claimant evidence does not clear unsettled shares or the company membership floor.
     const verifiedExit = {
       memberProfileId: m4.id,
       requestKey: 'wp17-exit-verified',
@@ -440,9 +453,13 @@ test('WP17 SHR, MEM exit & FD claim migrated MySQL suite: capital ceiling, cance
       evidenceHash: '2'.repeat(64),
     };
     const verDec = await authorizeIntent('exitMembership', m4.id, memberExitIntentRef(makerActor, verifiedExit));
-    const exitRes = await executeNidhiMemberExit(checkerActor, { ...verifiedExit, decisionId: verDec.id });
-    assert.equal(exitRes.status, 'COMPLETED');
-    assert.equal(exitRes.claimantName, 'Heir M4');
+    await assert.rejects(executeNidhiMemberExit(checkerActor, { ...verifiedExit, decisionId: verDec.id }), /NIDHI_MEMBER_EXIT_SHARE_SETTLEMENT_REQUIRED/);
+    assert.equal((await prisma.nidhiMemberProfile.findUniqueOrThrow({ where: { id: m4.id } })).membershipStatus, 'approved');
+    const { mem: m5 } = await admitMember('wp17-m5', 'ABCDE5555E', '9000001705');
+    const floorExit = { ...verifiedExit, memberProfileId: m5.id, requestKey: 'wp17-exit-member-floor' };
+    const floorDecision = await authorizeIntent('exitMembership', m5.id, memberExitIntentRef(makerActor, floorExit));
+    await assert.rejects(executeNidhiMemberExit(checkerActor, { ...floorExit, decisionId: floorDecision.id }), /NIDHI_MEMBER_EXIT_MINIMUM_MEMBER_COUNT_BLOCKED/);
+    assert.equal((await prisma.nidhiMemberProfile.findUniqueOrThrow({ where: { id: m5.id } })).membershipStatus, 'approved');
   });
 
   await t.test('US-FD-007: verified deceased FD claim settles without penalty and pays claimant cleanly', async () => {

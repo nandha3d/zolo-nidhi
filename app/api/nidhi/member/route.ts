@@ -6,6 +6,7 @@ import { getClientIp } from '@/lib/rateLimit';
 import { getNidhiCustomerProfile } from '@/lib/nidhi/edition';
 import {
   getMemberPortalOverview,
+  getMemberPortalShares,
   submitMemberGrievance,
   submitMemberServiceRequest,
 } from '@/lib/nidhi/memberPortal';
@@ -26,7 +27,14 @@ const commandSchema = z.discriminatedUnion('command', [
   z.object({
     command: z.literal('submitServiceRequest'),
     requestId: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/),
-    kind: z.enum(['CONTACT_UPDATE', 'NOMINEE_CHANGE', 'STATEMENT_COPY', 'CLOSURE_REQUEST']),
+    kind: z.enum([
+      'CONTACT_UPDATE',
+      'NOMINEE_CHANGE',
+      'STATEMENT_COPY',
+      'CLOSURE_REQUEST',
+      'SHARE_CERTIFICATE_COPY',
+      'SHARE_TRANSFER_REQUEST',
+    ]),
     details: z.string().trim().min(4).max(255),
   }).strict(),
   z.object({
@@ -67,6 +75,18 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams;
   const requestedId = params.get('memberId') ?? undefined;
+  const requestedAccountId = params.get('accountId') ?? undefined;
+  if (params.get('view') === 'shares') {
+    if ((requestedId && requestedId !== session.memberProfileId) || (requestedAccountId && requestedAccountId !== session.memberProfileId)) {
+      return withNoStore(fail('NIDHI_MEMBER_SCOPE_DENIED', 403));
+    }
+    try {
+      return withNoStore(ok(await getMemberPortalShares(profile.tenantId, session.memberProfileId, requestedId)));
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'NIDHI_MEMBER_PORTAL_FAILED';
+      return withNoStore(fail(code, ['NIDHI_MEMBER_SCOPE_DENIED', 'NIDHI_MEMBER_NOT_FOUND'].includes(code) ? 403 : 400));
+    }
+  }
   if (params.has('statement')) {
     if (requestedId && requestedId !== session.memberProfileId) return withNoStore(fail('NIDHI_MEMBER_SCOPE_DENIED', 404));
     if (!await memberStatementDownloadsEnabled(profile.tenantId)) return withNoStore(fail('NIDHI_ROUTE_DISABLED', 404));

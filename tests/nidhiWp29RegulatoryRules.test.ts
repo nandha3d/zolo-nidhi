@@ -315,3 +315,13 @@ test('WP29: Legal-floor guard, catalogue gate, URL validation & taxonomy repair'
   ] satisfies WorkflowComplianceCheck[]);
   assert.equal(folded.ruleOutcomes.N01, 'FAIL');
 });
+
+test('SH-15: dividend command without verified facts must require evidence', () => {
+  const result = evalClause('F04_DIVIDEND_LIMITS', makeFacts({ command: 'payDividend' }));
+  assert.equal(result.status, 'MISSING_EVIDENCE');
+});
+
+test('SH-07: missing inception baseline is not current shareholding', () => {
+  const result = evalClause('D04_SHARE_TRANSFER_OBLIGATIONS', makeFacts({ command: 'transferShares', subject: { hasActiveObligations: true, inceptionBaselineShares: null, proposedTransferShares: 1 } }));
+  assert.equal(result.status, 'MISSING_EVIDENCE');
+});

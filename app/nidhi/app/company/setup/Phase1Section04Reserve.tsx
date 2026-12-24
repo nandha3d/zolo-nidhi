@@ -147,6 +147,8 @@ export default function Phase1Section04Reserve({
         intangibleAssets: seedStat?.intangibleAssets ?? '0.00',
         excludedCapital: seedStat?.excludedCapital ?? '0.00',
         auditedDepositTotal: seedStat?.auditedDepositTotal ?? null,
+        dividendFiscalYear: seedStat?.dividendFiscalYear ?? null,
+        dividendDistributableProfit: seedStat?.dividendDistributableProfit ?? null,
         npaStatus: (seedStat?.npaStatus as 'KNOWN' | 'UNKNOWN') ?? 'UNKNOWN',
         npaGrossAmount: seedStat?.npaStatus === 'KNOWN' ? (seedStat?.npaGrossAmount ?? '0.00') : null,
         npaProvisionHeld: seedStat?.npaStatus === 'KNOWN' ? (seedStat?.npaProvisionHeld ?? '0.00') : null,

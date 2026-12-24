@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 import { chromium, type BrowserContext, type Page } from '@playwright/test';
 import { hash } from 'bcryptjs';
 import prisma from '../../lib/db';
+import { formatBusinessDate } from '../../lib/businessTime';
 import { ensureNidhiSandboxCoaAndPeriodInTx } from '../../lib/nidhi/activation';
 import { grantNidhiFinancialAuthority } from '../../lib/nidhi/authority';
 import { getDictionarySync } from '../../lib/i18n';
@@ -124,7 +125,7 @@ test('WP29 Statutory Regulatory Engine & S29-01..S29-07 Chromium E2E Suite', asy
   assert.ok(edition);
   const tenantId = edition.tenantId;
   const appType = 'microlending';
-  const day = new Date().toISOString().slice(0, 10);
+  const day = formatBusinessDate(new Date());
   const rule14RefDate = computeRule14ReferenceDate(day);
   const passwordPlain = 'NidhiWp29Pass#2026';
   const passwordHash = await hash(passwordPlain, 10);
@@ -199,10 +200,18 @@ test('WP29 Statutory Regulatory Engine & S29-01..S29-07 Chromium E2E Suite', asy
     { tenantId, appType, branchId: branch.id, userId: checker.id, role: 'superadmin' },
     { targetUserId: maker.id, authorityRole: 'maker', branchId: branch.id, reason: 'WP29 browser maker' },
   );
-  await grantNidhiFinancialAuthority(
+  const checkerGrant = await grantNidhiFinancialAuthority(
     { tenantId, appType, branchId: branch.id, userId: maker.id, role: 'superadmin' },
     { targetUserId: checker.id, authorityRole: 'checker', branchId: branch.id, reason: 'WP29 browser checker' },
   );
+  // Seed explicit delegation for this sandbox simulation, as in the migrated WP29 suite.
+  const grantsWhere = { tenantId_key: { tenantId, key: 'nidhi_authority_grants' } };
+  const grantsRow = await prisma.appSetting.findUniqueOrThrow({ where: grantsWhere });
+  const grants = JSON.parse(grantsRow.value) as Array<{ id: string; delegatedSourceApproval?: boolean }>;
+  const sourceReviewerGrant = grants.find((grant) => grant.id === checkerGrant.id);
+  assert.ok(sourceReviewerGrant);
+  sourceReviewerGrant.delegatedSourceApproval = true;
+  await prisma.appSetting.update({ where: grantsWhere, data: { value: JSON.stringify(grants) } });
 
   const makerActor: NidhiPolicyActor = { tenantId, appType, branchId: branch.id, userId: maker.id, role: 'admin' };
   const checkerActor: NidhiPolicyActor = { tenantId, appType, branchId: branch.id, userId: checker.id, role: 'superadmin' };

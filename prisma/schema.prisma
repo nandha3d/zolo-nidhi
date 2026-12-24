@@ -4520,14 +4520,131 @@ model NidhiShareCertificate {
   shareCount      Int      @map("share_count")
   templateVersion String   @map("template_version") @db.VarChar(64)
   artifactHash    String   @map("artifact_hash") @db.Char(64)
-  supersedesId    String?  @unique @map("supersedes_id") @db.VarChar(128)
-  status          String   @db.VarChar(32)
-  issuedBy        String   @map("issued_by")
-  issuedAt        DateTime @default(now()) @map("issued_at")
+  supersedesId         String?   @unique @map("supersedes_id") @db.VarChar(128)
+  status               String    @db.VarChar(32)
+  issuedBy             String    @map("issued_by")
+  issuedAt             DateTime  @default(now()) @map("issued_at")
+  deliveryDueDate      DateTime? @map("delivery_due_date") @db.Date
+  deliveredAt          DateTime? @map("delivered_at")
+  dispatchEvidenceHash String?   @map("dispatch_evidence_hash") @db.Char(64)
 
   @@unique([tenantId, appType, serialNumber], map: "nidhi_share_certificate_serial_key")
   @@index([tenantId, appType, branchId, memberProfileId], map: "nidhi_share_certificate_member_idx")
   @@map("nidhi_share_certificates")
+}
+
+model NidhiShareRestrictionSnapshot {
+  id              String    @id @default(cuid()) @db.VarChar(128)
+  tenantId        String    @map("tenant_id")
+  appType         String    @map("app_type") @db.VarChar(32)
+  branchId        String    @map("branch_id")
+  memberProfileId String    @map("member_profile_id") @db.VarChar(128)
+  obligationType  String    @map("obligation_type") @db.VarChar(16)
+  obligationId    String    @map("obligation_id") @db.VarChar(128)
+  inceptionDate   DateTime  @map("inception_date") @db.Date
+  inceptionShares Int       @map("inception_shares")
+  minimumShares   Int       @map("minimum_shares")
+  shareTermsId    String?   @map("share_terms_id") @db.VarChar(128)
+  provenance      String    @default("ORIGINATION") @db.VarChar(24)
+  status          String    @default("ACTIVE") @db.VarChar(16)
+  releasedAt      DateTime? @map("released_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@unique([tenantId, appType, obligationType, obligationId], map: "nidhi_share_restriction_obl_key")
+  @@index([tenantId, appType, memberProfileId, status], map: "nidhi_share_restriction_member_idx")
+  @@map("nidhi_share_restriction_snapshots")
+}
+
+model NidhiShareJointHolder {
+  id                   String    @id @default(cuid()) @db.VarChar(128)
+  tenantId             String    @map("tenant_id")
+  appType              String    @map("app_type") @db.VarChar(32)
+  branchId             String    @map("branch_id")
+  folioMemberProfileId String    @map("folio_member_profile_id") @db.VarChar(128)
+  jointMemberProfileId String    @map("joint_member_profile_id") @db.VarChar(128)
+  holderOrder          Int       @map("holder_order")
+  effectiveFrom        DateTime  @map("effective_from") @db.Date
+  endedAt              DateTime? @map("ended_at")
+  approvalId           String    @unique @map("approval_id") @db.VarChar(128)
+  evidenceHash         String    @map("evidence_hash") @db.Char(64)
+  makerId              String    @map("maker_id")
+  checkerId            String    @map("checker_id")
+  createdAt            DateTime  @default(now()) @map("created_at")
+
+  @@index([tenantId, appType, folioMemberProfileId, holderOrder], map: "nidhi_share_joint_folio_idx")
+  @@index([tenantId, appType, jointMemberProfileId], map: "nidhi_share_joint_member_idx")
+  @@map("nidhi_share_joint_holders")
+}
+
+model NidhiCorporateAction {
+  id                String    @id @default(cuid()) @db.VarChar(128)
+  tenantId          String    @map("tenant_id")
+  appType           String    @map("app_type") @db.VarChar(32)
+  branchId          String    @map("branch_id")
+  kind              String    @db.VarChar(32)
+  status            String    @default("DRAFT") @db.VarChar(24)
+  idempotencyKey    String    @map("idempotency_key") @db.VarChar(128)
+  requestDigest     String    @map("request_digest") @db.Char(64)
+  revision          Int       @default(1)
+  recordDate        DateTime? @map("record_date") @db.Date
+  effectiveDate     DateTime? @map("effective_date") @db.Date
+  payload           Json
+  quoteSnapshot     Json      @map("quote_snapshot")
+  makerId           String    @map("maker_id")
+  reviewRequestedAt DateTime? @map("review_requested_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tenantId, appType, idempotencyKey], map: "nidhi_corp_action_idem_key")
+  @@index([tenantId, appType, branchId, kind, status], map: "nidhi_corp_action_status_idx")
+  @@map("nidhi_corporate_actions")
+}
+
+model NidhiCorporateMeeting {
+  id                  String    @id @default(cuid()) @db.VarChar(128)
+  tenantId            String    @map("tenant_id")
+  appType             String    @map("app_type") @db.VarChar(32)
+  branchId            String    @map("branch_id")
+  meetingType         String    @map("meeting_type") @db.VarChar(16)
+  title               String    @db.VarChar(191)
+  meetingDate         DateTime  @map("meeting_date") @db.Date
+  noticeDate          DateTime? @map("notice_date") @db.Date
+  quorumRequired      Int       @map("quorum_required")
+  attendeesPresent    Int?      @map("attendees_present")
+  noticeEvidenceHash  String?   @map("notice_evidence_hash") @db.Char(64)
+  minutesEvidenceHash String?   @map("minutes_evidence_hash") @db.Char(64)
+  status              String    @default("DRAFT") @db.VarChar(24)
+  makerId             String    @map("maker_id")
+  certifiedById       String?   @map("certified_by_id")
+  certifiedAt         DateTime? @map("certified_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, appType, branchId, meetingDate], map: "nidhi_corp_meeting_date_idx")
+  @@map("nidhi_corporate_meetings")
+}
+
+model NidhiFilingObligation {
+  id                 String    @id @default(cuid()) @db.VarChar(128)
+  tenantId           String    @map("tenant_id")
+  appType            String    @map("app_type") @db.VarChar(32)
+  branchId           String    @map("branch_id")
+  sourceType         String    @map("source_type") @db.VarChar(24)
+  sourceId           String    @map("source_id") @db.VarChar(128)
+  formCandidate      String    @map("form_candidate") @db.VarChar(16)
+  dueDate            DateTime? @map("due_date") @db.Date
+  status             String    @default("PENDING_CS_REVIEW") @db.VarChar(24)
+  acknowledgementRef String?   @map("acknowledgement_ref") @db.VarChar(128)
+  evidenceHash       String?   @map("evidence_hash") @db.Char(64)
+  attachedById       String?   @map("attached_by_id")
+  verifiedById       String?   @map("verified_by_id")
+  verifiedAt         DateTime? @map("verified_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, appType, branchId, status], map: "nidhi_filing_obl_status_idx")
+  @@index([tenantId, appType, sourceType, sourceId], map: "nidhi_filing_obl_source_idx")
+  @@map("nidhi_filing_obligations")
 }
 
 model NidhiShareTransfer {
@@ -4916,6 +5033,8 @@ model NidhiStatutoryInput {
   excludedCapital              Decimal?  @map("excluded_capital") @db.Decimal(18, 2)
   netOwnedFunds                Decimal   @map("net_owned_funds") @db.Decimal(18, 2)
   auditedDepositTotal          Decimal?  @map("audited_deposit_total") @db.Decimal(18, 2)
+  dividendFiscalYear           String?   @map("dividend_fiscal_year") @db.VarChar(16)
+  dividendDistributableProfit  Decimal?  @map("dividend_distributable_profit") @db.Decimal(18, 2)
   eligibleUnencumberedReserve  Decimal   @map("eligible_unencumbered_reserve") @db.Decimal(18, 2)
   approvedReserveReferenceDate DateTime  @map("approved_reserve_reference_date") @db.Date
   npaStatus                    String    @default("KNOWN") @map("npa_status") @db.VarChar(24)

@@ -1,16 +1,18 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   ActionButton,
   ActionLink,
+  EmptyState,
   InlineNotice,
+  ModalDialog,
   PageHeader,
   PanelCard,
   StatusBadge,
+  type UiTone,
 } from '@/components/nidhi/ui';
 import { NIDHI_CUSTOMER_MEMBERS_API_PATH } from '@/lib/nidhi/edition';
 import type { OnboardingAccess } from '@/lib/nidhi/membership/onboarding';
@@ -19,7 +21,7 @@ import type {
   NomineeEvidencePurpose,
   NomineePersonRole,
 } from '@/lib/nidhi/membership/nomineeWorkspace';
-import { membersHref, stageLabel, type Labels } from './onboardingUi';
+import { documentLabel, membersHref, stageLabel, type Labels } from './onboardingUi';
 
 type WorkspaceData = Awaited<ReturnType<typeof getNomineeWorkspace>>;
 type RevisionView = WorkspaceData['revisions'][number];
@@ -253,7 +255,7 @@ export default function NomineeWorkspaceClient({
       { cache: 'no-store' },
     );
     const body = await res.json().catch(() => null);
-    if (!res.ok || !body?.ok) return;
+    if (!res.ok || Boolean(body?.error) || !body?.data) return;
     const nextData = body.data as WorkspaceData;
     setData(nextData);
     if (syncForm) {
@@ -280,8 +282,10 @@ export default function NomineeWorkspaceClient({
         body: JSON.stringify(payload),
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.ok) {
-        const code = String(body?.error?.code ?? body?.error ?? 'NIDHI_MEMBER_COMMAND_FAILED');
+      if (!res.ok || Boolean(body?.error) || !body?.data) {
+        const code = String(
+          (typeof body?.error === 'string' ? body.error : body?.error?.code) ?? 'NIDHI_MEMBER_COMMAND_FAILED',
+        );
         if (
           code === 'NIDHI_NOMINEE_ALREADY_VERIFIED' ||
           code === 'NIDHI_NOMINEE_ALREADY_SUBMITTED' ||
@@ -365,8 +369,9 @@ export default function NomineeWorkspaceClient({
         body: formData,
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.ok) {
-        const code = body?.error?.code ?? body?.error ?? 'NIDHI_NOMINEE_PROOF_UPLOAD_FAILED';
+      if (!res.ok || Boolean(body?.error) || !body?.data) {
+        const code =
+          (typeof body?.error === 'string' ? body.error : body?.error?.code) ?? 'NIDHI_NOMINEE_PROOF_UPLOAD_FAILED';
         setErrorMsg(friendlyNomineeError(String(code), copy));
         return;
       }
@@ -470,12 +475,27 @@ export default function NomineeWorkspaceClient({
   const evidenceUrl = (linkId: string, download = false) =>
     `${NIDHI_CUSTOMER_MEMBERS_API_PATH}?branch=${encodeURIComponent(branch)}&nomineeEvidence=1&memberId=${encodeURIComponent(data.member.id)}&linkId=${encodeURIComponent(linkId)}${download ? '&download=1' : ''}`;
 
-  const statusBadgeClass = (status: string) =>
+  const nomineeStatusTone = (status: string): UiTone =>
     status === 'VERIFIED'
-      ? 'badge badge-approved'
-      : status === 'REJECTED' || status === 'RETURNED'
-        ? 'badge badge-rejected'
-        : 'badge badge-pending';
+      ? 'success'
+      : status === 'RETURNED' || status === 'REJECTED'
+        ? 'danger'
+        : status === 'DRAFT'
+          ? 'neutral'
+          : 'warning';
+
+  const evidencePurposeLabel = (purpose: NomineeEvidencePurpose): string => {
+    switch (purpose) {
+      case 'NOMINEE_IDENTITY_PROOF':
+        return copy.customerNomineeProofLabel;
+      case 'GUARDIAN_IDENTITY_PROOF':
+        return `${m.guardianName} · ${m.identity}`;
+      case 'NOMINATION_DECLARATION':
+        return copy.customerNomineesTitle;
+      default:
+        return m.supporting;
+    }
+  };
 
   return (
     <div className="workspace-stack">
@@ -490,7 +510,7 @@ export default function NomineeWorkspaceClient({
         title={nw.workspaceTitle}
         subtitle={`${data.member.name} · ${data.member.memberNumber} · ${data.member.customerCode}`}
         scope={(
-          <>
+          <div className="workspace-row-actions">
             <StatusBadge
               status={access === 'maker' ? 'ACTIVE' : 'PENDING'}
               label={access === 'maker' ? copy.customerMaker : access === 'checker' ? copy.customerChecker : copy.readOnlySandbox}
@@ -509,7 +529,7 @@ export default function NomineeWorkspaceClient({
               tone={data.member.kycStatus === 'verified' ? 'success' : 'warning'}
               size="sm"
             />
-          </>
+          </div>
         )}
         actions={(
           <ActionLink
@@ -535,14 +555,14 @@ export default function NomineeWorkspaceClient({
         iconTone="primary"
         title={nw.statusSummaryHeading}
         headerAction={(
-          <div className="workspace-row-actions">
+          <div className="nidhi-member-row-actions">
             {data.currentVerifiedRevision && (
               <ActionButton
                 type="button"
                 variant="outline-pill"
                 size="sm"
                 icon="visibility"
-                onClick={() => setShowVerifiedModal((v) => !v)}
+                onClick={() => setShowVerifiedModal(true)}
               >
                 {nw.viewVerifiedNominationBtn}
               </ActionButton>
@@ -561,168 +581,250 @@ export default function NomineeWorkspaceClient({
           </div>
         )}
       >
-        <dl className="workspace-kv-list">
-          <div>
-            <dt>{nw.currentRevisionLabel}</dt>
-            <dd>{activeRevision ? `${activeRevision.nominationRef} (#${activeRevision.revisionNumber})` : '—'}</dd>
+        <div className="workspace-stack">
+          <div className="nidhi-compact-stat-row nidhi-compact-stat-row--4">
+            <div className="nidhi-compact-stat-tile">
+              <span className="nidhi-compact-stat-tile__label">{nw.currentRevisionLabel}</span>
+              <strong className="nidhi-compact-stat-tile__value">
+                {activeRevision ? `${activeRevision.nominationRef} (#${activeRevision.revisionNumber})` : '—'}
+              </strong>
+            </div>
+            <div className="nidhi-compact-stat-tile">
+              <span className="nidhi-compact-stat-tile__label">{nw.verificationStatusLabel}</span>
+              <div className="nidhi-compact-stat-tile__value">
+                <StatusBadge
+                  status={activeRevision?.status ?? 'DRAFT'}
+                  label={activeRevision?.status ?? nw.statusNone}
+                  tone={nomineeStatusTone(activeRevision?.status ?? 'DRAFT')}
+                  size="sm"
+                />
+              </div>
+            </div>
+            <div className="nidhi-compact-stat-tile">
+              <span className="nidhi-compact-stat-tile__label">{m.responsibleRoleLabel}</span>
+              <strong className="nidhi-compact-stat-tile__value">
+                {data.responsibleRole === 'CHECKER'
+                  ? m.roleChecker
+                  : data.responsibleRole === 'MAKER'
+                    ? m.roleMaker
+                    : m.roleCompleted}
+              </strong>
+            </div>
+            <div className="nidhi-compact-stat-tile">
+              <span className="nidhi-compact-stat-tile__label">{m.pendingActionLabel}</span>
+              <strong className="nidhi-compact-stat-tile__value">
+                {waitingForChecker
+                  ? nw.nextActionCheckerReview
+                  : activeRevision?.status === 'RETURNED'
+                    ? nw.nextActionMakerCorrect
+                    : data.currentVerifiedRevision && !data.activePendingRevision
+                      ? nw.nextActionVerified
+                      : nw.nextActionMakerSubmit}
+              </strong>
+            </div>
           </div>
-          <div>
-            <dt>{nw.verificationStatusLabel}</dt>
-            <dd>
-              <span className={statusBadgeClass(activeRevision?.status ?? 'DRAFT')}>
-                {activeRevision?.status ?? nw.statusNone}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>{m.responsibleRoleLabel}</dt>
-            <dd>
-              {data.responsibleRole === 'CHECKER'
-                ? m.roleChecker
-                : data.responsibleRole === 'MAKER'
-                  ? m.roleMaker
-                  : m.roleCompleted}
-            </dd>
-          </div>
-          <div>
-            <dt>{m.pendingActionLabel}</dt>
-            <dd>
-              {waitingForChecker
-                ? nw.nextActionCheckerReview
-                : activeRevision?.status === 'RETURNED'
-                  ? nw.nextActionMakerCorrect
-                  : data.currentVerifiedRevision && !data.activePendingRevision
-                    ? nw.nextActionVerified
-                    : nw.nextActionMakerSubmit}
-            </dd>
-          </div>
-        </dl>
-        {data.deferralReason && (
-          <p className="member-note">
-            <strong>{m.nomineeReason}:</strong> {data.deferralReason}
-          </p>
-        )}
+          {data.deferralReason && (
+            <InlineNotice tone="info" message={`${m.nomineeReason}: ${data.deferralReason}`} />
+          )}
+        </div>
       </PanelCard>
 
-      {/* Current Verified Nomination Drawer (preserved until replacement verified) */}
-      {(showVerifiedModal || (access === 'checker' && data.currentVerifiedRevision && data.activePendingRevision)) &&
-        data.currentVerifiedRevision && (
-          <section className="card workspace-panel member-document" aria-labelledby="verified-nomination-title">
-            <div className="member-row-heading">
-              <h2 id="verified-nomination-title">
-                {nw.currentVerifiedHeading} · {data.currentVerifiedRevision.nominationRef}
-              </h2>
-              <span className="badge badge-approved">VERIFIED</span>
-            </div>
-            <ul className="member-records">
+      {/* Checker Side-by-Side Verified Baseline (preserved until replacement verified) */}
+      {access === 'checker' && data.currentVerifiedRevision && data.activePendingRevision && (
+        <PanelCard
+          id="verified-nomination-title"
+          variant="tinted"
+          size="md"
+          icon="verified"
+          iconTone="success"
+          title={`${nw.currentVerifiedHeading} · ${data.currentVerifiedRevision.nominationRef}`}
+          headerAction={<StatusBadge status="VERIFIED" label="VERIFIED" tone="success" size="sm" />}
+        >
+          <div className="workspace-stack">
+            <ul className="nidhi-modal-list">
               {data.currentVerifiedRevision.nominees.map((nom) => (
-                <li key={nom.id}>
-                  <div>
-                    <strong>{nom.nomineeName}</strong> ({nom.relationship}) · {nom.sharePct}%
-                    {nom.isMinor && (
-                      <small>
-                        {' · '}
-                        {copy.customerMinorFlagLabel} · {m.guardianName}: {nom.guardianName}
-                      </small>
-                    )}
+                <li key={nom.id} className="nidhi-modal-list__row">
+                  <div className="nidhi-modal-list__main">
+                    <strong>{`${nom.nomineeName} (${nom.relationship}) · ${nom.sharePct}%`}</strong>
+                    <small>
+                      {data.currentVerifiedRevision?.effectiveFrom}
+                      {nom.isMinor ? ` · ${copy.customerMinorFlagLabel} · ${m.guardianName}: ${nom.guardianName}` : ''}
+                    </small>
                   </div>
-                  <small>{data.currentVerifiedRevision?.effectiveFrom}</small>
+                  <StatusBadge status="VERIFIED" label="VERIFIED" tone="success" size="sm" />
                 </li>
               ))}
             </ul>
             {data.revisionDiff.length > 0 && (
-              <div className="member-document">
+              <div className="nidhi-modal-fieldset workspace-stack">
                 <h3>{nw.changesVsPreviousHeading}</h3>
-                <ul className="member-records">
+                <ul className="nidhi-modal-list">
                   {data.revisionDiff.map((diff, idx) => (
-                    <li key={idx}>
-                      <strong>{diff.field}</strong>
-                      <span>
-                        {diff.previous} → {diff.proposed}
-                      </span>
+                    <li key={idx} className="nidhi-modal-list__row">
+                      <div className="nidhi-modal-list__main">
+                        <strong>{diff.field}</strong>
+                        <small>{`${diff.previous} → ${diff.proposed}`}</small>
+                      </div>
                     </li>
                   ))}
                 </ul>
               </div>
             )}
-          </section>
-        )}
+          </div>
+        </PanelCard>
+      )}
+
+      {/* Current Verified Nomination Modal */}
+      {data.currentVerifiedRevision && (
+        <ModalDialog
+          open={showVerifiedModal}
+          onClose={() => setShowVerifiedModal(false)}
+          variant="standard"
+          size="lg"
+          icon="verified"
+          title={`${nw.currentVerifiedHeading} · ${data.currentVerifiedRevision.nominationRef}`}
+          subtitle={data.currentVerifiedRevision.effectiveFrom}
+          closeLabel={copy.uiClose}
+          footer={(
+            <ActionButton type="button" variant="outline-pill" size="sm" onClick={() => setShowVerifiedModal(false)}>
+              {copy.uiClose}
+            </ActionButton>
+          )}
+        >
+          <div className="workspace-stack">
+            <ul className="nidhi-modal-list">
+              {data.currentVerifiedRevision.nominees.map((nom) => (
+                <li key={nom.id} className="nidhi-modal-list__row">
+                  <div className="nidhi-modal-list__main">
+                    <strong>{`${nom.nomineeName} (${nom.relationship}) · ${nom.sharePct}%`}</strong>
+                    <small>
+                      {nom.dateOfBirth ? `${copy.customerDobLabel}: ${nom.dateOfBirth}` : data.currentVerifiedRevision?.effectiveFrom}
+                      {nom.isMinor ? ` · ${copy.customerMinorFlagLabel} · ${m.guardianName}: ${nom.guardianName}` : ''}
+                    </small>
+                  </div>
+                  <StatusBadge status="VERIFIED" label="VERIFIED" tone="success" size="sm" />
+                </li>
+              ))}
+            </ul>
+            {data.revisionDiff.length > 0 && (
+              <div className="nidhi-modal-fieldset workspace-stack">
+                <h3>{nw.changesVsPreviousHeading}</h3>
+                <ul className="nidhi-modal-list">
+                  {data.revisionDiff.map((diff, idx) => (
+                    <li key={idx} className="nidhi-modal-list__row">
+                      <div className="nidhi-modal-list__main">
+                        <strong>{diff.field}</strong>
+                        <small>{`${diff.previous} → ${diff.proposed}`}</small>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </ModalDialog>
+      )}
 
       {/* MAKER WAITING STATE */}
       {access === 'maker' && waitingForChecker && activeRevision && (
-        <section className="card workspace-panel member-status" aria-labelledby="maker-waiting-title">
-          <div className="member-row-heading">
-            <h2 id="maker-waiting-title">{nw.waitingForCheckerHeading}</h2>
-            <span className="badge badge-pending">{activeRevision.status}</span>
+        <PanelCard
+          id="maker-waiting-title"
+          variant="elevated"
+          size="md"
+          icon="hourglass_top"
+          iconTone="warning"
+          title={nw.waitingForCheckerHeading}
+          headerAction={(
+            <StatusBadge
+              status={activeRevision.status}
+              label={activeRevision.status}
+              tone={nomineeStatusTone(activeRevision.status)}
+              size="sm"
+            />
+          )}
+        >
+          <div className="workspace-stack">
+            <InlineNotice tone="info" message={nw.waitingForCheckerBody} />
+            <ul className="nidhi-modal-list">
+              {activeRevision.nominees.map((nom) => (
+                <li key={nom.id} className="nidhi-modal-list__row">
+                  <div className="nidhi-modal-list__main">
+                    <strong>{`${nom.nomineeName} (${nom.relationship}) · ${nom.sharePct}%`}</strong>
+                    {nom.isMinor && <small>{`${m.guardianName}: ${nom.guardianName}`}</small>}
+                  </div>
+                  <StatusBadge
+                    status={activeRevision.workflowStage ?? activeRevision.status}
+                    label={activeRevision.workflowStage ?? activeRevision.status}
+                    tone="warning"
+                    size="sm"
+                  />
+                </li>
+              ))}
+            </ul>
           </div>
-          <p className="member-note">{nw.waitingForCheckerBody}</p>
-          <ul className="member-records">
-            {activeRevision.nominees.map((nom) => (
-              <li key={nom.id}>
-                <div>
-                  <strong>{nom.nomineeName}</strong> ({nom.relationship}) · {nom.sharePct}%
-                  {nom.isMinor && <small> · {m.guardianName}: {nom.guardianName}</small>}
-                </div>
-                <span className="badge badge-pending">{activeRevision.workflowStage ?? activeRevision.status}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        </PanelCard>
       )}
 
       {/* MAKER DRAFT / CORRECTION WORKSPACE */}
       {access === 'maker' && !waitingForChecker && editing && (
-        <section className="card workspace-panel member-step" aria-labelledby="maker-nominee-editor-title">
-          <div className="member-row-heading">
-            <h2 id="maker-nominee-editor-title">
-              {draftRevision ? nw.editDraftBtn : nw.newRevisionHeading}
-            </h2>
-            <span className={allocationValid ? 'badge badge-approved' : 'badge badge-rejected'}>
-              {nw.allocationTotalLabel}: {totalAllocation.toFixed(2)}% / 100.00%
-            </span>
-          </div>
-
-          <div className="workspace-form-grid">
-            <label className="workspace-field">
-              <span>{nw.scopeTypeLabel}</span>
-              <select
-                className="form-control"
-                value={scopeType}
-                onChange={(e) => setScopeType(e.target.value as 'MEMBER' | 'ACCOUNT')}
-              >
-                <option value="MEMBER">{nw.scopeMemberOption}</option>
-                <option value="ACCOUNT">{nw.scopeAccountOption}</option>
-              </select>
-            </label>
-            {scopeType === 'ACCOUNT' && (
+        <PanelCard
+          id="maker-nominee-editor-title"
+          variant="elevated"
+          size="lg"
+          icon="edit_note"
+          iconTone="primary"
+          title={draftRevision ? nw.editDraftBtn : nw.newRevisionHeading}
+          subtitle={nw.memberKycExclusionNote}
+          headerAction={(
+            <StatusBadge
+              status={allocationValid ? 'APPROVED' : 'PENDING'}
+              label={`${nw.allocationTotalLabel}: ${totalAllocation.toFixed(2)}% / 100.00%`}
+              tone={allocationValid ? 'success' : 'danger'}
+              size="sm"
+            />
+          )}
+        >
+          <div className="workspace-stack">
+            <div className="nidhi-compact-form-grid nidhi-compact-form-grid--3">
               <label className="workspace-field">
-                <span>{nw.depositAccountLabel}</span>
+                <span>{nw.scopeTypeLabel}</span>
                 <select
                   className="form-control"
-                  value={depositAccountId}
-                  onChange={(e) => setDepositAccountId(e.target.value)}
+                  value={scopeType}
+                  onChange={(e) => setScopeType(e.target.value as 'MEMBER' | 'ACCOUNT')}
                 >
-                  <option value="">{copy.selectPlaceholder}</option>
-                  {data.depositAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.accountNumber} ({acc.kind} · {acc.status})
-                    </option>
-                  ))}
+                  <option value="MEMBER">{nw.scopeMemberOption}</option>
+                  <option value="ACCOUNT">{nw.scopeAccountOption}</option>
                 </select>
               </label>
-            )}
-            <label className="workspace-field">
-              <span>{nw.effectiveFromLabel}</span>
-              <input
-                type="date"
-                className="form-control"
-                value={effectiveFrom}
-                onChange={(e) => setEffectiveFrom(e.target.value)}
-              />
-            </label>
-          </div>
+              {scopeType === 'ACCOUNT' && (
+                <label className="workspace-field">
+                  <span>{nw.depositAccountLabel}</span>
+                  <select
+                    className="form-control"
+                    value={depositAccountId}
+                    onChange={(e) => setDepositAccountId(e.target.value)}
+                  >
+                    <option value="">{copy.selectPlaceholder}</option>
+                    {data.depositAccounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {`${acc.accountNumber} (${acc.kind} · ${acc.status})`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="workspace-field">
+                <span>{nw.effectiveFromLabel}</span>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={effectiveFrom}
+                  onChange={(e) => setEffectiveFrom(e.target.value)}
+                />
+              </label>
+            </div>
 
-          <div className="member-summary">
             {rows.map((row, idx) => {
               const age = calcAgeYears(row.dateOfBirth, effectiveFrom || businessDate);
               const isMinor = age !== null && age >= 0 && age < data.policy.nomineeAdultAge;
@@ -730,474 +832,552 @@ export default function NomineeWorkspaceClient({
                 setRows((prev) => prev.map((r) => (r.localKey === row.localKey ? { ...r, [key]: val } : r)));
 
               return (
-                <fieldset key={row.localKey} className="workspace-form-grid member-document">
+                <fieldset key={row.localKey} className="nidhi-modal-fieldset workspace-stack">
                   <legend>
-                    {copy.customerNomineesTitle} #{idx + 1}
-                    {isMinor ? ` (${copy.customerMinorFlagLabel})` : ''}
+                    {`${copy.customerNomineesTitle} #${idx + 1}${isMinor ? ` (${copy.customerMinorFlagLabel})` : ''}`}
                   </legend>
-                  <label className="workspace-field">
-                    <span>{m.nomineeName}</span>
-                    <input
-                      className="form-control"
-                      value={row.nomineeName}
-                      required
-                      onChange={(e) => patch('nomineeName', e.target.value)}
-                    />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.customerRelationshipLabel}</span>
-                    <input
-                      className="form-control"
-                      value={row.relationship}
-                      required
-                      onChange={(e) => patch('relationship', e.target.value)}
-                    />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.customerDobLabel}</span>
-                    <input
-                      type="date"
-                      className="form-control"
-                      value={row.dateOfBirth}
-                      required
-                      onChange={(e) => patch('dateOfBirth', e.target.value)}
-                    />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.customerSharePctLabel}</span>
-                    <input
-                      type="number"
-                      min="0.01"
-                      max="100"
-                      step="0.01"
-                      className="form-control"
-                      value={row.sharePct}
-                      required
-                      onChange={(e) => patch('sharePct', e.target.value)}
-                    />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{m.phone}</span>
-                    <input
-                      type="tel"
-                      className="form-control"
-                      value={row.contactPhone}
-                      onChange={(e) => patch('contactPhone', e.target.value)}
-                    />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{m.docType}</span>
-                    <select
-                      className="form-control"
-                      value={row.identityType}
-                      onChange={(e) => patch('identityType', e.target.value)}
-                    >
-                      <option value="AADHAAR_LAST4">Aadhaar (Last 4)</option>
-                      <option value="PAN">PAN</option>
-                      <option value="PASSPORT">Passport</option>
-                      <option value="DRIVING_LICENSE">Driving License</option>
-                      <option value="VOTER_ID">Voter ID</option>
-                    </select>
-                  </label>
-                  <label className="workspace-field">
-                    <span>{m.docRef}</span>
-                    <input
-                      className="form-control"
-                      value={row.identityRef}
-                      maxLength={40}
-                      onChange={(e) => patch('identityRef', e.target.value)}
-                    />
-                  </label>
+                  <div className="nidhi-compact-form-grid nidhi-compact-form-grid--3">
+                    <label className="workspace-field">
+                      <span>{m.nomineeName}</span>
+                      <input
+                        className="form-control"
+                        value={row.nomineeName}
+                        required
+                        onChange={(e) => patch('nomineeName', e.target.value)}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.customerRelationshipLabel}</span>
+                      <input
+                        className="form-control"
+                        value={row.relationship}
+                        required
+                        onChange={(e) => patch('relationship', e.target.value)}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.customerDobLabel}</span>
+                      <input
+                        type="date"
+                        className="form-control"
+                        value={row.dateOfBirth}
+                        required
+                        onChange={(e) => patch('dateOfBirth', e.target.value)}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.customerSharePctLabel}</span>
+                      <input
+                        type="number"
+                        min="0.01"
+                        max="100"
+                        step="0.01"
+                        className="form-control"
+                        value={row.sharePct}
+                        required
+                        onChange={(e) => patch('sharePct', e.target.value)}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{m.phone}</span>
+                      <input
+                        type="tel"
+                        className="form-control"
+                        value={row.contactPhone}
+                        onChange={(e) => patch('contactPhone', e.target.value)}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{m.docType}</span>
+                      <select
+                        className="form-control"
+                        value={row.identityType}
+                        onChange={(e) => patch('identityType', e.target.value)}
+                      >
+                        <option value="AADHAAR_LAST4">{documentLabel(copy, 'AADHAAR_LAST4')}</option>
+                        <option value="PAN">{documentLabel(copy, 'PAN')}</option>
+                        <option value="PASSPORT">{documentLabel(copy, 'PASSPORT')}</option>
+                        <option value="DRIVING_LICENSE">{documentLabel(copy, 'DRIVING_LICENSE')}</option>
+                        <option value="VOTER_ID">{documentLabel(copy, 'VOTER_ID')}</option>
+                      </select>
+                    </label>
+                    <label className="workspace-field">
+                      <span>{m.docRef}</span>
+                      <input
+                        className="form-control"
+                        value={row.identityRef}
+                        maxLength={40}
+                        onChange={(e) => patch('identityRef', e.target.value)}
+                      />
+                    </label>
+                  </div>
 
                   {isMinor && (
-                    <>
-                      <div className="workspace-field--full member-row-heading">
-                        <span className="badge badge-pending">{nw.minorAutoDetectedBadge}</span>
-                        <small>{nw.guardianRequiredNote}</small>
+                    <div className="workspace-stack">
+                      <InlineNotice tone="warning" message={`${nw.minorAutoDetectedBadge} — ${nw.guardianRequiredNote}`} />
+                      <div className="nidhi-compact-form-grid nidhi-compact-form-grid--3">
+                        <label className="workspace-field">
+                          <span>{m.guardianName}</span>
+                          <input
+                            className="form-control"
+                            value={row.guardianName}
+                            required
+                            onChange={(e) => patch('guardianName', e.target.value)}
+                          />
+                        </label>
+                        <label className="workspace-field">
+                          <span>{copy.nomineeGuardianRelationLabel}</span>
+                          <input
+                            className="form-control"
+                            value={row.guardianRelation}
+                            required
+                            onChange={(e) => patch('guardianRelation', e.target.value)}
+                          />
+                        </label>
+                        <label className="workspace-field">
+                          <span>{copy.nomineeGuardianPhoneLabel}</span>
+                          <input
+                            type="tel"
+                            className="form-control"
+                            value={row.guardianPhone}
+                            onChange={(e) => patch('guardianPhone', e.target.value)}
+                          />
+                        </label>
+                        <label className="workspace-field">
+                          <span>{copy.nomineeGuardianIdRefLabel}</span>
+                          <input
+                            className="form-control"
+                            value={row.guardianIdentityRef}
+                            maxLength={40}
+                            onChange={(e) => patch('guardianIdentityRef', e.target.value)}
+                          />
+                        </label>
                       </div>
-                      <label className="workspace-field">
-                        <span>{m.guardianName}</span>
-                        <input
-                          className="form-control"
-                          value={row.guardianName}
-                          required
-                          onChange={(e) => patch('guardianName', e.target.value)}
-                        />
-                      </label>
-                      <label className="workspace-field">
-                        <span>{copy.nomineeGuardianRelationLabel}</span>
-                        <input
-                          className="form-control"
-                          value={row.guardianRelation}
-                          required
-                          onChange={(e) => patch('guardianRelation', e.target.value)}
-                        />
-                      </label>
-                      <label className="workspace-field">
-                        <span>{copy.nomineeGuardianPhoneLabel}</span>
-                        <input
-                          type="tel"
-                          className="form-control"
-                          value={row.guardianPhone}
-                          onChange={(e) => patch('guardianPhone', e.target.value)}
-                        />
-                      </label>
-                      <label className="workspace-field">
-                        <span>{copy.nomineeGuardianIdRefLabel}</span>
-                        <input
-                          className="form-control"
-                          value={row.guardianIdentityRef}
-                          maxLength={40}
-                          onChange={(e) => patch('guardianIdentityRef', e.target.value)}
-                        />
-                      </label>
-                    </>
+                    </div>
                   )}
 
                   {rows.length > 1 && (
-                    <div className="workspace-form-actions">
-                      <button
+                    <div className="nidhi-member-row-actions">
+                      <ActionButton
                         type="button"
-                        className="btn btn-secondary"
+                        variant="outline-pill"
+                        size="sm"
+                        icon="delete_outline"
                         onClick={() => setRows((prev) => prev.filter((r) => r.localKey !== row.localKey))}
                       >
                         {m.removeNominee}
-                      </button>
+                      </ActionButton>
                     </div>
                   )}
                 </fieldset>
               );
             })}
+
+            <div className="nidhi-member-row-actions">
+              <ActionButton
+                type="button"
+                variant="outline-pill"
+                size="sm"
+                icon="add"
+                onClick={() => setRows((prev) => [...prev, createEmptyNominee(prev.length, '')])}
+              >
+                {m.addNominee}
+              </ActionButton>
+              <ActionButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon="save"
+                disabled={busy}
+                onClick={() => void handleSaveDraft()}
+              >
+                {nw.saveDraftBtn}
+              </ActionButton>
+            </div>
+
+            {/* Unified Evidence Checklist */}
+            <div className="nidhi-modal-fieldset workspace-stack">
+              <h3>{nw.documentChecklistHeading}</h3>
+              {data.memberKycDocuments.length > 0 && (
+                <InlineNotice tone="info" message={nw.memberKycExclusionNote} />
+              )}
+              {(activeRevision?.checklist ?? []).length === 0 ? (
+                <EmptyState icon="attach_file" title={nw.noEvidenceLinkedMsg} />
+              ) : (
+                <ul className="nidhi-modal-list">
+                  {(activeRevision?.checklist ?? []).map((slot) => (
+                    <li key={slot.slotKey} className="nidhi-modal-list__row">
+                      <div className="nidhi-modal-list__main">
+                        <strong>{`${slot.personLabel} · ${evidencePurposeLabel(slot.evidencePurpose)}`}</strong>
+                        <small>
+                          {slot.reason}
+                          {slot.fileName ? ` · ${slot.fileName} (${slot.uploadStatus})` : ''}
+                        </small>
+                      </div>
+                      <div className="nidhi-member-row-actions">
+                        <StatusBadge
+                          status={slot.satisfied ? 'APPROVED' : 'PENDING'}
+                          label={slot.satisfied ? m.complete : m.required}
+                          tone={slot.satisfied ? 'success' : 'warning'}
+                          size="sm"
+                        />
+                        {slot.linkedEvidenceId && (
+                          <ActionButton
+                            type="button"
+                            variant="outline-pill"
+                            size="sm"
+                            icon="visibility"
+                            onClick={() => setPreviewLinkId(slot.linkedEvidenceId)}
+                          >
+                            {m.preview}
+                          </ActionButton>
+                        )}
+                        <ActionButton
+                          type="button"
+                          variant={slot.linkedEvidenceId ? 'outline-pill' : 'primary-pill'}
+                          size="sm"
+                          icon="upload_file"
+                          onClick={() =>
+                            setSelectedSlot({
+                              purpose: slot.evidencePurpose,
+                              personRole: slot.personRole,
+                              personRef: slot.personRef,
+                              label: slot.personLabel,
+                            })
+                          }
+                        >
+                          {slot.linkedEvidenceId ? m.replace : nw.attachEvidenceBtn}
+                        </ActionButton>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="nidhi-modal-check-row">
+              <label className="member-check">
+                <input
+                  type="checkbox"
+                  checked={declarationAccepted}
+                  onChange={(e) => setDeclarationAccepted(e.target.checked)}
+                />
+                <span>{nw.declarationCheckboxLabel}</span>
+              </label>
+              <ActionButton
+                type="button"
+                variant="primary-pill"
+                size="md"
+                icon="send"
+                disabled={busy || !allocationValid || !declarationAccepted}
+                onClick={() => void handleSubmitForReview()}
+              >
+                {copy.wp28SubmitForReviewBtn}
+              </ActionButton>
+            </div>
           </div>
+        </PanelCard>
+      )}
 
-          <div className="workspace-row-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setRows((prev) => [...prev, createEmptyNominee(prev.length, '')])}
-            >
-              {m.addNominee}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={busy}
-              onClick={() => void handleSaveDraft()}
-            >
-              {nw.saveDraftBtn}
-            </button>
-          </div>
-
-          {/* Unified Evidence Checklist */}
-          <div className="member-document">
-            <h3>{nw.documentChecklistHeading}</h3>
-            {data.memberKycDocuments.length > 0 && (
-              <p className="member-note">{nw.memberKycExclusionNote}</p>
-            )}
-            <ul className="member-records">
-              {(activeRevision?.checklist ?? []).map((slot) => (
-                <li key={slot.slotKey}>
-                  <div>
-                    <strong>{slot.personLabel}</strong> · <span>{slot.evidencePurpose}</span>
-                    <small>
-                      {slot.reason}
-                      {slot.fileName ? ` · ${slot.fileName} (${slot.uploadStatus})` : ''}
-                    </small>
-                  </div>
-                  <div className="workspace-row-actions">
-                    <span className={slot.satisfied ? 'badge badge-approved' : 'badge badge-pending'}>
-                      {slot.satisfied ? m.complete : m.required}
-                    </span>
-                    {slot.linkedEvidenceId && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => setPreviewLinkId(previewLinkId === slot.linkedEvidenceId ? null : slot.linkedEvidenceId)}
-                      >
-                        {m.preview}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() =>
-                        setSelectedSlot({
-                          purpose: slot.evidencePurpose,
-                          personRole: slot.personRole,
-                          personRef: slot.personRef,
-                          label: slot.personLabel,
-                        })
-                      }
-                    >
-                      {slot.linkedEvidenceId ? m.replace : nw.attachEvidenceBtn}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-
-            {selectedSlot && (
-              <div className="member-document">
-                <h4>
-                  {nw.evidenceActionHeading}: {selectedSlot.label} ({selectedSlot.purpose})
-                </h4>
-                {data.eligibleExistingDocuments.filter((d) =>
-                  d.eligiblePurposes.includes(selectedSlot.purpose),
-                ).length > 0 && (
-                  <div className="workspace-form-grid">
-                    <label className="workspace-field">
-                      <span>{nw.selectExistingEvidenceLabel}</span>
-                      <select
-                        className="form-control"
-                        value={reuseSourceKey}
-                        onChange={(e) => setReuseSourceKey(e.target.value)}
-                      >
-                        <option value="">{copy.selectPlaceholder}</option>
-                        {data.eligibleExistingDocuments
-                          .filter((d) => d.eligiblePurposes.includes(selectedSlot.purpose))
-                          .map((d) => (
-                            <option key={`${d.sourceKind}:${d.sourceId}`} value={`${d.sourceKind}:${d.sourceId}`}>
-                              {d.label}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <div className="workspace-form-actions">
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={busy || !reuseSourceKey}
-                        onClick={() => void handleReuseExisting()}
-                      >
-                        {nw.reuseExistingBtn}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <form className="workspace-form-grid" onSubmit={handleUploadEvidence}>
+      {/* Evidence Upload / Reuse Modal */}
+      <ModalDialog
+        open={Boolean(selectedSlot)}
+        onClose={() => setSelectedSlot(null)}
+        variant="standard"
+        size="md"
+        icon="upload_file"
+        title={selectedSlot ? `${nw.evidenceActionHeading}: ${selectedSlot.label}` : nw.evidenceActionHeading}
+        subtitle={selectedSlot ? evidencePurposeLabel(selectedSlot.purpose) : undefined}
+        closeLabel={copy.uiClose}
+        footer={(
+          <ActionButton type="button" variant="outline-pill" size="sm" onClick={() => setSelectedSlot(null)}>
+            {copy.cancelButton}
+          </ActionButton>
+        )}
+      >
+        {selectedSlot && (
+          <div className="workspace-stack">
+            {data.eligibleExistingDocuments.filter((d) =>
+              d.eligiblePurposes.includes(selectedSlot.purpose),
+            ).length > 0 && (
+              <div className="nidhi-modal-fieldset workspace-stack">
+                <div className="nidhi-compact-form-grid nidhi-compact-form-grid--2">
                   <label className="workspace-field">
-                    <span>{m.docType}</span>
+                    <span>{nw.selectExistingEvidenceLabel}</span>
                     <select
                       className="form-control"
-                      value={uploadDocType}
-                      onChange={(e) => setUploadDocType(e.target.value)}
+                      value={reuseSourceKey}
+                      onChange={(e) => setReuseSourceKey(e.target.value)}
                     >
-                      <option value="AADHAAR_LAST4">Aadhaar / ID Proof</option>
-                      <option value="PAN">PAN Card</option>
-                      <option value="PASSPORT">Passport</option>
-                      <option value="NOMINEE_DECLARATION">Nomination Declaration</option>
-                      <option value="NOMINEE_PROOF">Nominee Supporting Proof</option>
+                      <option value="">{copy.selectPlaceholder}</option>
+                      {data.eligibleExistingDocuments
+                        .filter((d) => d.eligiblePurposes.includes(selectedSlot.purpose))
+                        .map((d) => (
+                          <option key={`${d.sourceKind}:${d.sourceId}`} value={`${d.sourceKind}:${d.sourceId}`}>
+                            {d.label}
+                          </option>
+                        ))}
                     </select>
                   </label>
-                  <label className="workspace-field">
-                    <span>{nw.uploadSupportingDocLabel}</span>
-                    <input
-                      type="file"
-                      className="form-control"
-                      accept="application/pdf,image/png,image/jpeg"
-                      required
-                      onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
-                    />
-                  </label>
-                  <div className="workspace-form-actions">
-                    <button type="submit" className="btn btn-primary" disabled={busy || !uploadFile}>
-                      {nw.uploadSupportingDocBtn}
-                    </button>
-                    <button
+                  <div className="nidhi-member-row-actions">
+                    <ActionButton
                       type="button"
-                      className="btn btn-secondary"
-                      onClick={() => setSelectedSlot(null)}
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy || !reuseSourceKey}
+                      onClick={() => void handleReuseExisting()}
                     >
-                      {copy.cancelButton}
-                    </button>
+                      {nw.reuseExistingBtn}
+                    </ActionButton>
                   </div>
-                </form>
+                </div>
               </div>
             )}
-          </div>
 
-          <label className="member-check">
-            <input
-              type="checkbox"
-              checked={declarationAccepted}
-              onChange={(e) => setDeclarationAccepted(e.target.checked)}
-            />
-            {nw.declarationCheckboxLabel}
-          </label>
-
-          <div className="member-footer">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || !allocationValid || !declarationAccepted}
-              onClick={() => void handleSubmitForReview()}
-            >
-              {copy.wp28SubmitForReviewBtn}
-            </button>
+            <form className="workspace-stack" onSubmit={handleUploadEvidence}>
+              <div className="nidhi-compact-form-grid nidhi-compact-form-grid--2">
+                <label className="workspace-field">
+                  <span>{m.docType}</span>
+                  <select
+                    className="form-control"
+                    value={uploadDocType}
+                    onChange={(e) => setUploadDocType(e.target.value)}
+                  >
+                    <option value="AADHAAR_LAST4">{documentLabel(copy, 'AADHAAR_LAST4')}</option>
+                    <option value="PAN">{documentLabel(copy, 'PAN')}</option>
+                    <option value="PASSPORT">{documentLabel(copy, 'PASSPORT')}</option>
+                    <option value="NOMINEE_DECLARATION">{copy.customerNomineesTitle}</option>
+                    <option value="NOMINEE_PROOF">{documentLabel(copy, 'NOMINEE_PROOF')}</option>
+                  </select>
+                </label>
+                <label className="workspace-field">
+                  <span>{nw.uploadSupportingDocLabel}</span>
+                  <input
+                    type="file"
+                    className="form-control"
+                    accept="application/pdf,image/png,image/jpeg"
+                    required
+                    onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+              </div>
+              <div className="nidhi-member-row-actions">
+                <ActionButton type="submit" variant="primary-pill" size="sm" icon="upload" disabled={busy || !uploadFile}>
+                  {nw.uploadSupportingDocBtn}
+                </ActionButton>
+              </div>
+            </form>
           </div>
-        </section>
-      )}
+        )}
+      </ModalDialog>
 
       {/* CHECKER NOMINEE REVIEW WORKSPACE (STRICTLY READ-ONLY) */}
       {access === 'checker' && activeRevision && (
-        <section className="card workspace-panel member-review" aria-labelledby="checker-nominee-review-heading">
-          <div className="member-row-heading">
-            <h2 id="checker-nominee-review-heading">
-              {nw.checkerReviewHeading} · {activeRevision.nominationRef}
-            </h2>
-            <span className={statusBadgeClass(activeRevision.status)}>{activeRevision.status}</span>
-          </div>
-
-          <dl className="workspace-kv-list">
-            <div>
-              <dt>{copy.customerRequestedByLabel}</dt>
-              <dd>{activeRevision.makerName}</dd>
-            </div>
-            <div>
-              <dt>{nw.scopeTypeLabel}</dt>
-              <dd>{activeRevision.depositAccountLabel ?? nw.scopeMemberOption}</dd>
-            </div>
-            <div>
-              <dt>{nw.effectiveFromLabel}</dt>
-              <dd>{activeRevision.effectiveFrom}</dd>
-            </div>
-            <div>
-              <dt>{nw.complianceChecksLabel}</dt>
-              <dd>
-                {activeRevision.checksPassed} / {activeRevision.checksTotal}
-              </dd>
-            </div>
-          </dl>
-
-          <h3>{nw.submittedNomineesHeading}</h3>
-          <ul className="member-records">
-            {activeRevision.nominees.map((nom) => (
-              <li key={nom.id}>
-                <div>
-                  <strong>{nom.nomineeName}</strong> ({nom.relationship}) · {nom.sharePct}%
-                  {nom.isMinor && <span className="badge badge-pending"> {copy.customerMinorFlagLabel}</span>}
-                  <small>
-                    {nom.dateOfBirth ? `${copy.customerDobLabel}: ${nom.dateOfBirth}` : ''}
-                    {nom.maskedIdentityRef ? ` · ${nom.identityType}: ${nom.maskedIdentityRef}` : ''}
-                    {nom.isMinor && nom.guardianName
-                      ? ` · ${m.guardianName}: ${nom.guardianName}${nom.guardianRelation ? ` (${nom.guardianRelation})` : ''}`
-                      : ''}
-                  </small>
-                </div>
-                <span className={statusBadgeClass(activeRevision.status)}>{activeRevision.status}</span>
-              </li>
-            ))}
-          </ul>
-
-          <h3>{nw.supportingEvidenceHeading}</h3>
-          {activeRevision.evidenceLinks.length === 0 ? (
-            <p className="workspace-alert workspace-alert--warn">{nw.noEvidenceLinkedMsg}</p>
-          ) : (
-            <ul className="member-records">
-              {activeRevision.evidenceLinks.map((ev) => (
-                <li key={ev.id}>
-                  <div>
-                    <strong>{ev.fileName}</strong> · <span>{ev.evidencePurpose}</span>
-                    <small>
-                      {ev.documentType} · {ev.uploadStatus} · {ev.sizeBytes.toLocaleString()} B
-                    </small>
-                  </div>
-                  <div className="workspace-row-actions">
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => setPreviewLinkId(previewLinkId === ev.id ? null : ev.id)}
-                    >
-                      {m.preview}
-                    </button>
-                    <a className="btn btn-secondary" href={evidenceUrl(ev.id, true)}>
-                      {m.download}
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
+        <PanelCard
+          id="checker-nominee-review-heading"
+          variant="elevated"
+          size="lg"
+          icon="fact_check"
+          iconTone="info"
+          title={`${nw.checkerReviewHeading} · ${activeRevision.nominationRef}`}
+          headerAction={(
+            <StatusBadge
+              status={activeRevision.status}
+              label={activeRevision.status}
+              tone={nomineeStatusTone(activeRevision.status)}
+              size="sm"
+            />
           )}
-
-          {canCheckerAct && (
-            <div className="member-review">
-              <label className="workspace-field">
-                <span>{copy.notesLabel}</span>
-                <textarea
-                  className="form-control"
-                  value={checkerRemarks}
-                  maxLength={500}
-                  onChange={(e) => setCheckerRemarks(e.target.value)}
-                />
-              </label>
-              <small>{copy.wp28ReturnReasonRequired}</small>
-              <div className="member-footer">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={busy || checkerRemarks.trim().length < 8}
-                  onClick={() => void handleCheckerReview('return')}
-                >
-                  {nw.returnForCorrectionBtn}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={busy || checkerRemarks.trim().length < 8}
-                  onClick={() => void handleCheckerReview('reject')}
-                >
-                  {nw.rejectNominationBtn}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={busy || checkerRemarks.trim().length < 8}
-                  onClick={() => void handleCheckerReview('verify')}
-                >
-                  {copy.customerVerifyNomineesBtn}
-                </button>
+        >
+          <div className="workspace-stack">
+            <div className="nidhi-compact-stat-row nidhi-compact-stat-row--4">
+              <div className="nidhi-compact-stat-tile">
+                <span className="nidhi-compact-stat-tile__label">{copy.customerRequestedByLabel}</span>
+                <strong className="nidhi-compact-stat-tile__value">{activeRevision.makerName}</strong>
+              </div>
+              <div className="nidhi-compact-stat-tile">
+                <span className="nidhi-compact-stat-tile__label">{nw.scopeTypeLabel}</span>
+                <strong className="nidhi-compact-stat-tile__value">{activeRevision.depositAccountLabel ?? nw.scopeMemberOption}</strong>
+              </div>
+              <div className="nidhi-compact-stat-tile">
+                <span className="nidhi-compact-stat-tile__label">{nw.effectiveFromLabel}</span>
+                <strong className="nidhi-compact-stat-tile__value">{activeRevision.effectiveFrom}</strong>
+              </div>
+              <div className="nidhi-compact-stat-tile">
+                <span className="nidhi-compact-stat-tile__label">{nw.complianceChecksLabel}</span>
+                <strong className="nidhi-compact-stat-tile__value">
+                  {`${activeRevision.checksPassed} / ${activeRevision.checksTotal}`}
+                </strong>
               </div>
             </div>
-          )}
-        </section>
+
+            <div className="nidhi-modal-fieldset workspace-stack">
+              <h3>{nw.submittedNomineesHeading}</h3>
+              <ul className="nidhi-modal-list">
+                {activeRevision.nominees.map((nom) => (
+                  <li key={nom.id} className="nidhi-modal-list__row">
+                    <div className="nidhi-modal-list__main">
+                      <strong>{`${nom.nomineeName} (${nom.relationship}) · ${nom.sharePct}%`}</strong>
+                      <small>
+                        {[
+                          nom.dateOfBirth ? `${copy.customerDobLabel}: ${nom.dateOfBirth}` : '',
+                          nom.maskedIdentityRef ? `${documentLabel(copy, nom.identityType ?? '')}: ${nom.maskedIdentityRef}` : '',
+                          nom.isMinor && nom.guardianName
+                            ? `${m.guardianName}: ${nom.guardianName}${nom.guardianRelation ? ` (${nom.guardianRelation})` : ''}`
+                            : '',
+                        ].filter(Boolean).join(' · ')}
+                      </small>
+                    </div>
+                    <div className="nidhi-member-row-actions">
+                      {nom.isMinor && (
+                        <StatusBadge status="PENDING" label={copy.customerMinorFlagLabel} tone="warning" size="sm" />
+                      )}
+                      <StatusBadge
+                        status={activeRevision.status}
+                        label={activeRevision.status}
+                        tone={nomineeStatusTone(activeRevision.status)}
+                        size="sm"
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="nidhi-modal-fieldset workspace-stack">
+              <h3>{nw.supportingEvidenceHeading}</h3>
+              {activeRevision.evidenceLinks.length === 0 ? (
+                <InlineNotice tone="warning" message={nw.noEvidenceLinkedMsg} />
+              ) : (
+                <ul className="nidhi-modal-list">
+                  {activeRevision.evidenceLinks.map((ev) => (
+                    <li key={ev.id} className="nidhi-modal-list__row">
+                      <div className="nidhi-modal-list__main">
+                        <strong>{`${ev.fileName} · ${evidencePurposeLabel(ev.evidencePurpose)}`}</strong>
+                        <small>{`${documentLabel(copy, ev.documentType)} · ${ev.uploadStatus} · ${ev.sizeBytes.toLocaleString()} B`}</small>
+                      </div>
+                      <div className="nidhi-member-row-actions">
+                        <ActionButton
+                          type="button"
+                          variant="outline-pill"
+                          size="sm"
+                          icon="visibility"
+                          onClick={() => setPreviewLinkId(ev.id)}
+                        >
+                          {m.preview}
+                        </ActionButton>
+                        <ActionLink href={evidenceUrl(ev.id, true)} variant="outline-pill" size="sm" icon="download">
+                          {m.download}
+                        </ActionLink>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {canCheckerAct && (
+              <div className="workspace-stack">
+                <label className="workspace-field">
+                  <span>{copy.notesLabel}</span>
+                  <textarea
+                    className="form-control"
+                    value={checkerRemarks}
+                    maxLength={500}
+                    placeholder={copy.wp28ReturnReasonRequired}
+                    onChange={(e) => setCheckerRemarks(e.target.value)}
+                  />
+                </label>
+                <div className="nidhi-member-row-actions">
+                  <ActionButton
+                    type="button"
+                    variant="outline-pill"
+                    size="sm"
+                    disabled={busy || checkerRemarks.trim().length < 8}
+                    onClick={() => void handleCheckerReview('return')}
+                  >
+                    {nw.returnForCorrectionBtn}
+                  </ActionButton>
+                  <ActionButton
+                    type="button"
+                    variant="outline-pill"
+                    size="sm"
+                    disabled={busy || checkerRemarks.trim().length < 8}
+                    onClick={() => void handleCheckerReview('reject')}
+                  >
+                    {nw.rejectNominationBtn}
+                  </ActionButton>
+                  <ActionButton
+                    type="button"
+                    variant="primary-pill"
+                    size="sm"
+                    icon="verified"
+                    disabled={busy || checkerRemarks.trim().length < 8}
+                    onClick={() => void handleCheckerReview('verify')}
+                  >
+                    {copy.customerVerifyNomineesBtn}
+                  </ActionButton>
+                </div>
+              </div>
+            )}
+          </div>
+        </PanelCard>
       )}
 
-      {/* INLINE DOCUMENT PREVIEW */}
+      {/* DOCUMENT PREVIEW MODAL */}
       {previewLinkId && (() => {
         const activeEv = data.revisions.flatMap((r) => r.evidenceLinks).find((e) => e.id === previewLinkId);
         if (!activeEv) return null;
         const url = evidenceUrl(activeEv.id, false);
         return (
-          <section className="card workspace-panel member-document" aria-labelledby="nominee-evidence-preview">
-            <div className="member-row-heading">
-              <h2 id="nominee-evidence-preview">{activeEv.fileName}</h2>
-              <button type="button" className="btn btn-secondary" onClick={() => setPreviewLinkId(null)}>
-                {copy.cancelButton}
-              </button>
-            </div>
+          <ModalDialog
+            open={true}
+            onClose={() => setPreviewLinkId(null)}
+            variant="standard"
+            size="lg"
+            icon="description"
+            title={activeEv.fileName}
+            subtitle={`${documentLabel(copy, activeEv.documentType)} · ${evidencePurposeLabel(activeEv.evidencePurpose)}`}
+            closeLabel={copy.uiClose}
+            footer={(
+              <div className="nidhi-member-row-actions">
+                <ActionLink href={evidenceUrl(activeEv.id, true)} variant="outline-pill" size="sm" icon="download">
+                  {m.download}
+                </ActionLink>
+                <ActionButton type="button" variant="outline-pill" size="sm" onClick={() => setPreviewLinkId(null)}>
+                  {copy.uiClose}
+                </ActionButton>
+              </div>
+            )}
+          >
             {activeEv.mimeType.startsWith('image/') ? (
               <Image src={url} alt={activeEv.fileName} width={900} height={540} unoptimized className="member-evidence-image" />
             ) : (
               <iframe title={activeEv.fileName} src={url} className="member-evidence-frame" sandbox="" />
             )}
-          </section>
+          </ModalDialog>
         );
       })()}
 
       {/* REVISION HISTORY & EXPANDABLE AUDIT DETAILS */}
-      <section className="card workspace-panel member-status" aria-labelledby="nominee-history-heading">
-        <h2 id="nominee-history-heading">{nw.revisionHistoryHeading}</h2>
+      <PanelCard
+        id="nominee-history-heading"
+        variant="elevated"
+        size="md"
+        icon="history"
+        iconTone="neutral"
+        title={nw.revisionHistoryHeading}
+      >
         {data.revisions.length === 0 ? (
-          <p className="member-empty">{m.empty}</p>
+          <EmptyState icon="history" title={m.empty} />
         ) : (
-          <ul className="member-records">
+          <ul className="nidhi-modal-list">
             {data.revisions.map((rev) => (
-              <li key={rev.revision}>
-                <div>
-                  <strong>{rev.nominationRef}</strong> · R{rev.revisionNumber} · {rev.totalSharePct}%
+              <li key={rev.revision} className="nidhi-modal-list__row">
+                <div className="nidhi-modal-list__main">
+                  <strong>{`${rev.nominationRef} · R${rev.revisionNumber} · ${rev.totalSharePct}%`}</strong>
                   <small>
-                    {rev.makerName} · {rev.effectiveFrom}
+                    {`${rev.makerName} · ${rev.effectiveFrom}`}
                     {rev.checkerName ? ` · ${rev.checkerName}` : ''}
                     {rev.reviewedAt ? ` (${dates.format(new Date(rev.reviewedAt))})` : ''}
                     {rev.reviewNotes || rev.returnReason ? ` — ${rev.reviewNotes ?? rev.returnReason}` : ''}
@@ -1222,12 +1402,17 @@ export default function NomineeWorkspaceClient({
                     </dl>
                   </details>
                 </div>
-                <span className={statusBadgeClass(rev.status)}>{rev.status}</span>
+                <StatusBadge
+                  status={rev.status}
+                  label={rev.status}
+                  tone={nomineeStatusTone(rev.status)}
+                  size="sm"
+                />
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </PanelCard>
     </div>
   );
 }

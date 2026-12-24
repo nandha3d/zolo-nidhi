@@ -96,6 +96,7 @@ export default function LoanTimelineModal({
   activeBranchId,
   businessDate,
   loanId,
+  fullViewHref,
   onClose,
 }: {
   copy: typeof en.nidhi;
@@ -103,6 +104,7 @@ export default function LoanTimelineModal({
   activeBranchId: string;
   businessDate: string;
   loanId: string | null;
+  fullViewHref?: string;
   onClose: () => void;
 }) {
   const [detail, setDetail] = useState<LoanTimelinePayload | null>(null);
@@ -206,6 +208,11 @@ export default function LoanTimelineModal({
       size="lg"
       title={detail ? `${detail.loan.loanCode} · ${copy.timelineCompleteTitle}` : copy.timelineCompleteTitle}
       subtitle={detail ? `${detail.member.memberNumber} — ${detail.member.name} · ${detail.loan.interestRate}% p.a. · ${detail.loan.tenureMonths}m` : undefined}
+      headerExtra={fullViewHref ? (
+        <ActionLink href={fullViewHref} variant="outline-pill" size="sm" icon="open_in_new">
+          {copy.memberModalOpenFullBtn}
+        </ActionLink>
+      ) : undefined}
     >
       <div className="workspace-stack">
         {loading && <p className="workspace-muted">{copy.uiUnavailableLabel}...</p>}

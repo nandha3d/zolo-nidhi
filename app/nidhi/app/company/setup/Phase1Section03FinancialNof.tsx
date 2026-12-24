@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { DataTable, EmptyState, InlineNotice, StatusBadge, type DataColumn } from '@/components/nidhi/ui';
+import { ActionButton, DataTable, EmptyState, InlineNotice, ModalDialog, StatusBadge, type DataColumn } from '@/components/nidhi/ui';
 import EvidenceUploader, { type UploadedWorkflowArtifact } from '@/components/nidhi/workflow/EvidenceUploader';
 import { NIDHI_CUSTOMER_PHASE1_API_PATH, NIDHI_CUSTOMER_WORKFLOWS_API_PATH } from '@/lib/nidhi/edition';
 import {
@@ -57,6 +57,8 @@ export default function Phase1Section03FinancialNof({
   const [intangibles, setIntangibles] = useState(seedStat?.intangibleAssets ?? '0.00');
   const [excludedCapital, setExcludedCapital] = useState(seedStat?.excludedCapital ?? '0.00');
   const [auditedDeposits, setAuditedDeposits] = useState(seedStat?.auditedDepositTotal ?? '');
+  const [dividendFiscalYear, setDividendFiscalYear] = useState(seedStat?.dividendFiscalYear ?? '');
+  const [dividendProfit, setDividendProfit] = useState(seedStat?.dividendDistributableProfit ?? '');
   const [npaStatus, setNpaStatus] = useState<'KNOWN' | 'UNKNOWN'>((seedStat?.npaStatus as 'KNOWN' | 'UNKNOWN') ?? 'UNKNOWN');
   const [npaGross, setNpaGross] = useState(seedStat?.npaGrossAmount ?? '');
   const [npaProv, setNpaProv] = useState(seedStat?.npaProvisionHeld ?? '');
@@ -76,6 +78,8 @@ export default function Phase1Section03FinancialNof({
     formulaVersion: string;
   } | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
+  const [certifyingRevision, setCertifyingRevision] = useState<Phase1OverviewData['statutoryInputs'][number] | null>(null);
+  const [certificationNotes, setCertificationNotes] = useState('');
 
   async function requestServerNofPreview() {
     const res = await fetch(NIDHI_CUSTOMER_PHASE1_API_PATH, {
@@ -128,6 +132,8 @@ export default function Phase1Section03FinancialNof({
       intangibleAssets: auditedHistoryStatus === 'UNAVAILABLE_NEW_COMPANY' ? '0.00' : (intangibles || '0.00'),
       excludedCapital: auditedHistoryStatus === 'UNAVAILABLE_NEW_COMPANY' ? '0.00' : (excludedCapital || '0.00'),
       auditedDepositTotal: auditedDeposits || null,
+      dividendFiscalYear: dividendFiscalYear || null,
+      dividendDistributableProfit: dividendProfit || null,
       npaStatus,
       npaGrossAmount: npaStatus === 'KNOWN' ? (npaGross || '0.00') : null,
       npaProvisionHeld: npaStatus === 'KNOWN' ? (npaProv || '0.00') : null,
@@ -156,6 +162,11 @@ export default function Phase1Section03FinancialNof({
     { key: 'npa', label: copy.customerNpaGrossLabel, render: (r) => (r.npaStatus === 'UNKNOWN' ? copy.ph1UnknownStatusLabel : `₹${r.npaGrossAmount}`) },
     { key: 'status', label: copy.statusLabel, render: (r) => <StatusBadge status={r.reviewStatus} label={r.reviewStatus} /> },
     { key: 'doc', label: copy.customerSourceDocRefLabel, render: (r) => r.sourceDocumentRef },
+    { key: 'dividendProfit', label: copy.customerCertifiedDividendProfitLabel, render: (r) => r.dividendFiscalYear && r.dividendDistributableProfit !== null
+      ? `${r.dividendFiscalYear} · ₹${r.dividendDistributableProfit}` : copy.wp29NotCalculatedMissingInputs },
+    ...(actor.canCertifyDividendFacts ? [{ key: 'action', label: copy.customerActionsLabel, render: (r: Phase1OverviewData['statutoryInputs'][number]) => r.dividendFiscalYear &&
+      r.reviewStatus === 'SUBMITTED' && r.professionalReviewStatus !== 'CA_PROFESSIONALLY_SIGNED' && r.makerId !== actor.userId && r.checkerId !== actor.userId
+      ? <ActionButton variant="primary-pill" size="sm" onClick={() => { setCertificationNotes(''); setCertifyingRevision(r); }}>{copy.customerCertifyDividendFactsLabel}</ActionButton> : null }] : []),
   ];
 
   return (
@@ -281,6 +292,17 @@ export default function Phase1Section03FinancialNof({
                   <span>{copy.customerSourceDocRefLabel}</span>
                   <input className="form-control" value={sourceDocRef} onChange={(e) => setSourceDocRef(e.target.value)} required />
                 </label>
+                <label className="workspace-field">
+                  <span>{copy.customerFyCodeLabel}</span>
+                  <input className="form-control" value={dividendFiscalYear} onChange={(e) => setDividendFiscalYear(e.target.value)} />
+                </label>
+                <label className="workspace-field">
+                  <span>{copy.customerCertifiedDividendProfitLabel}</span>
+                  <input className="form-control" value={dividendProfit} onChange={(e) => setDividendProfit(e.target.value)} inputMode="decimal" />
+                </label>
+                <div className="workspace-field workspace-field--full">
+                  <InlineNotice tone="info" message={copy.customerDividendProfitReviewNotice} />
+                </div>
                 <label className="workspace-field">
                   <span>{copy.customerCaReviewerLabel}</span>
                   <input className="form-control" value={caReviewerId} onChange={(e) => setCaReviewerId(e.target.value)} required />
@@ -433,8 +455,11 @@ export default function Phase1Section03FinancialNof({
                 <div><dt>{copy.wp29AccumulatedLossesLabel}</dt><dd>₹{pendingStat.accumulatedLosses ?? '0.00'}</dd></div>
                 <div><dt>{copy.wp29IntangibleAssetsLabel}</dt><dd>₹{pendingStat.intangibleAssets ?? '0.00'}</dd></div>
                 <div><dt>{copy.customerNofLabel}</dt><dd><strong>₹{pendingStat.netOwnedFunds}</strong> ({pendingStat.formulaVersion})</dd></div>
+                {pendingStat.dividendFiscalYear && <div><dt>{copy.customerCertifiedDividendProfitLabel}</dt><dd>{pendingStat.dividendFiscalYear} · ₹{pendingStat.dividendDistributableProfit}</dd></div>}
                 <div><dt>{copy.customerSourceDocRefLabel}</dt><dd>{pendingStat.sourceDocumentRef} · {pendingStat.caReviewerId}</dd></div>
               </dl>
+
+              {pendingStat.dividendFiscalYear && pendingStat.professionalReviewStatus !== 'CA_PROFESSIONALLY_SIGNED' && <InlineNotice tone="warning" message={copy.customerDividendProfitReviewNotice} />}
 
               {pendingStat.evidenceArtifactId && (
                 <div>
@@ -459,7 +484,7 @@ export default function Phase1Section03FinancialNof({
                     <button
                       type="button"
                       className="btn btn-primary"
-                      disabled={busy || reviewNotes.trim().length < 5}
+                      disabled={busy || reviewNotes.trim().length < 5 || Boolean(pendingStat.dividendFiscalYear && (pendingStat.professionalReviewStatus !== 'CA_PROFESSIONALLY_SIGNED' || pendingStat.caReviewerId === actor.userId))}
                       onClick={() =>
                         void postPhase1({
                           command: 'reviewFinancialReserveRevision',
@@ -524,6 +549,19 @@ export default function Phase1Section03FinancialNof({
           emptyTitle={copy.customerNoStatutoryInputs}
         />
       </section>
+      <ModalDialog open={Boolean(certifyingRevision)} onClose={() => setCertifyingRevision(null)} title={copy.customerCertifyDividendFactsLabel} size="md" closeLabel={copy.uiClose}>
+        {certifyingRevision && <div className="workspace-stack">
+          <InlineNotice tone="info" message={copy.customerDividendProfitReviewNotice} />
+          <dl className="workspace-kv-list">
+            <div><dt>{copy.customerFyCodeLabel}</dt><dd>{certifyingRevision.dividendFiscalYear}</dd></div>
+            <div><dt>{copy.customerCertifiedDividendProfitLabel}</dt><dd>{certifyingRevision.dividendDistributableProfit}</dd></div>
+            <div><dt>{copy.customerSourceDocRefLabel}</dt><dd>{certifyingRevision.sourceDocumentRef}</dd></div>
+          </dl>
+          {certifyingRevision.evidenceArtifactId && <a href={`${NIDHI_CUSTOMER_WORKFLOWS_API_PATH}?artifactId=${encodeURIComponent(certifyingRevision.evidenceArtifactId)}&branch=${encodeURIComponent(activeBranchId)}`} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">{copy.ph1PreviewDocumentBtn}</a>}
+          <label className="workspace-field"><span>{copy.ph1ReviewNotesLabel}</span><input className="form-control" value={certificationNotes} onChange={(e) => setCertificationNotes(e.target.value)} /></label>
+          <ActionButton variant="primary-pill" disabled={busy || certificationNotes.trim().length < 5} onClick={() => void postPhase1({ command: 'certifyFinancialNofRevision', statutoryInputId: certifyingRevision.id, notes: certificationNotes }, () => setCertifyingRevision(null))}>{copy.customerCertifyDividendFactsLabel}</ActionButton>
+        </div>}
+      </ModalDialog>
     </div>
   );
 }

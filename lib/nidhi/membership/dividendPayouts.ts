@@ -80,21 +80,9 @@ export function createNidhiDividendPayoutBatch(actor: NidhiPolicyActor, payload:
       if (prior.payoutType !== dividendSource || prior.payloadHash !== payloadHash) throw new Error('NIDHI_PAYOUT_BATCH_CONFLICT');
       return prior;
     }
-    const source = { ...scope, sourceType: dividendSource, sourceId, periodCutoff: declaration.recordDate };
-    if (await tx.nidhiPayoutObligation.findUnique({
-      where: { tenantId_appType_branchId_sourceType_sourceId_periodCutoff: source }, select: { id: true },
-    })) throw new Error('NIDHI_DIVIDEND_OBLIGATION_EXISTS');
-    const obligation = await tx.nidhiPayoutObligation.create({
-      data: { ...source, memberProfileId: input.memberProfileId, contractVersionId: declaration.id,
-        beneficiarySnapshot: snapshot, grossAmount: gross, taxAmount: tax, netAmount: net, previouslyWithheld: '0.00', status: 'DUE' },
-    });
-    return tx.nidhiPayoutBatch.create({
-      data: { ...scope, batchKey: input.batchKey, payoutType: dividendSource, businessDate, status: 'DRAFT',
-        totalGross: gross, totalTax: tax, totalNet: net, itemCount: 1, payloadHash, makerId: actor.userId,
-        attempts: { create: { ...scope, obligationId: obligation.id, activeObligationId: obligation.id, attemptNo: 1,
-          grossAmount: gross, taxAmount: tax, netAmount: net, status: 'CREATED' } } },
-      include: { attempts: true },
-    });
+    // Deposit withholding rules do not establish the tax treatment of equity dividends.
+    // Keep existing obligations serviceable and hold new batches until a reviewed dividend-specific policy exists.
+    throw new Error('NIDHI_DIVIDEND_TAX_POLICY_REQUIRED');
   });
 }
 
@@ -153,10 +141,14 @@ export function reconcileNidhiDividendDeclaration(actor: NidhiPolicyActor, id: s
       where: { ...scope, id: nidhiReference.parse(id) },
     });
     const totals = await tx.nidhiPayoutObligation.aggregate({
-      where: { ...scope, sourceType: dividendSource, contractVersionId: declaration.id, status: 'SETTLED' },
+      // Declaration access was branch-authorized above. Only company-wide aggregate amounts leave this query.
+      where: { tenantId: scope.tenantId, appType: scope.appType, sourceType: dividendSource, contractVersionId: declaration.id, status: 'SETTLED' },
       _sum: { grossAmount: true, taxAmount: true, netAmount: true },
     });
     const amount = declaration.totalGross.minus(totals._sum.grossAmount ?? '0');
+    const settledGross = new DepositDecimal(totals._sum.grossAmount ?? 0);
+    const settledComponents = new DepositDecimal(totals._sum.netAmount ?? 0).plus(totals._sum.taxAmount ?? 0);
+    if (amount.lt(0) || !settledGross.eq(settledComponents)) throw new Error('NIDHI_DIVIDEND_RECONCILIATION_REQUIRED');
     return { declaredGross: declaration.totalGross.toFixed(2), outstandingGross: amount.toFixed(2),
       confirmedNet: totals._sum.netAmount?.toFixed(2) ?? '0.00', confirmedTax: totals._sum.taxAmount?.toFixed(2) ?? '0.00' };
   });
