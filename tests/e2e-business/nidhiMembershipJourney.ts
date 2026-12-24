@@ -321,17 +321,27 @@ export async function exerciseMembershipJourney(t: TestContext, options: {
     await expect(makerPage.getByRole('tab', { name: labels.customerBankSplitTitle })).toHaveAttribute('aria-selected', 'true');
     const form = makerPage.locator('section[aria-labelledby="customer-bank-statement-import"]');
     await expect(form).toBeVisible();
-    await form.getByLabel(labels.customerBankAccountLabel).selectOption({ label: bankName });
-    await form.getByLabel(labels.customerPeriodFromLabel).fill(day);
-    await form.getByLabel(labels.customerPeriodToLabel).fill(day);
-    await form.getByLabel(labels.customerStatementOpening).fill(opening);
-    await form.getByLabel(labels.customerStatementClosing).fill(closing);
-    await form.locator('[name="statementFile"]').setInputFiles({
-      name: 'synthetic-training-bank.csv', mimeType: 'text/csv',
-      buffer: Buffer.from(['date,reference,debit,credit', [day, reference, '0.00', amount].join(',')].join(String.fromCharCode(10))),
-    });
-    await waitForMutation(makerPage, () => form.getByRole('button', { name: labels.customerStatementValidate }).click(), financeApi, 'previewSyntheticStatement', false);
-    await expect(form.getByRole('cell', { name: reference, exact: true })).toBeVisible();
+    async function previewCredit() {
+      await form.getByLabel(labels.customerBankAccountLabel).selectOption({ label: bankName });
+      await form.getByLabel(labels.customerPeriodFromLabel).fill(day);
+      await form.getByLabel(labels.customerPeriodToLabel).fill(day);
+      await form.getByLabel(labels.customerStatementOpening).fill(opening);
+      await form.getByLabel(labels.customerStatementClosing).fill(closing);
+      await form.locator('[name="statementFile"]').setInputFiles({
+        name: 'synthetic-training-bank.csv', mimeType: 'text/csv',
+        buffer: Buffer.from(['date,reference,debit,credit', [day, reference, '0.00', amount].join(',')].join(String.fromCharCode(10))),
+      });
+      await waitForMutation(makerPage, () => form.getByRole('button', { name: labels.customerStatementValidate }).click(), financeApi, 'previewSyntheticStatement', false);
+      await expect(form.getByRole('cell', { name: reference, exact: true })).toBeVisible();
+    }
+    // A full development-server reload discards the preview. Never replay staging or confirmation.
+    const documentStart = await makerPage.evaluate(() => performance.timeOrigin);
+    try {
+      await previewCredit();
+    } catch (error) {
+      if (makerPage.url() !== bankUrl || await makerPage.evaluate(() => performance.timeOrigin) === documentStart) throw error;
+      await previewCredit();
+    }
     await waitForMutation(makerPage, () => form.getByRole('button', { name: labels.customerEvidenceSubmit }).click(), financeApi, 'stageSyntheticStatement', false);
     await checkerPage.goto(bankUrl, { waitUntil: 'load' });
     await expect(checkerPage.getByRole('tab', { name: labels.customerBankSplitTitle })).toHaveAttribute('aria-selected', 'true');

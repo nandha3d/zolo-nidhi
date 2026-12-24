@@ -159,8 +159,6 @@ test('NidhiCore Phase 3 Chromium Maker/Checker & 18-Screen Browser E2E Suite', a
   try {
     // Maker session
     const mkCtx: BrowserContext = await browser.newContext({ viewport: { width: 1440, height: 920 } });
-    // Keep dev-server hot reloads from discarding unsaved modal state.
-    await mkCtx.routeWebSocket(url => url.pathname === '/_next/hmr', () => {});
     const mkPage = await mkCtx.newPage();
     attachListeners(mkPage, 'maker');
 
@@ -244,7 +242,6 @@ test('NidhiCore Phase 3 Chromium Maker/Checker & 18-Screen Browser E2E Suite', a
 
     // Independent Checker session reviewing & approving submitted Phase 3 proposals
     const ckCtx: BrowserContext = await browser.newContext({ viewport: { width: 1440, height: 920 } });
-    await ckCtx.routeWebSocket(url => url.pathname === '/_next/hmr', () => {});
     const ckPage = await ckCtx.newPage();
     attachListeners(ckPage, 'checker');
 

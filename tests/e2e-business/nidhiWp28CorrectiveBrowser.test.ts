@@ -635,8 +635,6 @@ test('WP28 Corrective Business-First Browser, Concurrency, Security & Fixture Re
   try {
     async function loginAs(username: string): Promise<{ ctx: BrowserContext; page: Page }> {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      // Keep the development server from reloading a pending bank preview.
-      await ctx.routeWebSocket(url => url.pathname === '/_next/hmr', () => {});
       ctx.setDefaultTimeout(90_000);
       const page = await ctx.newPage();
       await page.goto(`${origin}/nidhi/login`);

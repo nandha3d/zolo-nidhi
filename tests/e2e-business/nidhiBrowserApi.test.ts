@@ -2198,7 +2198,17 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
     await customerPage.getByRole('heading', { name: 'Loan Rescheduling & Schedule History' }).waitFor({ state: 'visible' });
 
     await gotoStable(customerPage, customerOrigin + NIDHI_CUSTOMER_COMPLIANCE_PATH + '?branch=' + encodeURIComponent(branch.id));
-    await customerPage.locator('#tab-statutory').click();
+    const statutoryTab = customerPage.locator('#tab-statutory');
+    // A dev-server restart between SSR and hydration can leave SectionTabs disabled.
+    // Recover only the read, before clicking or submitting any approval.
+    try {
+      await customerPage.locator('#tab-statutory:enabled').waitFor({ timeout: 30_000 });
+    } catch (error) {
+      if (!(await statutoryTab.isDisabled())) throw error;
+      await waitForServer(customerOrigin + '/nidhi/login');
+      await gotoStable(customerPage, customerPage.url());
+    }
+    await statutoryTab.click({ timeout: 90_000 });
     const statutoryRow = customerPage.getByRole('row').filter({ hasText: statutoryRef });
     await statutoryRow.getByText(getDictionarySync('en').nidhi.customerReviewEvidence).click();
     const [approval] = await Promise.all([
