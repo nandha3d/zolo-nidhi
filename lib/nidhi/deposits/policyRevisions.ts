@@ -321,11 +321,11 @@ export function submitDepositPolicyRevision(actor: Actor, revisionId: string) {
         : undefined,
     });
 
+    // Check overlap across ALL deposit policy revisions for this tenant/appType (prevents dual ACTIVE windows like V2 + V3).
     const overlappingApproved = await tx.nidhiDepositPolicyRevision.findFirst({
       where: {
         tenantId: actor.tenantId,
         appType: actor.appType,
-        policyVersionId: rev.policyVersionId,
         id: { not: rev.id },
         status: { in: ['ACTIVE', 'SCHEDULED_FUTURE'] },
         approvedAt: { not: null },
@@ -618,11 +618,11 @@ export async function reviewDepositPolicyRevision(
     }
 
     const isImmediate = rev.effectiveFrom.getTime() <= bDate.getTime() && rev.effectiveTo.getTime() > bDate.getTime();
+    // Enforce single non-overlapping active deposit policy window across all policyVersionIds.
     const overlappingApproved = await tx.nidhiDepositPolicyRevision.findFirst({
       where: {
         tenantId: actor.tenantId,
         appType: actor.appType,
-        policyVersionId: rev.policyVersionId,
         id: { not: rev.id },
         status: { in: ['ACTIVE', 'SCHEDULED_FUTURE'] },
         approvedAt: { not: null },
@@ -1076,8 +1076,12 @@ export async function getDepositReadiness(actor: Actor, businessDateIso: string)
   ]);
 
   const retiredSet = new Set(retiredApprovals.map((r) => r.entityId));
+  const activePolicyMatches = policyRevisions.filter(
+    (r) => r.status === 'ACTIVE' && r.effectiveFrom <= bDate && r.effectiveTo > bDate,
+  );
+  const hasPolicyOverlap = activePolicyMatches.length > 1;
   const activePolicyRev =
-    policyRevisions.find((r) => r.status === 'ACTIVE' && r.effectiveFrom <= bDate && r.effectiveTo > bDate) ??
+    activePolicyMatches[0] ??
     policyRevisions.find((r) => r.status === 'SCHEDULED_FUTURE' && r.effectiveFrom <= bDate && r.effectiveTo > bDate);
   const pendingPolicyRev = policyRevisions.find((r) => r.status === 'SUBMITTED');
   const draftPolicyRev = policyRevisions.find((r) => ['DRAFT', 'RETURNED'].includes(r.status));
@@ -1287,11 +1291,12 @@ export async function getDepositReadiness(actor: Actor, businessDateIso: string)
     pendingTaskId: pendingTaxPolicy?.id ?? null,
   };
 
-  // Separate evaluation: Premature Closure Policies (Rule 13(6))
+  // Separate evaluation: Premature Closure Policies (Rule 13(6) default / opt-in Client Custom Slab)
   const activeProductVersions = productVersions.filter(
     (v) => Boolean(v.approvedAt) && !retiredSet.has(v.id) && v.effectiveFrom <= bDate && v.effectiveTo > bDate,
   );
   const closureIssues: string[] = [];
+  let customSlabCount = 0;
   if (activeProductVersions.length === 0) {
     closureIssues.push('No active approved FD/RD scheme version to carry premature closure terms');
   } else {
@@ -1300,13 +1305,20 @@ export async function getDepositReadiness(actor: Actor, businessDateIso: string)
       const closureRef = String(terms.closurePolicyRef ?? '');
       const sp = (terms.settlementPolicy && typeof terms.settlementPolicy === 'object' ? terms.settlementPolicy : {}) as Record<string, unknown>;
       const pc = (sp.prematureClosure && typeof sp.prematureClosure === 'object' ? sp.prematureClosure : {}) as Record<string, unknown>;
+      const policyMode = pc.policyMode === 'CLIENT_CUSTOM_SLAB' ? 'CLIENT_CUSTOM_SLAB' : 'STATUTORY_RULE_13_6';
       const minLock = Number(pc.minLockInMonths ?? 0);
       const noInt = Number(pc.noInterestBeforeMonths ?? 0);
       const pen = Number(pc.penaltyRateReductionPct ?? 0);
+      const elapsedCount = Array.isArray(pc.elapsedRates) ? pc.elapsedRates.length : 0;
       if (!closureRef || closureRef.includes('review') || closureRef.includes('placeholder')) {
         closureIssues.push(`${v.product.code}: placeholder or missing closurePolicyRef`);
       }
-      if (minLock < 3 || noInt < 6 || pen < 2) {
+      if (policyMode === 'CLIENT_CUSTOM_SLAB') {
+        customSlabCount += 1;
+        if (elapsedCount === 0) {
+          closureIssues.push(`${v.product.code}: client custom slab requires at least one elapsed rate tier`);
+        }
+      } else if (minLock < 3 || noInt < 6 || pen < 2) {
         closureIssues.push(`${v.product.code}: Rule 13(6) requires lock-in >= 3m, no-interest < 6m, penalty >= 2.00%`);
       }
     }
@@ -1316,7 +1328,9 @@ export async function getDepositReadiness(actor: Actor, businessDateIso: string)
     titleKey: 'depReadyPrematureClosure',
     status: closureIssues.length === 0 ? 'ACTIVE' : 'NEEDS_RECONCILIATION',
     observedValue: closureIssues.length === 0
-      ? `${activeProductVersions.length} active scheme(s) Rule 13(6) compliant`
+      ? customSlabCount > 0
+        ? `${activeProductVersions.length} active scheme(s) (${customSlabCount} client custom slab — verify Rule 13(6) applicability)`
+        : `${activeProductVersions.length} active scheme(s) Rule 13(6) compliant`
       : closureIssues.join(' | '),
     requiredValue: 'Approved Rule 13(6) premature closure schedule (>= 3m lock-in, >= 2% penalty) on active schemes',
     explanation: 'Premature deposit closures must enforce Rule 13(6) minimum lock-in, zero-interest period, and >= 2% rate penalty.',
@@ -1389,14 +1403,18 @@ export async function getDepositReadiness(actor: Actor, businessDateIso: string)
   }
 
   const limitsMissing: string[] = [];
-  if (limitsStatus !== 'ACTIVE') {
+  if (hasPolicyOverlap) {
+    limitsMissing.push(`Overlapping active deposit policy revisions (${activePolicyMatches.map((r) => `v${r.revisionNumber}`).join(', ')}) cover ${businessDateIso}`);
+  } else if (limitsStatus !== 'ACTIVE') {
     limitsMissing.push(pendingPolicyRev ? `Revision v${pendingPolicyRev.revisionNumber} pending checker approval` : 'No active approved deposit policy limits revision');
   }
   const limitsRow: DepositReadinessRow = {
     code: 'DEPOSIT_POLICY_LIMITS',
     titleKey: 'depReadyPolicyLimits',
-    status: limitsStatus,
-    observedValue: activePolicyRev
+    status: hasPolicyOverlap ? 'NEEDS_RECONCILIATION' : limitsStatus,
+    observedValue: hasPolicyOverlap
+      ? `Overlap: ${activePolicyMatches.map((r) => `v${r.revisionNumber}`).join(', ')}`
+      : activePolicyRev
       ? `v${activePolicyRev.revisionNumber}: FD ${activePolicyRev.minimumFdMonths}–${activePolicyRev.maximumMonths}m, Max ${Number(activePolicyRev.maximumRate).toFixed(2)}%`
       : legacyApprovedLimit
         ? `FD ${legacyApprovedLimit.minimumFdMonths}–${legacyApprovedLimit.maximumMonths}m, Max ${Number(legacyApprovedLimit.maximumRate).toFixed(2)}%`

@@ -184,6 +184,7 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
     : null;
   const resolvedClosure = dbClosurePolicy
     ? {
+        policyMode: pos.terms.settlementPolicy?.prematureClosure?.policyMode ?? ('STATUTORY_RULE_13_6' as const),
         minLockInMonths: dbClosurePolicy.minLockInMonths,
         noInterestBeforeMonths: dbClosurePolicy.noInterestBeforeMonths,
         penaltyRateReductionPct: dbClosurePolicy.penaltyRateReductionPct.toFixed(6),
@@ -228,6 +229,18 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
       reviewReason = 'SIGNED_CLOSURE_POLICY_REQUIRED';
     } else if (elapsedMonths < closure.minLockInMonths) {
       throw new Error('NIDHI_SETTLEMENT_LOCKIN_BLOCKED');
+    } else if (closure.policyMode === 'CLIENT_CUSTOM_SLAB') {
+      // Client custom rate chart encodes the final net annual rate per elapsed slab (no double penalty subtraction).
+      const rate = closure.elapsedRates.find(({ fromMonths, toMonths }) => fromMonths <= elapsedMonths && elapsedMonths <= toMonths);
+      if (rate) {
+        eligibleRate = DepositDecimal.max(0, new DepositDecimal(rate.annualRate));
+        grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
+      } else if (elapsedMonths < closure.noInterestBeforeMonths) {
+        eligibleRate = new DepositDecimal(0);
+      } else {
+        status = 'REVIEW_REQUIRED';
+        reviewReason = 'SIGNED_ELAPSED_RATE_REQUIRED';
+      }
     } else if (elapsedMonths < closure.noInterestBeforeMonths) {
       eligibleRate = new DepositDecimal(0);
     } else {

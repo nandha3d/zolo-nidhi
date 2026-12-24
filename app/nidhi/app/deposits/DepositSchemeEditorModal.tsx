@@ -119,9 +119,13 @@ export default function DepositSchemeEditorModal({
   const [schPartial, setSchPartial] = useState(Boolean(seedVersion?.terms.partialContributions));
   const [schEarly, setSchEarly] = useState(Boolean(seedVersion?.terms.earlyContributions));
   const [schLate, setSchLate] = useState(Boolean(seedVersion?.terms.lateContributions ?? true));
-  const [schLockIn, setSchLockIn] = useState(3);
-  const [schNoIntBefore, setSchNoIntBefore] = useState(6);
-  const [schPenaltyPct, setSchPenaltyPct] = useState('2.00');
+  const seedClosure = seedVersion?.terms.settlementPolicy?.prematureClosure;
+  const [schPolicyMode, setSchPolicyMode] = useState<'STATUTORY_RULE_13_6' | 'CLIENT_CUSTOM_SLAB'>(
+    seedClosure?.policyMode ?? 'STATUTORY_RULE_13_6',
+  );
+  const [schLockIn, setSchLockIn] = useState(seedClosure?.minLockInMonths ?? 3);
+  const [schNoIntBefore, setSchNoIntBefore] = useState(seedClosure?.noInterestBeforeMonths ?? 6);
+  const [schPenaltyPct, setSchPenaltyPct] = useState(seedClosure?.penaltyRateReductionPct ?? '2.00');
   const [schClosurePolicyRef, setSchClosurePolicyRef] = useState(seedVersion?.terms.closurePolicyRef ?? '');
   const [schTaxPolicyRef, setSchTaxPolicyRef] = useState(seedVersion?.terms.taxPolicyRef ?? '');
   const [schDisclosureVersionRef, setSchDisclosureVersionRef] = useState(seedVersion?.terms.disclosureVersionRef ?? '');
@@ -133,10 +137,14 @@ export default function DepositSchemeEditorModal({
       ? seedVersion.rateBands.map((b) => ({ ...b }))
       : [{ minMonths: 12, maxMonths: 36, minAmount: '1000.00', maxAmount: '500000.00', annualRate: '' }],
   );
-  const [schClosureTiers, setSchClosureTiers] = useState<ClosureTierDraft[]>([
-    { minMonths: 6, maxMonths: 12, annualRate: '7.00' },
-    { minMonths: 13, maxMonths: 36, annualRate: '8.00' },
-  ]);
+  const [schClosureTiers, setSchClosureTiers] = useState<ClosureTierDraft[]>(
+    seedClosure?.elapsedRates.length
+      ? seedClosure.elapsedRates.map((t) => ({ minMonths: t.fromMonths, maxMonths: t.toMonths, annualRate: t.annualRate }))
+      : [
+          { minMonths: 6, maxMonths: 12, annualRate: '7.00' },
+          { minMonths: 13, maxMonths: 36, annualRate: '8.00' },
+        ],
+  );
 
   const parsedAllowedTenures = useMemo(
     () =>
@@ -158,11 +166,32 @@ export default function DepositSchemeEditorModal({
       if (Number(b.minAmount) > Number(b.maxAmount)) issues.push(`#${i + 1}: ${d.minAmountShort} > ${d.maxAmountShort}`);
       if (Number(b.annualRate) > policyCeilingPct) issues.push(`#${i + 1}: ${b.annualRate}% > ${policyCeilingPct}%`);
     }
-    if (schLockIn < 3) issues.push(copy.uiRule13LockInHint);
-    if (schNoIntBefore < 6) issues.push(copy.uiRule13NoIntHint);
-    if (Number(schPenaltyPct) < 2) issues.push(copy.uiRule13PenaltyHint);
+    if (schPolicyMode === 'CLIENT_CUSTOM_SLAB') {
+      if (schLockIn > schNoIntBefore || Number(schPenaltyPct) < 0 || Number(schPenaltyPct) > policyCeilingPct) {
+        issues.push(copy.uiClosureTierInvalid);
+      }
+      if (schClosureTiers.length === 0) {
+        issues.push(copy.uiClosureTierReq);
+      } else {
+        const sortedTiers = [...schClosureTiers].sort((a, b) => a.minMonths - b.minMonths);
+        for (let i = 0; i < sortedTiers.length; i += 1) {
+          const tier = sortedTiers[i];
+          const rate = Number(tier.annualRate);
+          if (tier.minMonths > tier.maxMonths || Number.isNaN(rate) || rate < 0 || rate > policyCeilingPct) {
+            issues.push(`#${i + 1}: ${copy.uiClosureTierInvalid}`);
+          }
+          if (i > 0 && sortedTiers[i - 1].maxMonths >= tier.minMonths) {
+            issues.push(`#${i + 1}: ${copy.uiClosureTierOverlap}`);
+          }
+        }
+      }
+    } else {
+      if (schLockIn < 3) issues.push(copy.uiRule13LockInHint);
+      if (schNoIntBefore < 6) issues.push(copy.uiRule13NoIntHint);
+      if (Number(schPenaltyPct) < 2) issues.push(copy.uiRule13PenaltyHint);
+    }
     return issues;
-  }, [schCode, schName, schBands, schLockIn, schNoIntBefore, schPenaltyPct, policyCeilingPct, copy, d]);
+  }, [schCode, schName, schBands, schPolicyMode, schLockIn, schNoIntBefore, schPenaltyPct, schClosureTiers, policyCeilingPct, copy, d]);
 
   function buildPayload() {
     return {
@@ -202,13 +231,14 @@ export default function DepositSchemeEditorModal({
         lateFeeRatePct: schLateFeeRate.trim(),
         maturityInstructionDefault: schMatInstruction,
         autoRenewOptIn: schAutoRenew,
-        closurePolicyRef: schClosurePolicyRef.trim() || 'cls-rule-13-6',
+        closurePolicyRef: schClosurePolicyRef.trim() || (schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 'cls-client-custom' : 'cls-rule-13-6'),
         taxPolicyRef: schTaxPolicyRef.trim() || 'tax-policy-v1',
         disclosureVersionRef: schDisclosureVersionRef.trim() || 'disc-v1',
         settlementPolicy: {
           taxTreatment: schTaxTreatment,
           evidenceHash: '0'.repeat(64),
           prematureClosure: {
+            policyMode: schPolicyMode,
             minLockInMonths: schLockIn,
             noInterestBeforeMonths: schNoIntBefore,
             penaltyRateReductionPct: schPenaltyPct.trim(),
@@ -373,8 +403,14 @@ export default function DepositSchemeEditorModal({
                   <option value="NONE">{copy.uiShiftNone}</option>
                 </select>
               </label>
-              <label className="workspace-field"><span>{d.minLockInMonthsLabel}</span><input type="number" min={3} className="form-control" value={schLockIn} onChange={(e) => setSchLockIn(Number(e.target.value))} /></label>
-              <label className="workspace-field"><span>{d.noInterestBeforeMonthsLabel}</span><input type="number" min={6} className="form-control" value={schNoIntBefore} onChange={(e) => setSchNoIntBefore(Number(e.target.value))} /></label>
+              <label className="workspace-field"><span>{copy.uiClosurePolicyModeLabel}</span>
+                <select className="form-control" value={schPolicyMode} onChange={(e) => setSchPolicyMode(e.target.value as typeof schPolicyMode)}>
+                  <option value="STATUTORY_RULE_13_6">{copy.uiClosureModeRule13}</option>
+                  <option value="CLIENT_CUSTOM_SLAB">{copy.uiClosureModeClientCustom}</option>
+                </select>
+              </label>
+              <label className="workspace-field"><span>{d.minLockInMonthsLabel}</span><input type="number" min={schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 0 : 3} className="form-control" value={schLockIn} onChange={(e) => setSchLockIn(Number(e.target.value))} /></label>
+              <label className="workspace-field"><span>{d.noInterestBeforeMonthsLabel}</span><input type="number" min={schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 0 : 6} className="form-control" value={schNoIntBefore} onChange={(e) => setSchNoIntBefore(Number(e.target.value))} /></label>
               <label className="workspace-field"><span>{d.penaltyReductionPctLabel}</span><input className="form-control" value={schPenaltyPct} onChange={(e) => setSchPenaltyPct(e.target.value)} /></label>
               <label className="workspace-field"><span>{d.maturityInstructionLabel}</span>
                 <select className="form-control" value={schMatInstruction} onChange={(e) => setSchMatInstruction(e.target.value as typeof schMatInstruction)}>
@@ -409,11 +445,38 @@ export default function DepositSchemeEditorModal({
                 </>
               )}
             </div>
+            {schPolicyMode === 'CLIENT_CUSTOM_SLAB' && (
+              <InlineNotice tone="warning" message={copy.uiClosureClientCustomWarning} />
+            )}
             <div className="dep-cardhead">
               <strong>{d.closureScheduleHeading}</strong>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSchClosureTiers((p) => [...p, { minMonths: 6, maxMonths: 12, annualRate: '6.00' }])}>
-                + {d.addTierBtn}
-              </button>
+              <div className="workspace-row-actions">
+                {schPolicyMode === 'CLIENT_CUSTOM_SLAB' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setSchLockIn(1);
+                      setSchNoIntBefore(1);
+                      setSchPenaltyPct('0.00');
+                      if (!schClosurePolicyRef.trim() || schClosurePolicyRef.trim() === 'cls-rule-13-6') {
+                        setSchClosurePolicyRef('cls-client-custom-1025');
+                      }
+                      setSchClosureTiers([
+                        { minMonths: 1, maxMonths: 3, annualRate: '2.55' },
+                        { minMonths: 4, maxMonths: 6, annualRate: '5.10' },
+                        { minMonths: 7, maxMonths: 9, annualRate: '7.65' },
+                        { minMonths: 10, maxMonths: 12, annualRate: '8.25' },
+                      ]);
+                    }}
+                  >
+                    {copy.uiLoadClientSlabPresetBtn}
+                  </button>
+                )}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSchClosureTiers((p) => [...p, { minMonths: 6, maxMonths: 12, annualRate: '6.00' }])}>
+                  + {d.addTierBtn}
+                </button>
+              </div>
             </div>
             <div className="nidhi-table-scroll">
               <table className="nidhi-table">
@@ -443,8 +506,12 @@ export default function DepositSchemeEditorModal({
               <div className="nidhi-kpi-tile"><dt>{copy.customerCalcTraceTab}</dt><dd>{formatDepositCalcMethod(copy, schCalc)}</dd></div>
               <div className="nidhi-kpi-tile"><dt>{d.tenureLabel}</dt><dd>{schMinMonths}–{schMaxMonths}M</dd></div>
               <div className="nidhi-kpi-tile"><dt>{d.rateBandsHeading}</dt><dd>{schBands.length}</dd></div>
+              <div className="nidhi-kpi-tile"><dt>{copy.uiClosurePolicyModeLabel}</dt><dd>{schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? copy.uiClosureModeClientCustom : copy.uiClosureModeRule13}</dd></div>
               <div className="nidhi-kpi-tile"><dt>{d.bandDiagnosticsTitle}</dt><dd><StatusBadge status={diagnostics.length === 0 ? 'APPROVED' : 'BLOCKED'} label={diagnostics.length === 0 ? d.readyBadge : String(diagnostics.length)} /></dd></div>
             </dl>
+            {schPolicyMode === 'CLIENT_CUSTOM_SLAB' && (
+              <InlineNotice tone="warning" message={copy.uiClosureClientCustomWarning} />
+            )}
             {diagnostics.length === 0 ? (
               <InlineNotice tone="success" message={d.bandDiagnosticsOk} />
             ) : (

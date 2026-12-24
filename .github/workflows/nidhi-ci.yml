@@ -1,0 +1,199 @@
+name: NidhiCore CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Build hosted sandbox images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: |
+          docker build --tag nidhicore-sandbox:ci .
+          docker build --target ops --tag nidhicore-ops:ci .
+
+  migrated-work-package:
+    name: Migrated MySQL WP${{ matrix.wp }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        wp: [15, 16, 17, 18, 19, 20, 21, 22, 23]
+    services:
+      mysql:
+        image: mysql:8.4.4
+        env:
+          MYSQL_ROOT_PASSWORD: zolofund-ci-local
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: nidhi_sandbox_ci_wp${{ matrix.wp }}
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping --silent"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    env:
+      NIDHI_LEDGER_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_ci_wp${{ matrix.wp }}
+      NIDHI_SKIP_PRISMA_GENERATE: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: git fetch --no-tags --depth=1 origin 0c1a856961597d55fd136bc0b8cdef707f36ddd5
+      - run: npm run test:ci:nidhi-wp${{ matrix.wp }}
+
+  membership-browser:
+    name: Membership browser on migrated MySQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4.4
+        env:
+          MYSQL_ROOT_PASSWORD: zolofund-ci-local
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: nidhi_sandbox_membership_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping --silent"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    env:
+      NIDHI_LEDGER_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_membership_e2e
+      NIDHI_SKIP_PRISMA_GENERATE: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: git fetch --no-tags --depth=1 origin 0c1a856961597d55fd136bc0b8cdef707f36ddd5
+      - run: npx playwright install chromium
+      - env:
+          NIDHI_WP28_SCREENSHOT_DIR: ${{ runner.temp }}/nidhi-membership-evidence
+        run: |
+          set -o pipefail
+          mkdir -p "$NIDHI_WP28_SCREENSHOT_DIR"
+          git rev-parse HEAD > "$NIDHI_WP28_SCREENSHOT_DIR/commit.txt"
+          npm run test:ci:nidhi-membership | tee "$NIDHI_WP28_SCREENSHOT_DIR/results.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nidhi-membership-evidence
+          path: ${{ runner.temp }}/nidhi-membership-evidence
+          retention-days: 14
+
+  nidhi-verify:
+    name: Nidhi backend, migrated MySQL & build checks
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4.4
+        env:
+          MYSQL_ROOT_PASSWORD: zolofund-ci-local
+          MYSQL_ROOT_HOST: "%"
+          MYSQL_DATABASE: nidhi_sandbox_ci_base
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping --silent"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Nidhi backend and gate checks
+        run: |
+          npm ci
+          npx prisma generate
+          npm run typecheck
+          npm run i18n:check
+          npm run test:nidhi-gates
+      - name: Migrated MySQL & browser E2E checks
+        env:
+          DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_ci_base
+          NIDHI_LEDGER_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_ci_ledger
+          NIDHI_DEV2_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_dev2_test
+          NIDHI_BROWSER_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_browser_e2e
+          NIDHI_WP28_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_wp28_e2e
+          NIDHI_WP29_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_wp29_e2e
+          NIDHI_WP29_BROWSER_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_wp29_browser_e2e
+          NIDHI_PHASE3_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_phase3_e2e
+          NIDHI_PHASE3_BROWSER_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_phase3_browser_e2e
+          NIDHI_PHASE4_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_phase4_e2e
+          NIDHI_PHASE4_BROWSER_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_phase4_browser_e2e
+          NIDHI_MEMBERSHIP_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_membership_e2e
+          NIDHI_PROVISIONING_TEST_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_provisioning_e2e
+          NIDHI_PROVISIONING_TARGET_DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_synthetic_cooperative
+          NIDHI_V4_EVIDENCE_DIR: ${{ runner.temp }}/nidhi-v4-browser-evidence
+          NIDHI_WP28_SCREENSHOT_DIR: ${{ runner.temp }}/nidhi-v4-browser-evidence/wp28
+        run: |
+          git fetch --no-tags --depth=1 origin 0c1a856961597d55fd136bc0b8cdef707f36ddd5
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_ci_ledger;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_dev2_test;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_browser_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_wp28_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_wp29_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_wp29_browser_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_phase3_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_phase3_browser_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_phase4_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_phase4_browser_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_membership_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_provisioning_e2e;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_synthetic_cooperative;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          npm run test:ci:nidhi
+          npm run test:ci:nidhi-dev2
+          npx playwright install chromium
+          npm run test:ci:nidhi-browser
+          mkdir -p "$NIDHI_WP28_SCREENSHOT_DIR"
+          git rev-parse HEAD > "$NIDHI_WP28_SCREENSHOT_DIR/commit.txt"
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$NIDHI_WP28_SCREENSHOT_DIR/run.txt"
+          npm run test:ci:nidhi-wp28
+          NIDHI_LEDGER_TEST_DATABASE_URL="$NIDHI_MEMBERSHIP_TEST_DATABASE_URL" npm run test:ci:nidhi-membership
+          npm run test:ci:nidhi-wp29
+          npm run test:ci:nidhi-wp29-browser
+          npm run test:ci:nidhi-phase3
+          npm run test:ci:nidhi-phase3-browser
+          npm run test:ci:nidhi-phase4
+          npm run test:ci:nidhi-phase4-browser
+          printf '%s\n' 'CREATE DATABASE nidhi_sandbox_wp28_restore;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+          MYSQL_PWD=zolofund-ci-local python3 scripts/test-nidhi-backup-restore.py \
+            --port 3306 --user root --source nidhi_sandbox_wp28_e2e --target nidhi_sandbox_wp28_restore \
+            --confirm-tenant synthetic-wp28-ci --require-workflow-evidence > "$NIDHI_WP28_SCREENSHOT_DIR/restore.json"
+          cp docs/nidhicore-complete-release/evidence/WP28_ASSERTION_CROSSWALK.csv "$NIDHI_WP28_SCREENSHOT_DIR/"
+          npm run test:ci:nidhi-provisioning
+      - name: Upload Nidhi synthetic browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nidhi-v4-browser-evidence
+          path: ${{ runner.temp }}/nidhi-v4-browser-evidence
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Verify production web build
+        env:
+          DATABASE_URL: mysql://root:zolofund-ci-local@127.0.0.1:3306/nidhi_sandbox_ci_base
+        run: npm run build

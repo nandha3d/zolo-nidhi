@@ -118,6 +118,137 @@ test('FD & RD Deposit Lifecycle Pure Calculation & Governance Rules (DEP-AC)', a
     assert.equal(valid.settlementPolicy?.prematureClosure?.minLockInMonths, 3);
   });
 
+  await t.test('CLIENT_CUSTOM_SLAB premature closure mode supports client early-exit chart while enforcing slab integrity', () => {
+    const limits = {
+      minimumFdMonths: 6,
+      minimumRdMonths: 12,
+      maximumMonths: 60,
+      maximumRate: new DepositDecimal('12.00'),
+    };
+    const base = {
+      currency: 'INR' as const,
+      minimumMonths: 12,
+      maximumMonths: 36,
+      minimumAmount: '1000.00',
+      maximumAmount: '500000.00',
+      rateBands: [{ minMonths: 12, maxMonths: 36, minAmount: '1000.00', maxAmount: '500000.00', annualRate: '10.250000' }],
+      calculation: 'SIMPLE_ACTUAL_365' as const,
+      rounding: 'HALF_UP' as const,
+      contributionFrequency: 'LUMP_SUM' as const,
+      firstContribution: 'OPENING' as const,
+      payoutFrequency: 'MONTHLY' as const,
+      monthEnd: 'CLAMP' as const,
+      calendar: { version: 'cal-1', holidays: [], nonWorkingWeekdays: [], maturityShift: 'NONE' as const, contributionHolidays: 'INCLUDE' as const },
+      partialContributions: false,
+      earlyContributions: false,
+      lateContributions: false,
+      closurePolicyRef: 'cls-client-custom-1025',
+      taxPolicyRef: 'tax-v1',
+      disclosureVersionRef: 'disc-v1',
+    };
+
+    const customValid = depositTerms.parse({
+      ...base,
+      settlementPolicy: {
+        taxTreatment: 'SYNTHETIC_NO_WITHHOLDING',
+        evidenceHash: 'b'.repeat(64),
+        prematureClosure: {
+          policyMode: 'CLIENT_CUSTOM_SLAB',
+          minLockInMonths: 1,
+          noInterestBeforeMonths: 1,
+          penaltyRateReductionPct: '0.00',
+          elapsedRates: [
+            { fromMonths: 1, toMonths: 3, annualRate: '2.55' },
+            { fromMonths: 4, toMonths: 6, annualRate: '5.10' },
+            { fromMonths: 7, toMonths: 9, annualRate: '7.65' },
+            { fromMonths: 10, toMonths: 12, annualRate: '8.25' },
+          ],
+        },
+      },
+    });
+    validateDepositTerms('FD', customValid, limits);
+    assert.equal(customValid.settlementPolicy?.prematureClosure?.policyMode, 'CLIENT_CUSTOM_SLAB');
+
+    // Overlapping integer month bounds (e.g. 1-3 and 3-6) are strictly rejected.
+    assert.throws(
+      () => validateDepositTerms('FD', depositTerms.parse({
+        ...base,
+        settlementPolicy: {
+          taxTreatment: 'SYNTHETIC_NO_WITHHOLDING',
+          evidenceHash: 'b'.repeat(64),
+          prematureClosure: {
+            policyMode: 'CLIENT_CUSTOM_SLAB',
+            minLockInMonths: 1,
+            noInterestBeforeMonths: 1,
+            penaltyRateReductionPct: '0.00',
+            elapsedRates: [
+              { fromMonths: 1, toMonths: 3, annualRate: '2.55' },
+              { fromMonths: 3, toMonths: 6, annualRate: '5.10' },
+            ],
+          },
+        },
+      }), limits),
+      /NIDHI_DEPOSIT_CLOSURE_RATE_INVALID/,
+    );
+
+    // Empty elapsedRates is rejected in CLIENT_CUSTOM_SLAB mode.
+    assert.throws(
+      () => validateDepositTerms('FD', depositTerms.parse({
+        ...base,
+        settlementPolicy: {
+          taxTreatment: 'SYNTHETIC_NO_WITHHOLDING',
+          evidenceHash: 'b'.repeat(64),
+          prematureClosure: {
+            policyMode: 'CLIENT_CUSTOM_SLAB',
+            minLockInMonths: 1,
+            noInterestBeforeMonths: 1,
+            penaltyRateReductionPct: '0.00',
+            elapsedRates: [],
+          },
+        },
+      }), limits),
+      /NIDHI_DEPOSIT_CLOSURE_RATE_INVALID/,
+    );
+
+    // Slab rate exceeding maximumRate is rejected.
+    assert.throws(
+      () => validateDepositTerms('FD', depositTerms.parse({
+        ...base,
+        settlementPolicy: {
+          taxTreatment: 'SYNTHETIC_NO_WITHHOLDING',
+          evidenceHash: 'b'.repeat(64),
+          prematureClosure: {
+            policyMode: 'CLIENT_CUSTOM_SLAB',
+            minLockInMonths: 1,
+            noInterestBeforeMonths: 1,
+            penaltyRateReductionPct: '0.00',
+            elapsedRates: [{ fromMonths: 1, toMonths: 3, annualRate: '13.00' }],
+          },
+        },
+      }), limits),
+      /NIDHI_DEPOSIT_CLOSURE_RATE_INVALID/,
+    );
+
+    // lock-in > noInterestBeforeMonths is still rejected.
+    assert.throws(
+      () => validateDepositTerms('FD', depositTerms.parse({
+        ...base,
+        settlementPolicy: {
+          taxTreatment: 'SYNTHETIC_NO_WITHHOLDING',
+          evidenceHash: 'b'.repeat(64),
+          prematureClosure: {
+            policyMode: 'CLIENT_CUSTOM_SLAB',
+            minLockInMonths: 4,
+            noInterestBeforeMonths: 2,
+            penaltyRateReductionPct: '0.00',
+            elapsedRates: [{ fromMonths: 1, toMonths: 3, annualRate: '2.55' }],
+          },
+        },
+      }), limits),
+      /NIDHI_DEPOSIT_CLOSURE_RULE_INVALID/,
+    );
+  });
+
   await t.test('DEP-AC015 & DEP-AC027: FD Monthly EQUAL_MONTHS, Quarterly COMPOUND, allowedTenures & increment', () => {
     const monthlyFdTerms = depositTerms.parse({
       currency: 'INR',
