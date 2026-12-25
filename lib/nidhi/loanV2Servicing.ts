@@ -7,7 +7,7 @@ import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
 import { depositCalendarDay } from './deposits/calculation';
 import { DepositDecimal } from './deposits/terms';
-import { deriveSignedLoanDaysPastDue, simulateNidhiLoanServicing } from './lendingServicingPreview';
+import { deriveSignedLoanDaysPastDue, simulateNidhiLoanServicingFromEvents } from './lendingServicingPreview';
 import { readV2LoanContract } from './loanV2Contract';
 import { readV2LoanDueDates } from './loanV2Schedule';
 import type { NidhiPolicyActor } from './policyStore';
@@ -16,7 +16,7 @@ import { evaluateStatutoryComplianceInTx, persistEvaluationSnapshotInTx } from '
 
 type Tx = Prisma.TransactionClient;
 const receiptKind = 'loan_v2_bank_receipt' as const;
-const receiptLimit = 2048;
+const RECEIPT_PAGE_SIZE = 500;
 export const NIDHI_V2_LOAN_INTEREST_ACCOUNT = 'nidhi_v2_loan_interest_income';
 const allocationSchema = z.array(z.object({
   component: z.enum(['principal', 'interest']), amount: nidhiMoney,
@@ -101,7 +101,7 @@ export function deriveV2LoanAging(
     const amounts = getV2LoanReceiptAmounts(event.allocation);
     return { reference: event.id, valueDate: event.valueDate, amount: new DepositDecimal(amounts.principal).plus(amounts.interest).toFixed(2), amounts };
   });
-  const position = simulateNidhiLoanServicing(projection, signed.allocationOrder, {
+  const position = simulateNidhiLoanServicingFromEvents(projection, signed.allocationOrder, {
     accrualConvention: signed.terms.servicing!.accrualConvention, through,
     receipts: receipts.map(({ reference, valueDate, amount }) => ({ reference, valueDate, amount })),
   }, openingUnpaidInterest);
@@ -268,6 +268,35 @@ export async function readV2LoanEconomics(
   };
 }
 
+async function readEffectiveV2LoanReceiptsPaged(
+  tx: Tx,
+  scope: ScopedLoan,
+  loanId: string,
+  pageSize = RECEIPT_PAGE_SIZE,
+) {
+  const rows: Array<{ id: string; sequence: number; allocation: Prisma.JsonValue; businessDate: Date }> = [];
+  let last: { sequence: number; id: string } | null = null;
+  for (;;) {
+    const page: Array<{ id: string; sequence: number; allocation: Prisma.JsonValue; businessDate: Date }> = await tx.nidhiFinancialEvent.findMany({
+      where: {
+        ...scope,
+        subjectRef: loanId,
+        kind: receiptKind,
+        reversal: { is: null },
+        ...(last ? { OR: [{ sequence: { gt: last.sequence } }, { sequence: last.sequence, id: { gt: last.id } }] } : {}),
+      },
+      select: { id: true, sequence: true, allocation: true, businessDate: true },
+      orderBy: [{ sequence: 'asc' }, { id: 'asc' }],
+      take: pageSize,
+    });
+    rows.push(...page);
+    if (page.length < pageSize) break;
+    const tail = page[page.length - 1];
+    last = { sequence: tail.sequence, id: tail.id };
+  }
+  return rows;
+}
+
 export async function readV2LoanServicingPositionInTx(tx: Tx, actor: NidhiPolicyActor, input: Pick<QuoteInput, 'loanId' | 'businessDate'>) {
   const scope = toScope(actor);
   const date = sandboxLedgerBusinessDay(input.businessDate);
@@ -286,11 +315,7 @@ export async function readV2LoanServicingPositionInTx(tx: Tx, actor: NidhiPolicy
         kind: 'loan_funded', reversal: { is: null } },
       select: { id: true },
     }),
-    tx.nidhiFinancialEvent.findMany({
-      where: { ...scope, subjectRef: loan.id, kind: receiptKind, reversal: { is: null } },
-      select: { id: true, allocation: true, businessDate: true },
-      orderBy: { sequence: 'asc' }, take: receiptLimit + 1,
-    }),
+    readEffectiveV2LoanReceiptsPaged(tx, scope, loan.id),
     tx.nidhiFinancialEvent.aggregate({ where: { ...scope, subjectRef: loan.id, kind: receiptKind }, _max: { sequence: true } }),
     tx.nidhiChequeInstrument.count({
       where: { ...scope, targetType: 'LOAN', targetId: loan.id, status: { in: ['RECEIVED', 'PRESENTED'] } },
@@ -299,7 +324,7 @@ export async function readV2LoanServicingPositionInTx(tx: Tx, actor: NidhiPolicy
     tx.nidhiLoanEconomicRevision.findFirst({ where: { ...scope, loanId: loan.id, effectiveDate: { gt: date } }, select: { id: true } }),
   ]);
   if (futureRestructure) throw new Error('NIDHI_LOAN_ECONOMIC_CUTOFF');
-  if (!funding || receipts.length >= receiptLimit || receipts.some(receipt => receipt.businessDate > date)) {
+  if (!funding || receipts.some(receipt => receipt.businessDate > date)) {
     throw new Error('NIDHI_LOAN_V2_RECONCILIATION_REQUIRED');
   }
   if (pendingCheques) throw new Error('NIDHI_LOAN_UNSETTLED_CHEQUES_REMAIN');
@@ -325,7 +350,7 @@ async function paymentQuote(tx: Tx, actor: NidhiPolicyActor, input: QuoteInput) 
   const amount = new DepositDecimal(input.operation === 'FORECLOSURE' ? state.position.principalAndEarnedInterest : input.amount!);
   if (!amount.gt(0) || amount.gt(state.position.principalAndEarnedInterest)) throw new Error('NIDHI_LOAN_OVERPAYMENT_PROHIBITED');
   const { economy } = state;
-  const payment = simulateNidhiLoanServicing(economy.terms.projection, economy.terms.contract.allocationOrder, {
+  const payment = simulateNidhiLoanServicingFromEvents(economy.terms.projection, economy.terms.contract.allocationOrder, {
     accrualConvention: economy.terms.contract.terms.servicing!.accrualConvention, through: input.businessDate,
     receipts: [...economy.operativeReceipts.map(({ id, valueDate, allocation }) => {
       const split = getV2LoanReceiptAmounts(allocation);
