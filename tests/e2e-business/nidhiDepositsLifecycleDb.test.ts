@@ -31,6 +31,9 @@ import { reviewDepositPolicyRevision, saveDepositPolicyRevisionDraft, submitDepo
 import { reviewDepositSchemeVersion, saveDepositSchemeDraft, submitDepositSchemeVersion } from '../../lib/nidhi/deposits/schemeBuilder';
 import { postNidhiRecurringReceipt, quoteNidhiRecurringReceipt } from '../../lib/nidhi/deposits/recurring';
 import { quoteNidhiSettlement } from '../../lib/nidhi/deposits/settlement';
+import { calculateDepositPreview, depositQuoteHash } from '../../lib/nidhi/deposits/calculation';
+import { legacyDepositTerms } from '../../lib/nidhi/deposits/terms';
+import { reviewLegacyCompoundPayouts } from '../../lib/nidhi/deposits/legacyPayoutReview';
 import { getMemberWorkspace } from '../../lib/nidhi/membership/memberWorkspace';
 import { NIDHI_ONBOARDING_FLAG, NIDHI_ONBOARDING_POLICY_PREFIX } from '../../lib/nidhi/membership/onboardingContract';
 import { allotNidhiShares, postNidhiShareSubscription, requestNidhiShares, shareAllotmentDraft, shareSubscriptionDraft } from '../../lib/nidhi/membership/shares';
@@ -687,4 +690,37 @@ test('NidhiCore Complete FD & RD Lifecycle Migrated DB Suite (DEP-A through DEP-
   assert.ok(Number(setQuote.netPayable) > 0);
   const fullData = await getNidhiCustomerDepositsData(checkerActor);
   assert.ok(fullData.accounts.length >= 2);
+
+  // Seed a historical contract which can no longer be created through the normal draft editor.
+  const scope = { tenantId, appType, branchId: branch.id };
+  const fdVersion = await prisma.nidhiDepositProductVersion.findFirstOrThrow({ where: { ...scope, id: fdDraft.id } });
+  const legacyTerms = legacyDepositTerms.parse({ ...legacyDepositTerms.parse(fdVersion.terms),
+    calculation: 'COMPOUND_QUARTERLY_ACTUAL_365', payoutFrequency: 'QUARTERLY' });
+  const legacyVersion = await prisma.nidhiDepositProductVersion.create({ data: {
+    ...scope, productId: fdVersion.productId, limitsId: fdVersion.limitsId, versionCode: 'legacy-compound-fixture',
+    effectiveFrom: fdVersion.effectiveFrom, effectiveTo: fdVersion.effectiveTo, terms: legacyTerms,
+    evidenceHash: h('legacy-compound-fixture'), makerId: maker.id, checkerId: checker.id,
+    approvedAt: new Date(), status: 'RETIRED',
+  } });
+  const legacyInput = { openedOn: day, tenureMonths: 12, amount: '100000.00' };
+  const historicalQuote = calculateDepositPreview(legacyTerms, legacyInput);
+  const historicalHash = depositQuoteHash(legacyVersion.id, historicalQuote);
+  const { memberProfileId, shareTermsId, eligibleShareCount, nomineeRevision } = fdSubmitted.account;
+  const historic = await prisma.nidhiDepositAccount.create({ data: {
+    ...scope, kind: 'FD', memberProfileId, shareTermsId, eligibleShareCount, nomineeRevision,
+    productVersionId: legacyVersion.id, accountNumber: 'legacy-compound-fixture', requestKey: 'legacy-compound-fixture',
+    openedOn: date, maturityDate: new Date(historicalQuote.maturityDate), tenureMonths: legacyInput.tenureMonths,
+    contractedAmount: legacyInput.amount, annualRate: historicalQuote.annualRate, quoteHash: historicalHash,
+    evidenceHash: h('historic-contract-unfunded-fixture'), status: 'draft', makerId: maker.id,
+  } });
+  const ledgerCount = await prisma.nidhiFinancialEvent.count({ where: scope });
+  await assert.rejects(reviewLegacyCompoundPayouts(makerActor, {}), /NIDHI_POLICY_AUTHORITY_DENIED/);
+  const reviewed = await reviewLegacyCompoundPayouts(checkerActor, { limit: 1 });
+  assert.deepEqual(reviewed.records.map(row => ({
+    id: row.accountId, quoteHash: row.quoteHash, status: row.quoteStatus, interest: row.projectedGrossInterest,
+  })), [{ id: historic.id, quoteHash: historicalHash, status: 'V1_HASH_VERIFIED', interest: historicalQuote.grossInterest }]);
+  assert.equal(reviewed.records[0].recordedSettledPayouts, 0);
+  assert.equal(reviewed.nextAfterAccountId, null);
+  assert.equal((await reviewLegacyCompoundPayouts(checkerActor, { afterAccountId: historic.id })).records.length, 0);
+  assert.equal(await prisma.nidhiFinancialEvent.count({ where: scope }), ledgerCount);
 });

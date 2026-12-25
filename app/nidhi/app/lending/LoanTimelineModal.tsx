@@ -41,6 +41,7 @@ type LoanTimelinePayload = {
     totalPayable: string;
     dbOutstandingPrincipal: string;
     funded: boolean;
+    schemeVersionId: string | null;
   };
   member: {
     id: string;
@@ -72,6 +73,12 @@ type LoanTimelinePayload = {
     balanceDue: string;
     status: string;
   }>;
+  economicRestructure: {
+    id: string;
+    effectiveDate: string;
+    carriedInterest: string;
+    schedule: Array<{ instalmentNo: number; dueDate: string; principalComponent: string; interestComponent: string; totalDue: string }>;
+  } | null;
   reschedules: Array<{
     id: string;
     version: number;
@@ -175,7 +182,10 @@ export default function LoanTimelineModal({
       label: copy.timelineEventLabel,
       render: (r) => (
         <div>
-          <div className="workspace-cell-primary">{r.label}</div>
+          <div className="workspace-cell-primary">{detail?.loan.schemeVersionId ? (
+            r.eventType === 'REPAYMENT' ? copy.manualMatchLoanRepayment :
+              r.eventType === 'INTEREST_ACCRUED' ? copy.timelineInterestTillDate : copy.timelineDisbursed
+          ) : r.label}</div>
           <div className="workspace-cell-secondary"><code>{r.reference}</code></div>
         </div>
       ),
@@ -205,6 +215,7 @@ export default function LoanTimelineModal({
       open={Boolean(loanId)}
       onClose={onClose}
       closeLabel={copy.uiClose}
+      variant="wizard"
       size="lg"
       title={detail ? `${detail.loan.loanCode} · ${copy.timelineCompleteTitle}` : copy.timelineCompleteTitle}
       subtitle={detail ? `${detail.member.memberNumber} — ${detail.member.name} · ${detail.loan.interestRate}% p.a. · ${detail.loan.tenureMonths}m` : undefined}
@@ -274,16 +285,29 @@ export default function LoanTimelineModal({
               />
             )}
 
-            {tab === 'schedule' && (
+            {tab === 'schedule' && <div className="workspace-stack">
+              {detail.economicRestructure && <PanelCard variant="outlined" size="md" icon="edit_calendar" title={copy.uiReplacementSchedule}>
+                <dl className="workspace-kv-list">
+                  <div><dt>{copy.opsValueDate}</dt><dd>{detail.economicRestructure.effectiveDate}</dd></div>
+                  <div><dt>{copy.uiCarriedLoanInterest}</dt><dd>{fmt(detail.economicRestructure.carriedInterest)}</dd></div>
+                </dl>
+                <DataTable copy={copy} rows={detail.economicRestructure.schedule} rowKey={row => String(row.instalmentNo)}
+                  columns={[
+                    { key: 'dueDate', label: copy.opsValueDate, render: row => row.dueDate },
+                    { key: 'principal', label: copy.quotePrincipalDue, align: 'right', render: row => fmt(row.principalComponent) },
+                    { key: 'interest', label: copy.quoteInterestDue, align: 'right', render: row => fmt(row.interestComponent) },
+                    { key: 'total', label: copy.quoteTotalDue, align: 'right', render: row => fmt(row.totalDue) },
+                  ]} />
+              </PanelCard>}
               <DataTable
                 copy={copy}
                 rows={detail.instalments}
-                columns={scheduleCols}
+                columns={detail.loan.schemeVersionId ? scheduleCols.filter(column => !['paid', 'bal', 'status'].includes(column.key)) : scheduleCols}
                 rowKey={(r) => r.id}
                 caption={copy.timelineRepaymentSchedule}
                 emptyTitle={copy.customerNoLoans}
               />
-            )}
+            </div>}
 
             {tab === 'details' && (
               <div className="workspace-grid-2">

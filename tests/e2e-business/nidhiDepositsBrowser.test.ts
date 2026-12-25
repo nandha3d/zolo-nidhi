@@ -2,7 +2,7 @@ import { seedApprovedShareCapital } from './helpers/shareholderFixtures';
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -32,8 +32,13 @@ import { approveCompanyApplicabilityProfile, proposeCompanyApplicabilityProfile 
 import { allotNidhiShares, postNidhiShareSubscription, requestNidhiShares, shareAllotmentDraft, shareSubscriptionDraft } from '../../lib/nidhi/membership/shares';
 import { NIDHI_ONBOARDING_FLAG, NIDHI_ONBOARDING_POLICY_PREFIX } from '../../lib/nidhi/membership/onboardingContract';
 import { buildVerifiedSourceRegister } from '../../lib/nidhi/regulatorySourceCatalogue';
+import { NIDHI_CLAIM_TAX_REALLOCATION_FLAG } from '@/lib/nidhi/deposits/claimTaxReallocation';
+import { NIDHI_V2_LEGACY_TAX_RECONCILIATION_FLAG } from '@/lib/nidhi/deposits/legacyTaxReview';
+import { NIDHI_V2_DEATH_CLAIM_FLAG, NIDHI_V2_EXCEPTIONAL_DEATH_CLAIM_FLAG, NIDHI_V2_EXTENDED_DEATH_CLAIM_FLAG, NIDHI_V2_MULTI_BENEFICIARY_TAX_FLAG } from '../../lib/nidhi/deposits/deathClaimsV2';
+import { calculateDepositPreview, depositQuoteHash } from '../../lib/nidhi/deposits/calculation';
+import { depositProductTermsV2 } from '../../lib/nidhi/deposits/terms';
 
-const SCREENSHOT_DIR = join(
+const SCREENSHOT_DIR = process.env.NIDHI_DEPOSITS_SCREENSHOT_DIR ?? join(
   process.cwd(),
   'docs',
   'nidhicore-complete-release',
@@ -49,8 +54,10 @@ function h(val: string) {
 async function gotoStable(page: Page, url: string) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const res = await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
-      await page.waitForTimeout(250);
+      const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+      if (new URL(url).pathname === NIDHI_CUSTOMER_DEPOSITS_PATH) {
+        await page.locator('[data-deposits-hydrated="1"]').waitFor({ timeout: 120_000 });
+      }
       return res;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -145,13 +152,18 @@ async function waitForPost(page: Page, command: string, clickFn: () => Promise<v
     throw new Error(`API ${command} failed HTTP ${res.status()}: ${txt}`);
   }
   await page.waitForTimeout(450);
+  return res;
 }
 
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: join(SCREENSHOT_DIR, `${name}.png`), animations: 'disabled', fullPage: true });
 }
 
-test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & Checker, Responsive)', { timeout: 300_000 }, async (t) => {
+function calculateQuoteButton(page: Page, label: string) {
+  return page.getByRole('button', { name: label, exact: true }).and(page.locator('.nidhi-action--primary-pill'));
+}
+
+test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & Checker, Responsive)', { timeout: Number(process.env.NIDHI_DEPOSITS_BROWSER_TIMEOUT_MS ?? 360_000) }, async (t) => {
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const port = Number(process.env.NIDHI_DEP_E2E_PORT ?? String(3150 + Math.floor(Math.random() * 400)));
   const origin = `http://127.0.0.1:${port}`;
@@ -511,12 +523,15 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
   await allotNidhiShares(checkerActor, matrix, shareApp.id, day, resHash, allotDec.id);
 
   const distDir = mkdtempSync('.next-nidhi-dep-e2e-');
+  const testConfig = join(distDir, 'tsconfig.json');
+  writeFileSync(testConfig, JSON.stringify({ extends: '../tsconfig.json' }));
   const nextBin = require.resolve('next/dist/bin/next');
   const serverProc = spawn(process.execPath, [nextBin, 'dev', '--webpack', '-p', String(port), '-H', '127.0.0.1'], {
     env: {
       ...process.env,
       NODE_ENV: 'development',
       NEXT_DIST_DIR: distDir,
+      NEXT_TEST_TSCONFIG: testConfig,
       NIDHI_CUSTOMER_WORKSPACE: 'local_demo',
       NIDHI_ISOLATED_TEST_MODE: '1',
       NIDHI_TENANT_ID: tenantId,
@@ -580,41 +595,56 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
     // Policy Revision (D-S03): Maker saves draft + submits
     await mkPage.getByRole('tab', { name: d.subPolicy }).click();
     await mkPage.getByText(d.policyEditorTitle).first().waitFor();
-    await waitForPost(mkPage, 'submitPolicyRevision', () => mkPage.getByRole('button', { name: d.submitForReviewBtn }).click());
+    await mkPage.getByRole('button', { name: copy.uiNewPolicyRevision }).click();
+    const policyEditor = mkPage.getByRole('dialog');
+    await policyEditor.getByLabel(d.maxRatePctLabel).fill('12.50');
+    await policyEditor.getByLabel(d.maxLiabilityCapLabel).fill('10000000.00');
+    await waitForPost(mkPage, 'submitPolicyRevision', () => policyEditor.getByRole('button', { name: d.submitForReviewBtn }).click());
     await shot(mkPage, 'ds03-policy-submitted');
 
     // Checker approves Policy Revision (D-S07)
     await gotoStable(ckPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=review`);
-    await waitForPost(ckPage, 'reviewPolicyRevision', () => ckPage.getByRole('button', { name: d.approvePublishBtn }).first().click());
+    await ckPage.getByRole('button', { name: d.subReview, exact: true }).click();
+    const reviewDialog = ckPage.getByRole('dialog');
+    await waitForPost(ckPage, 'reviewPolicyRevision', () => reviewDialog.getByRole('button', { name: d.approvePublishBtn }).click());
+
+    async function submitScheme(kind: 'FD' | 'RD') {
+      const editor = mkPage.getByRole('dialog', { name: kind === 'FD' ? copy.uiNewFdScheme : copy.uiNewRdScheme });
+      await editor.getByLabel(d.schemeNameLabel).fill(`Synthetic ${kind} lifecycle`);
+      await editor.getByLabel(d.schemeCodeLabel).fill(`browser-${kind.toLowerCase()}`);
+      if (kind === 'FD') await shot(mkPage, 'ds05-builder-fd-step1');
+      await editor.getByRole('button', { name: d.stepRatesCalc }).click();
+      await editor.getByRole('table').locator('tbody tr').first().getByRole('textbox').last().fill('8.00');
+      await editor.getByRole('button', { name: d.stepPreviewSubmit }).click();
+      await waitForPost(mkPage, 'submitSchemeVersion', () => editor.getByRole('button', { name: d.submitForReviewBtn }).click());
+    }
 
     // 7-Step Scheme Builder (D-S05): Maker creates FD scheme and submits
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=builder&kind=FD`);
-    await mkPage.getByText(d.schemeBuilderTitle).first().waitFor();
-    await shot(mkPage, 'ds05-builder-fd-step1');
-    await mkPage.getByRole('tab', { name: new RegExp(d.stepPreviewSubmit, 'i') }).click();
-    await waitForPost(mkPage, 'submitSchemeVersion', () => mkPage.getByRole('button', { name: d.submitForReviewBtn }).click());
+    await submitScheme('FD');
 
     // Checker approves FD scheme (D-S07)
     await gotoStable(ckPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=review`);
-    await ckPage.getByRole('button', { name: d.approvePublishBtn }).first().waitFor();
+    await ckPage.getByRole('button', { name: d.subReview, exact: true }).click();
     await shot(ckPage, 'ds07-checker-review');
-    await waitForPost(ckPage, 'reviewSchemeVersion', () => ckPage.getByRole('button', { name: d.approvePublishBtn }).first().click());
+    await waitForPost(ckPage, 'reviewSchemeVersion', () => reviewDialog.getByRole('button', { name: d.approvePublishBtn }).click());
 
     // 7-Step Scheme Builder (D-S05): Maker creates RD scheme + submits + Checker approves
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=builder&kind=RD`);
-    await mkPage.getByRole('tab', { name: new RegExp(d.stepPreviewSubmit, 'i') }).click();
-    await waitForPost(mkPage, 'submitSchemeVersion', () => mkPage.getByRole('button', { name: d.submitForReviewBtn }).click());
+    await submitScheme('RD');
 
     await gotoStable(ckPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=review`);
-    await waitForPost(ckPage, 'reviewSchemeVersion', () => ckPage.getByRole('button', { name: d.approvePublishBtn }).first().click());
+    await ckPage.getByRole('button', { name: d.subReview, exact: true }).click();
+    await waitForPost(ckPage, 'reviewSchemeVersion', () => reviewDialog.getByRole('button', { name: d.approvePublishBtn }).click());
 
     // D-S06: RD Maturity Chart Import (39 cells) + Checker Verify
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=charts`);
-    await waitForPost(mkPage, 'stageChartImport', () => mkPage.getByRole('button', { name: d.loadWorkbookChartBtn }).click());
+    await mkPage.getByRole('button', { name: d.stageChartBtn }).click();
+    await waitForPost(mkPage, 'stageChartImport', () => mkPage.getByRole('dialog').getByRole('button', { name: d.loadWorkbookChartBtn }).click());
     await shot(mkPage, 'ds06-chart-reconciliation');
 
     await gotoStable(ckPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=charts`);
-    await ckPage.locator('input').last().fill('Verified 39-cell comparison against SIMPLE_ACTUAL_365');
+    await ckPage.getByLabel(d.reviewNotesLabel).fill('Verified 39-cell comparison against SIMPLE_ACTUAL_365');
     await waitForPost(ckPage, 'reviewChartImport', () => ckPage.getByRole('button', { name: d.verifyChartBtn }).click());
 
     // D-S04 Scheme Catalogue
@@ -630,7 +660,7 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&member=${encodeURIComponent(member.id)}&kind=FD`);
     await mkPage.getByText(d.openDepositWizardTitle).first().waitFor();
     await mkPage.getByRole('button', { name: new RegExp(d.stepTermsQuote, 'i') }).click();
-    await waitForPost(mkPage, 'quoteDeposit', () => mkPage.getByRole('button', { name: d.getServerQuoteBtn }).click());
+    await waitForPost(mkPage, 'quoteDeposit', () => calculateQuoteButton(mkPage, d.getServerQuoteBtn).click());
     await mkPage.getByText(d.quoteValidUntilLabel).first().waitFor();
     await shot(mkPage, 'ds09-open-fd-wizard');
     await mkPage.getByRole('button', { name: new RegExp(d.stepReviewSubmit, 'i') }).click();
@@ -665,7 +695,7 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
     // J3: Open RD Wizard (D-S09) -> Submit -> Checker Approve -> Checker Collect Instalment -> Issue Passbook (D-S13)
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&member=${encodeURIComponent(member.id)}&kind=RD`);
     await mkPage.getByRole('button', { name: new RegExp(d.stepTermsQuote, 'i') }).click();
-    await waitForPost(mkPage, 'quoteDeposit', () => mkPage.getByRole('button', { name: d.getServerQuoteBtn }).click());
+    await waitForPost(mkPage, 'quoteDeposit', () => calculateQuoteButton(mkPage, d.getServerQuoteBtn).click());
     await mkPage.getByText(d.quoteValidUntilLabel).first().waitFor();
     await mkPage.getByRole('button', { name: new RegExp(d.stepReviewSubmit, 'i') }).click();
     await mkPage.locator('input[type="checkbox"]').check();
@@ -696,6 +726,90 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
     await mkPage.getByText(/Quote #|Quote/i).first().waitFor({ timeout: 15_000 });
     await shot(mkPage, 'ds15-maturity-closure');
 
+    // A real Maker upload and a separate Checker review use the approved V2 account nominee.
+    const claimScope = { tenantId, appType, branchId: branch.id };
+    const originalFd = await prisma.nidhiDepositAccount.findFirstOrThrow({
+      where: { ...claimScope, memberProfileId: member.id, kind: 'FD', status: 'active' },
+      include: { productVersion: true },
+    });
+    const claimTerms = depositProductTermsV2.parse({
+      currency: 'INR', minimumMonths: 12, maximumMonths: 12, minimumAmount: '1000', maximumAmount: '100000',
+      rateBands: [{ minMonths: 12, maxMonths: 12, minAmount: '1000', maxAmount: '100000', annualRate: '8' }],
+      calculation: 'DEPOSIT_V2', calculationEngineVersion: 'DEPOSIT_V2', kind: 'FD', rateBasis: 'NOMINAL_ANNUAL_PCT',
+      interestMethod: 'SIMPLE', dayCountConvention: 'ACTUAL_365', compoundingFrequency: 'NONE', payoutFrequency: 'MATURITY',
+      contributionFrequency: 'LUMP_SUM', firstContribution: 'OPENING', rounding: 'HALF_UP', monthEnd: 'CLAMP',
+      partialContributions: false, earlyContributions: false, lateContributions: false,
+      calendar: { version: 'browser-claim-calendar', holidays: [], nonWorkingWeekdays: [], maturityShift: 'NONE', contributionHolidays: 'INCLUDE' },
+      closurePolicyRef: 'browser-fixture-closure', taxPolicyRef: 'browser-fixture-tax', disclosureVersionRef: 'browser-fixture-disclosure',
+    });
+    const claimQuote = calculateDepositPreview(claimTerms, { openedOn: day, tenureMonths: 12, amount: '10000' });
+    const claimVersion = await prisma.nidhiDepositProductVersion.create({ data: {
+      ...claimScope, productId: originalFd.productVersion.productId, limitsId: originalFd.productVersion.limitsId,
+      versionCode: 'v2-claim-browser', effectiveFrom: date, effectiveTo: new Date(claimQuote.maturityDate),
+      terms: claimTerms, evidenceHash: h('v2-claim-browser'), status: 'RETIRED', makerId: maker.id, checkerId: checker.id, approvedAt: new Date(),
+    } });
+    const claimFd = await prisma.nidhiDepositAccount.create({ data: {
+      ...claimScope, kind: 'FD', status: 'active', memberProfileId: member.id, productVersionId: claimVersion.id,
+      shareTermsId: originalFd.shareTermsId, eligibleShareCount: originalFd.eligibleShareCount, accountNumber: 'v2-claim-browser',
+      requestKey: 'v2-claim-browser', openedOn: date, maturityDate: new Date(claimQuote.maturityDate), tenureMonths: 12,
+      contractedAmount: '10000.00', annualRate: claimQuote.annualRate, quoteHash: depositQuoteHash(claimVersion.id, claimQuote),
+      evidenceHash: h('v2-claim-browser'), nomineeRevision: 'v2-claim-browser', makerId: maker.id, checkerId: checker.id, approvedAt: new Date(),
+    } });
+    const nominee = await prisma.nidhiMemberNominee.create({ data: {
+      ...claimScope, memberProfileId: member.id, depositAccountId: claimFd.id, scopeType: 'ACCOUNT', revision: 'v2-claim-browser',
+      nomineeNumber: 1, nomineeName: 'Browser Nominee', relationship: 'Sibling', sharePct: 100, nomineeRef: 'browser-nominee',
+      declarationAccepted: true, effectiveFrom: date, evidenceHash: h('v2-claim-nominee'), status: 'VERIFIED',
+      makerId: maker.id, checkerId: checker.id, verifiedAt: date,
+    } });
+    await prisma.appSetting.create({ data: { tenantId, key: NIDHI_V2_DEATH_CLAIM_FLAG, value: '1', group: 'features' } });
+    const maturityPage = `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=maturity`;
+    await gotoStable(mkPage, maturityPage);
+    await mkPage.getByRole('button', { name: copy.uiV2DeathSubmit }).click();
+    const createClaim = mkPage.getByRole('dialog', { name: copy.uiV2DeathSubmit });
+    assert.equal(await createClaim.getByLabel(copy.uiClaimEntitlementKind).count(), 0);
+    await createClaim.getByLabel(copy.customerNomineesTitle).selectOption(nominee.id);
+    await createClaim.getByLabel(copy.uiV2DeathDate).fill(day);
+    await createClaim.getByLabel(copy.uiV2DeathBankReference).fill('browser-claim-transfer');
+    for (const label of [copy.uiV2DeathCertificate, copy.uiV2DeathIdentity, copy.uiV2DeathEntitlement, copy.uiV2DeathDestination]) {
+      await createClaim.getByLabel(label, { exact: true }).setInputFiles({
+        name: 'synthetic-proof.pdf', mimeType: 'application/pdf', buffer: Buffer.from(`%PDF-1.4\n% ${label}\n%%EOF\n`),
+      });
+    }
+    await waitForPost(mkPage, 'proposeV2DeathClaim', () => createClaim.getByRole('button', { name: copy.uiV2DeathSubmit }).click());
+    await gotoStable(ckPage, maturityPage);
+    await ckPage.getByRole('row').filter({ hasText: claimFd.accountNumber }).getByRole('button', { name: copy.uiV2DeathReview }).click();
+    const reviewClaim = ckPage.getByRole('dialog', { name: copy.uiV2DeathReview });
+    await reviewClaim.getByRole('link', { name: copy.uiV2DeathCertificate }).waitFor();
+    await shot(ckPage, 'v2-death-claim-checker-review');
+    await reviewClaim.getByLabel(copy.notesLabel).fill('Reviewed all four synthetic evidence documents.');
+    await waitForPost(ckPage, 'reviewV2DeathClaim', () => reviewClaim.getByRole('button', { name: copy.approveButton, exact: true }).click());
+    assert.equal(await prisma.nidhiDepositDeathClaim.count({ where: { ...claimScope, accountId: claimFd.id, status: 'APPROVED' } }), 1);
+    await prisma.appSetting.createMany({ data: [NIDHI_V2_EXTENDED_DEATH_CLAIM_FLAG, NIDHI_V2_EXCEPTIONAL_DEATH_CLAIM_FLAG,
+      NIDHI_V2_MULTI_BENEFICIARY_TAX_FLAG, NIDHI_V2_LEGACY_TAX_RECONCILIATION_FLAG, NIDHI_CLAIM_TAX_REALLOCATION_FLAG]
+      .map(key => ({ tenantId, key, value: '1', group: 'features' })) });
+    await gotoStable(mkPage, maturityPage);
+    await mkPage.getByRole('button', { name: copy.uiV2DeathSubmit }).click();
+    const claimKind = createClaim.getByLabel(copy.uiClaimEntitlementKind);
+    await claimKind.selectOption('SURVIVOR');
+    await createClaim.getByLabel(copy.uiClaimAuthorityEvidence).waitFor();
+    await claimKind.selectOption('LEGAL_HEIR');
+    await createClaim.getByLabel(copy.uiClaimWithholding).check();
+    await createClaim.getByLabel(copy.uiClaimPanEvidence).waitFor();
+    await createClaim.getByLabel(copy.uiClaimTaxReviewEvidence).waitFor();
+    await shot(mkPage, 'v2-legal-heir-withholding-intake');
+    await claimKind.selectOption('RESOLUTION');
+    await createClaim.getByRole('checkbox', { name: copy.uiClaimMaturityEvidence }).check();
+    await createClaim.getByRole('button', { name: copy.uiClaimAddPayee }).click();
+    await createClaim.getByRole('button', { name: copy.uiClaimAddPayee }).click();
+    assert.equal(await createClaim.getByRole('button', { name: copy.uiClaimRemovePayee }).count(), 2);
+    await createClaim.getByRole('button', { name: copy.uiClaimRemovePayee }).first().click();
+    assert.equal(await createClaim.getByRole('button', { name: copy.uiClaimRemovePayee }).count(), 1);
+    await createClaim.getByLabel(copy.uiClaimGrossEntitlement).waitFor();
+    await createClaim.getByLabel(copy.grossInterest, { exact: true }).waitFor();
+    await createClaim.getByLabel(copy.uiClaimPanEvidence).waitFor();
+    await shot(mkPage, 'v2-resolved-beneficiaries-maturity-intake');
+    await createClaim.getByRole('button', { name: copy.uiClose }).click();
+
     // J5: Verify Loan Schemes lives cleanly under Secured Lending
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_LENDING_PATH}?branch=${branch.id}`);
     await mkPage.getByRole('tab', { name: new RegExp(copy.lendingTermsTitle, 'i') }).click();
@@ -703,11 +817,100 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
 
     // J6: Reports & Legacy Migration (D-S17) + Responsive checkpoints
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=reports`);
+    await waitForPost(mkPage, 'listClaimTaxReallocations', () => mkPage.getByRole('button', { name: copy.uiClaimTaxLoad }).click());
+    await waitForPost(mkPage, 'listLegacyTaxReviews', () => mkPage.getByRole('button', { name: copy.uiLegacyTaxLoad }).click());
     await mkPage.getByRole('button', { name: d.dryRunMigrationBtn }).click();
     const migDialog = mkPage.getByRole('dialog');
     await migDialog.locator('textarea').fill('externalRef,memberNumber,kind,openedOn,tenureMonths,principalOrMonthly,annualRate,maskedIdentity\nLEGACY-FD-01,MEM-0001,FD,2026-04-02,12,50000.00,9.50,');
     await waitForPost(mkPage, 'dryRunLegacyMigration', () => migDialog.getByRole('button', { name: d.dryRunMigrationBtn }).click());
     await shot(mkPage, 'ds17-reports-legacy-migration');
+
+    await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=builder&kind=FD`);
+    const v2Editor = mkPage.getByRole('dialog', { name: copy.uiNewFdScheme });
+    await v2Editor.getByLabel(d.schemeNameLabel).fill('V2 browser FD');
+    await v2Editor.getByLabel(d.schemeCodeLabel).fill('v2-browser-fd');
+    await v2Editor.getByRole('button', { name: d.stepRatesCalc }).click();
+    await v2Editor.getByLabel(copy.uiDepositInterestEngine).selectOption('DEPOSIT_V2');
+    await v2Editor.getByRole('table').locator('tbody tr').first().getByRole('textbox').last().fill('8.00');
+    const payout = v2Editor.getByLabel(d.payoutFrequencyLabel);
+    await payout.selectOption('HALF_YEARLY');
+    await v2Editor.getByLabel(copy.uiCompoundFrequency).selectOption('QUARTERLY');
+    assert.equal(await payout.inputValue(), 'MATURITY');
+    assert.equal(await payout.isDisabled(), true);
+
+    await v2Editor.getByRole('button', { name: d.stepPreviewSubmit }).click();
+    const referenceLabels = [copy.uiV2CalendarVersion, d.closurePolicyRefLabel, d.taxPolicyRefLabel, d.disclosureRefLabel];
+    const referenceNotice = copy.uiV2MissingReferences.replace('{fields}', referenceLabels.join(', '));
+    await v2Editor.getByRole('alert').filter({ hasText: referenceNotice }).waitFor();
+    assert.equal(await v2Editor.getByText(d.readyBadge, { exact: true }).count(), 0);
+    assert.equal(await v2Editor.getByRole('button', { name: copy.uiRefreshIllustration }).isDisabled(), true);
+    assert.equal(await v2Editor.getByRole('button', { name: d.saveDraftBtn }).isDisabled(), true);
+    assert.equal(await v2Editor.getByRole('button', { name: d.submitForReviewBtn }).isDisabled(), true);
+    await v2Editor.getByRole('button', { name: d.stepClosureMaturity }).click();
+    await v2Editor.getByLabel(copy.uiClosurePolicyModeLabel).selectOption('CLIENT_CUSTOM_SLAB');
+    await v2Editor.getByRole('button', { name: copy.uiLoadClientSlabPresetBtn }).click();
+    assert.equal(await v2Editor.getByLabel(copy.uiSourceRate).inputValue(), '10.25');
+    assert.equal(await v2Editor.getByLabel(copy.uiRateInterpretation).inputValue(), 'PENDING_CLIENT_CONFIRMATION');
+    const references = ['browser-fixture-calendar', 'unverified-closure-reference',
+      'unverified-withholding-reference', 'unverified-disclosure-reference'];
+    for (const [index, label] of referenceLabels.entries()) {
+      await v2Editor.getByLabel(label).fill(references[index]);
+    }
+    await v2Editor.getByRole('button', { name: d.stepPreviewSubmit }).click();
+    const proposedClosure = new Date(date);
+    proposedClosure.setUTCDate(proposedClosure.getUTCDate() + 200);
+    await v2Editor.getByLabel(copy.uiPreviewClosureDate).fill(proposedClosure.toISOString().slice(0, 10));
+    await v2Editor.locator('.nidhi-kpi-tile').filter({ hasText: d.payoutFrequencyLabel })
+      .getByText(copy.uiFreqMaturity, { exact: true }).waitFor();
+    const fdPreview = await waitForPost(mkPage, 'previewDepositScheme', () =>
+      v2Editor.getByRole('button', { name: copy.uiRefreshIllustration }).click());
+    assert.equal(fdPreview.request().postDataJSON().input.terms.payoutFrequency, 'MATURITY');
+    await v2Editor.getByText(copy.uiClosureStatutoryUnavailable, { exact: true }).waitFor();
+    await shot(mkPage, 'v2-closure-draft-review-hold');
+
+    // A validation error stays visible in the dialog and the maker can correct it.
+    await v2Editor.getByRole('button', { name: d.stepClosureMaturity }).click();
+    await v2Editor.getByLabel(copy.uiV2CalendarVersion).fill('invalid reference');
+    const [failedSave] = await Promise.all([
+      mkPage.waitForResponse(response => response.request().method() === 'POST' &&
+        response.request().postDataJSON()?.command === 'saveSchemeDraft'),
+      v2Editor.getByRole('button', { name: d.saveDraftBtn }).click(),
+    ]);
+    assert.equal(failedSave.status(), 400);
+    const saveError = v2Editor.getByRole('alert').filter({ hasText: 'NIDHI_DEPOSIT_COMMAND_INVALID' });
+    await saveError.waitFor();
+    assert.equal(await saveError.evaluate(element => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    }), true);
+    await v2Editor.getByLabel(copy.uiV2CalendarVersion).fill(references[0]);
+    await waitForPost(mkPage, 'saveSchemeDraft', () => v2Editor.getByRole('button', { name: d.saveDraftBtn }).click());
+    await v2Editor.waitFor({ state: 'hidden' });
+    const fdDraft = await prisma.nidhiDepositProductVersion.findFirstOrThrow({
+      where: { ...claimScope, status: 'DRAFT', product: { code: 'v2-browser-fd' } },
+    });
+    assert.equal(depositProductTermsV2.parse(fdDraft.terms).payoutFrequency, 'MATURITY');
+
+    await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=builder&kind=RD`);
+    const rdEditor = mkPage.getByRole('dialog', { name: copy.uiNewRdScheme });
+    await rdEditor.getByLabel(d.schemeNameLabel).fill('V2 browser RD');
+    await rdEditor.getByLabel(d.schemeCodeLabel).fill('v2-browser-rd');
+    await rdEditor.getByRole('button', { name: d.stepRatesCalc }).click();
+    await rdEditor.getByLabel(copy.uiDepositInterestEngine).selectOption('DEPOSIT_V2');
+    await rdEditor.getByRole('table').locator('tbody tr').first().getByRole('textbox').last().fill('8.00');
+    await rdEditor.getByRole('button', { name: d.stepClosureMaturity }).click();
+    for (const [index, label] of referenceLabels.entries()) {
+      await rdEditor.getByLabel(label).fill(references[index]);
+    }
+    await rdEditor.getByRole('button', { name: d.stepPreviewSubmit }).click();
+    await waitForPost(mkPage, 'previewDepositScheme', () =>
+      rdEditor.getByRole('button', { name: copy.uiRefreshIllustration }).click());
+    await waitForPost(mkPage, 'saveSchemeDraft', () => rdEditor.getByRole('button', { name: d.saveDraftBtn }).click());
+    await rdEditor.waitFor({ state: 'hidden' });
+    const rdDraft = await prisma.nidhiDepositProductVersion.findFirstOrThrow({
+      where: { ...claimScope, status: 'DRAFT', product: { code: 'v2-browser-rd' } },
+    });
+    assert.equal(depositProductTermsV2.parse(rdDraft.terms).kind, 'RD');
 
     // Overview after full lifecycle (D-S18) + Responsive 360px/768px check
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}`);

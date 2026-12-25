@@ -403,6 +403,10 @@ export type LoanTimelineInput = {
   annualRatePct: string;
   tenureMonths: number;
   principal: string;
+  v2?: {
+    maturityDate: string;
+    earnedCheckpoints: Array<{ date: string; totalEarned: string }>;
+  };
   disbursements: Array<{ date: string; amount: string; reference: string }>;
   repayments: Array<{
     date: string;
@@ -435,7 +439,7 @@ export function buildLoanTimelineAndMetrics(input: LoanTimelineInput): {
   metrics: LoanTimelineMetrics;
 } {
   const rate = new Decimal(input.annualRatePct || '0');
-  const maturityDate = addMonthsIso(input.startDate, Math.max(1, input.tenureMonths));
+  const maturityDate = input.v2?.maturityDate ?? addMonthsIso(input.startDate, Math.max(1, input.tenureMonths));
   const effectiveAsOf = input.businessDate;
 
   type RawEvent = {
@@ -452,7 +456,7 @@ export function buildLoanTimelineAndMetrics(input: LoanTimelineInput): {
   };
 
   const events: RawEvent[] = [];
-  const disbList = input.disbursements.length > 0
+  const disbList = input.v2 || input.disbursements.length > 0
     ? [...input.disbursements].sort((a, b) => a.date.localeCompare(b.date))
     : [{ date: input.startDate, amount: input.principal, reference: 'SANCTION-DISBURSAL' }];
 
@@ -488,7 +492,17 @@ export function buildLoanTimelineAndMetrics(input: LoanTimelineInput): {
   }
 
   // Monthly interest accrual checkpoints on outstanding principal up to businessDate
-  if (effectiveAsOf >= input.startDate) {
+  if (input.v2) {
+    let previous = new Decimal(0);
+    for (const { date, totalEarned } of input.v2.earnedCheckpoints) {
+      const cumulative = new Decimal(totalEarned);
+      const amount = cumulative.minus(previous);
+      previous = cumulative;
+      if (amount.isZero()) continue;
+      events.push({ date, order: 1, eventType: 'INTEREST_ACCRUED', label: 'INTEREST_ACCRUED', reference: date,
+        disbursed: new Decimal(0), principalPaid: new Decimal(0), interestAccrued: amount, interestPaid: new Decimal(0), status: 'CALCULATED' });
+    }
+  } else if (effectiveAsOf >= input.startDate) {
     let priorDate = input.startDate;
     const checkpoints: string[] = [];
     for (let m = 1; m <= Math.max(input.tenureMonths, 120); m += 1) {

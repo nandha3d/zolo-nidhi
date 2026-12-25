@@ -1,8 +1,34 @@
 # FD, RD and lending V2 — implementation progress
 
+## Continuation in `nidhi-v2-wt`
+
+The continuation started at `eb2c32ce`. The attached implementation brief has six suggested implementation phases. Phase 7 tracks verification and release acceptance. The sandbox V2 loan lifecycle is implemented. Release completion remains open.
+
+- **Preclosure and regulatory configuration.** A Checker can promote an exact, lawfully equivalent company chart for reuse in V2 schemes. The scheme editor can select the scoped revision. Ordinary V2 preclosure binds the opening revision and independently reviewed statutory evidence. Eligible same-date settlements book accrual adjustments, approved recovery of prior untaxed bank payouts, and net payout. A cumulative tax path books linked TDS for supported payees and prior histories.
+- **Lending.** Approved V2 pricing and professional evidence bind a separate immutable sanction contract. Funding uses reviewed and current collateral plus an exact bank debit. The servicing ledger accepts exact value-dated credits, separates principal and ordinary interest, supports early payoff and restricts same-day repayment returns to the most recent effective receipt on an open loan. Collateral release remains a separate approval. The original signed schedule and V1 servicing paths are preserved.
+- **Backward compatibility.** The new SQL triggers preserve approved closure evidence and V2 loan economics. Existing V1 contract serialization and hashes retain their previous code paths. The Checker-only `reviewLegacyCompoundPayouts` command on `POST /api/nidhi/customer/deposits` accepts an optional `afterAccountId` and a limit up to 100. It verifies V1 quote hashes, returns current recorded settled periodic payout totals and identifies records that need review. The inventory does not calculate historical tax or entitlement adjustments.
+- **V2 rescheduling.** A gated Maker–Checker amendment moves prospective due dates under the signed and current company limits. The revision is immutable and keeps signed interest, installments and original maturity in the contract. The servicing timeline, classification and as-of report use amended due dates. Earlier arrears and prior receipts carry forward.
+- **Verified V2 death claims.** A gated Maker submits four scoped encrypted documents for the verified sole adult account nominee. A separate Checker records approval. The signed ordinary elapsed rate applies to eligible pre-maturity claims under the reviewed exception. Liability and payout require independent approvals and the approved exact beneficiary bank debit. The tested payout uses a synthetic no-withholding policy.
+- **Economic restructure and successor settlements.** A separate tenant opt-in adds one signed economic cutover per V2 loan. Replacement installments amortize the carried principal and retain accrued interest as a separate balance. A second opt-in adds reviewed single-payee survivor and heir routes with PAN-specific cumulative withholding and reconciled bank settlement. These paths use the same policy, role, scope, collateral and ledger controls as the previous release stages.
+- **Local evidence.** The current continuation passed backend CI, 222 Nidhi gates, 185 legacy calculations, TypeScript, six-locale key parity, migrated Phase 4, deposit lifecycle, WP29 and Phase 4 Chromium. The Chromium suite covered the signed servicing option and default origination hold. Phase 3, Phase 5, WP19, the financial sandbox framework and the full FD/RD browser lifecycle passed across the continuation. The secured-loan migration preserved the projected legacy row exactly. See [migration rehearsal](FINANCIAL_SCHEMA_MIGRATION_AND_ROLLBACK.md) and the [acceptance evidence register](FD_RD_LOAN_TEST_EXECUTION_REGISTER.csv).
+
+Use `npm run test:calc`, `npm run test:ci`, `npm run typecheck` and `npm run i18n:check` for local regression. Run `npm run test:ci:nidhi-phase3`, `npm run test:ci:nidhi-phase4`, `npm run test:ci:nidhi-phase5`, `npm run test:ci:nidhi-deposits`, `npm run test:ci:nidhi-wp19`, `npm run test:ci:nidhi-wp29`, `npm run test:ci:nidhi-sandbox` and `npm run test:ci:nidhi-phase4-browser` against separate fresh loopback `nidhi_sandbox_*` schemas.
+
+Publication checks every allowed month, requires uninterrupted coverage, and holds when mandatory source evidence or a usable rate is missing. The client's original chart awaits confirmation and is held by the ordinary-rule gate. An authorized exception requires its own reviewed rule and evidence.
+
+The scheme preview accepts an optional `servicing` object with a cutoff date, the explicit `PRORATE_ANCHORED_EQUAL_MONTH_PERIOD` convention and ordered synthetic receipts. Bank-backed execution independently rebuilds the economic position from scoped, posted events. The workbench and loan timeline display server-calculated figures and the exact accepted rate.
+
+The full FD/RD Chromium rerun passed after updating the suite for the current modal workflow. It now checks the client source rate and unconfirmed interpretation, requests a V2 quote, and verifies the localized notice when statutory evidence is missing. This browser case covers the review hold. The equivalent-chart publication path is covered with isolated service fixtures.
+
+The latest FD/RD Chromium suite also verifies encrypted death-claim document intake and independent Maker–Checker review. The migrated core ledger suite passed 20 tests. The populated claim migration comparison preserved the earlier balances, scope and financial row hashes.
+
+The original brief and its test register remain the acceptance scope. Default-off Phase 7 servicing now includes repeated economic cutovers, reviewed beneficiary distributions, claims against contractual maturity and existing mature or unclaimed liabilities, and deterministic reconciliation of matching historical tax records. Phase 7 also supports policy-driven withholding for verified beneficiaries and Maker–Checker review of ambiguous historical tax links. Phase 7 also provides Maker–Checker approval of an append-only tax attribution for previously booked claims and preserves the exact net payable. Open work includes tax amount changes, minors, unresolved disputes, overdue interest, payout returns, unsupported tax adjustments, capitalization or principal relief, collateral disposal and other authorized custom exceptions. Client and professional approvals remain prerequisites for live activation.
+
 Date: 2026-12-24. Starting point: `5a67ef4` (isolated foundation), based on main `3f32bc149993811661fc2915b8a1f11c7db717c1`.
 
-This increment composes the existing Nidhi sandbox governance, product versions and accounting paths. It is **not** a completed Phase 2–7 release or production certification. Do not deploy this branch to production, activate financial execution, or treat a preview as an authorized financial quote.
+## Earlier foundation snapshot
+
+The entries below document the earlier foundation at its handover. Current continuation status and evidence appear above and in the implementation report.
 
 ## What is in the branch
 

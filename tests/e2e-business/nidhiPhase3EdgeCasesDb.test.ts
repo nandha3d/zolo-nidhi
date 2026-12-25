@@ -685,7 +685,7 @@ test('Phase 3 P3-09A: unsupported class, threshold immutability, exemptions (val
   }) as { event: { id: string }; replayed: boolean };
   assert.equal(m2Replay.replayed, true);
   assert.equal(m2Replay.event.id, m2Book.event.id);
-  const countEv = await prisma.nidhiTaxEventLedger.count({ where: { tenantId, memberProfileId: member2.id } });
+  const countEv = await prisma.nidhiTaxEventLedger.count({ where: { tenantId, appType: makerActor.appType, memberProfileId: member2.id } });
   assert.equal(countEv, 1);
 
   // P3-09A-AC10A: Reviewed adjustment updates payable reconciliation without mutating original event
@@ -765,6 +765,10 @@ test('Phase 3 P3-09B: elapsed gap review, prior payout recovery, negative block,
     },
   }) as { id: string };
   await dispatchPhase3Action(checkerActor, { action: 'reviewClosurePolicy', payload: { closurePolicyId: clsFdGap.id, action: 'APPROVE', businessDate: day } });
+  await assert.rejects(prisma.nidhiClosurePolicyRevision.update({
+    where: { id: clsFdGap.id },
+    data: { elapsedRateScheduleJson: [{ fromMonths: 6, toMonths: 9, annualRate: '9.00' }] },
+  }), /IMMUTABLE_NIDHI_CLOSURE_POLICY/);
 
   // P3-09B-AC08B: Editing already-approved closure policy directly fails & MySQL trigger blocks raw SQL update
   await assert.rejects(

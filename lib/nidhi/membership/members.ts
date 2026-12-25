@@ -325,7 +325,7 @@ async function eligibleCustomer(tx: Tx, { tenantId, appType, branchId }: Actor, 
   return customer;
 }
 
-function ageOn(birth: Date, date: Date) {
+export function ageOn(birth: Date, date: Date) {
   const beforeBirthday = date.getUTCMonth() < birth.getUTCMonth() ||
     (date.getUTCMonth() === birth.getUTCMonth() && date.getUTCDate() < birth.getUTCDate());
   return date.getUTCFullYear() - birth.getUTCFullYear() - Number(beforeBirthday);

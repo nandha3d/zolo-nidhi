@@ -684,6 +684,7 @@ model Loan {
   bankRepledges        BankRepledge[]
   nachMandate          NachMandate?
   nidhiScheduleRevisions NidhiLoanScheduleRevision[]
+  nidhiEconomicRevisions NidhiLoanEconomicRevision[]
 
   @@unique([tenantId, loanCode])
   @@index([brokerId], map: "loans_broker_id_fkey")
@@ -3115,6 +3116,7 @@ model AccountingApproval {
   approvedBy  User?  @relation("ApprovalApprover", fields: [approvedById], references: [id])
   nidhiAssignee User? @relation("NidhiAccountingAssignee", fields: [nidhiAssigneeId], references: [id], onDelete: SetNull)
   nidhiLoanScheduleRevision NidhiLoanScheduleRevision?
+  nidhiLoanEconomicRevisions NidhiLoanEconomicRevision[]
 
   @@index([tenantId, status, level])
   @@index([tenantId, appType, status, level])
@@ -4118,6 +4120,7 @@ model NidhiDepositAccount {
   installments       NidhiDepositInstallment[]
   reservations       NidhiDepositReservation[]
   settlements        NidhiDepositSettlement[]       @relation("NidhiSettlementAccount")
+  deathClaims        NidhiDepositDeathClaim[]
   renewedFrom        NidhiDepositSettlement?        @relation("NidhiSettlementRenewedAccount")
   payoutObligations  NidhiPayoutObligation[]
   jointHolders       NidhiDepositJointHolder[]
@@ -4284,6 +4287,7 @@ model NidhiDepositSettlement {
   claimantName           String?   @map("claimant_name") @db.VarChar(191)
   claimantRelation       String?   @map("claimant_relation") @db.VarChar(64)
   nomineeRevision        String?   @map("nominee_revision") @db.VarChar(191)
+  deathClaimId           String?   @map("death_claim_id") @db.VarChar(128)
   makerId                String    @map("maker_id")
   checkerId              String?   @map("checker_id")
   approvalDecisionId     String?   @unique @map("approval_decision_id")
@@ -4297,10 +4301,35 @@ model NidhiDepositSettlement {
   renewedAccount NidhiDepositAccount? @relation("NidhiSettlementRenewedAccount", fields: [renewedAccountId], references: [id], onDelete: Restrict)
   liabilityEvent NidhiFinancialEvent? @relation("NidhiSettlementLiabilityEvent", fields: [liabilityEventId], references: [id], onDelete: Restrict)
   payoutEvent    NidhiFinancialEvent? @relation("NidhiSettlementPayoutEvent", fields: [payoutEventId], references: [id], onDelete: Restrict)
+  deathClaim     NidhiDepositDeathClaim? @relation(fields: [tenantId, appType, branchId, accountId, deathClaimId], references: [tenantId, appType, branchId, accountId, id], onDelete: Restrict, onUpdate: Restrict, map: "nidhi_deposit_settlement_death_claim_fk")
 
   @@unique([tenantId, appType, branchId, accountId, requestKey], map: "nidhi_deposit_settlement_request_key")
+  @@index([tenantId, appType, branchId, accountId, deathClaimId], map: "nidhi_deposit_settlement_death_claim_idx")
   @@index([tenantId, appType, branchId, status, requestedDate], map: "nidhi_deposit_settlement_status_idx")
   @@map("nidhi_deposit_settlements")
+}
+
+model NidhiDepositDeathClaim {
+  id         String    @id @default(cuid()) @db.VarChar(128)
+  tenantId   String    @map("tenant_id")
+  appType    String    @map("app_type") @db.VarChar(32)
+  branchId   String    @map("branch_id")
+  accountId  String    @map("account_id") @db.VarChar(128)
+  requestKey String    @map("request_key") @db.VarChar(128)
+  proof      Json
+  proofHash  String    @map("proof_hash") @db.Char(64)
+  status     String    @default("PENDING") @db.VarChar(24)
+  makerId    String    @map("maker_id")
+  checkerId  String?   @map("checker_id")
+  reviewedAt DateTime? @map("reviewed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  account     NidhiDepositAccount      @relation(fields: [tenantId, appType, branchId, accountId], references: [tenantId, appType, branchId, id], onDelete: Restrict, onUpdate: Restrict, map: "nidhi_deposit_death_claim_account_fk")
+  settlements NidhiDepositSettlement[]
+
+  @@unique([tenantId, appType, branchId, accountId, id], map: "nidhi_deposit_death_claim_scope_key")
+  @@unique([tenantId, appType, branchId, accountId, requestKey], map: "nidhi_deposit_death_claim_request_key")
+  @@map("nidhi_deposit_death_claims")
 }
 
 model NidhiWithholdingPolicy {
@@ -4832,6 +4861,30 @@ model NidhiLoanScheduleRevision {
   @@map("nidhi_loan_schedule_revisions")
 }
 
+model NidhiLoanEconomicRevision {
+  id               String   @id @default(cuid()) @db.VarChar(128)
+  tenantId         String   @map("tenant_id")
+  appType          String   @map("app_type") @db.VarChar(32)
+  branchId         String   @map("branch_id")
+  loanId           String   @map("loan_id")
+  approvalId       String   @unique(map: "nidhi_loan_economic_approval_key") @map("approval_id")
+  effectiveDate    DateTime @map("effective_date") @db.Date
+  originalHash     String   @map("original_hash") @db.Char(64)
+  replacementHash  String   @map("replacement_hash") @db.Char(64)
+  intentHash       String   @map("intent_hash") @db.Char(64)
+  snapshot         Json
+  makerId          String   @map("maker_id")
+  checkerId        String   @map("checker_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  loan     Loan               @relation(fields: [loanId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "nidhi_loan_economic_loan_fk")
+  approval AccountingApproval @relation(fields: [approvalId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "nidhi_loan_economic_approval_fk")
+
+  @@index([tenantId, appType, branchId, effectiveDate], map: "nidhi_loan_economic_scope_idx")
+  @@unique([loanId, effectiveDate], map: "nidhi_loan_economic_cutoff_key")
+  @@map("nidhi_loan_economic_revisions")
+}
+
 model NidhiDepositJointHolder {
   id              String   @id @default(cuid()) @db.VarChar(128)
   tenantId        String   @map("tenant_id")
@@ -4871,12 +4924,15 @@ model NidhiSecuredLoan {
   closureEventId          String?   @unique(map: "nidhi_secured_loan_closure_evt_key") @map("closure_event_id")
   collateralReleaseStatus String    @default("RESERVED") @map("collateral_release_status") @db.VarChar(32)
   quoteHash               String    @map("quote_hash") @db.Char(64)
+  schemeVersionId         String?   @map("scheme_version_id") @db.VarChar(128)
+  v2Contract              Json?     @map("v2_contract")
   releasedAt              DateTime? @map("released_at")
   releasedById            String?   @map("released_by_id")
   createdAt               DateTime  @default(now()) @map("created_at")
   updatedAt               DateTime  @updatedAt @map("updated_at")
 
   lendingTerms NidhiLendingPolicyTerms @relation(fields: [lendingTermsId], references: [id], onDelete: Restrict)
+  schemeVersion NidhiLoanSchemeVersion? @relation(fields: [schemeVersionId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, appType, branchId, memberProfileId], map: "nidhi_secured_loan_member_idx")
   @@index([tenantId, appType, branchId, collateralClass, collateralId], map: "nidhi_secured_loan_collateral_idx")
@@ -5905,6 +5961,7 @@ model NidhiTaxEventLedger {
   memberProfileId       String   @map("member_profile_id") @db.VarChar(128)
   panDigest             String?  @map("pan_digest") @db.Char(64)
   accountId             String?  @map("account_id") @db.VarChar(128)
+  claimSettlementId     String?  @map("claim_settlement_id") @db.VarChar(128)
   sourceEventType       String   @map("source_event_type") @db.VarChar(32)
   sourceEventId         String   @map("source_event_id") @db.VarChar(128)
   triggerDate           DateTime @map("trigger_date") @db.Date
@@ -5927,7 +5984,60 @@ model NidhiTaxEventLedger {
 
   @@unique([tenantId, appType, sourceEventType, sourceEventId], map: "nidhi_tax_event_source_key")
   @@index([tenantId, appType, memberProfileId, taxYearCode, triggerDate], map: "nidhi_tax_event_agg_idx")
+  @@index([tenantId, appType, branchId, claimSettlementId], map: "nidhi_tax_claim_settlement_idx")
   @@map("nidhi_tax_taxable_events")
+}
+
+model NidhiClaimTaxReallocation {
+  id                String    @id @default(cuid()) @db.VarChar(128)
+  tenantId          String    @map("tenant_id")
+  appType           String    @map("app_type") @db.VarChar(32)
+  branchId          String    @map("branch_id")
+  settlementId      String    @map("settlement_id") @db.VarChar(128)
+  taxEventId        String    @map("tax_event_id") @db.VarChar(128)
+  approvedSourceId  String?   @unique(map: "nidhi_claim_tax_approved_source_key") @map("approved_source_id") @db.VarChar(128)
+  taxYearCode       String    @map("tax_year_code") @db.VarChar(32)
+  requestKey        String    @map("request_key") @db.VarChar(128)
+  declarationId     String    @map("declaration_id") @db.VarChar(128)
+  reviewEvidenceId  String    @map("review_evidence_id") @db.VarChar(128)
+  snapshot          Json
+  snapshotHash      String    @map("snapshot_hash") @db.Char(64)
+  reason            String    @db.VarChar(500)
+  status            String    @default("PENDING") @db.VarChar(16)
+  makerId           String    @map("maker_id")
+  checkerId         String?   @map("checker_id")
+  reviewNote        String?   @map("review_note") @db.VarChar(500)
+  reviewedAt        DateTime? @map("reviewed_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  @@unique([tenantId, appType, branchId, requestKey], map: "nidhi_claim_tax_request_key")
+  @@index([tenantId, appType, taxYearCode, status], map: "nidhi_claim_tax_year_idx")
+  @@index([tenantId, appType, branchId, settlementId, status], map: "nidhi_claim_tax_settlement_idx")
+  @@map("nidhi_claim_tax_reallocations")
+}
+
+model NidhiLegacyTaxReview {
+  id               String    @id @default(cuid()) @db.VarChar(128)
+  tenantId         String    @map("tenant_id")
+  appType          String    @map("app_type") @db.VarChar(32)
+  branchId         String    @map("branch_id")
+  taxEventId       String    @map("tax_event_id") @db.VarChar(128)
+  requestKey       String    @map("request_key") @db.VarChar(128)
+  financialEventId String?   @map("financial_event_id") @db.VarChar(128)
+  evidenceId       String    @map("evidence_id") @db.VarChar(128)
+  snapshotHash     String    @map("snapshot_hash") @db.Char(64)
+  reason           String    @db.VarChar(500)
+  status           String    @default("PENDING") @db.VarChar(16)
+  makerId          String    @map("maker_id")
+  checkerId        String?   @map("checker_id")
+  reviewNote       String?   @map("review_note") @db.VarChar(500)
+  reviewedAt       DateTime? @map("reviewed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@unique([tenantId, appType, branchId, requestKey], map: "nidhi_legacy_tax_review_request_key")
+  @@index([tenantId, appType, branchId, taxEventId, status], map: "nidhi_legacy_tax_review_case_idx")
+  @@index([tenantId, appType, financialEventId, status], map: "nidhi_legacy_tax_review_posting_idx")
+  @@map("nidhi_legacy_tax_reviews")
 }
 
 model NidhiTaxRemittance {
@@ -6258,6 +6368,7 @@ model NidhiLoanSchemeVersion {
   retiredAt            DateTime? @map("retired_at")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
+  securedLoans         NidhiSecuredLoan[]
 
   @@unique([tenantId, appType, schemeCode, revisionNumber], map: "nidhi_loan_scheme_rev_key")
   @@index([tenantId, appType, branchId, collateralClass, status], map: "nidhi_loan_scheme_cls_idx")

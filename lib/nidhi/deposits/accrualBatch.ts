@@ -1,8 +1,7 @@
 import prisma from '@/lib/db';
-import { sandboxLedgerBusinessDay } from '@/lib/accounting/nidhiLedger';
 import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
 import type { NidhiPolicyActor } from '../policyStore';
-import { postNidhiDepositAccrual, previewNidhiDepositAccrualForBatch } from './accrual';
+import { postNidhiDepositAccrualWithOutcome, readNidhiDepositAccrualPage, type AccrualBatchAccount } from './accrual';
 import { DepositDecimal } from './terms';
 
 export type AccrualBatchResult = {
@@ -23,33 +22,13 @@ export async function runNidhiDepositAccrualBatch(
     through: string;
     dryRun?: boolean;
     accountDecisions?: Record<string, string>;
+    resolveDecision?: (
+      account: AccrualBatchAccount,
+      draft: NonNullable<Awaited<ReturnType<typeof import('./accrual').quoteNidhiDepositAccrual>>>,
+    ) => Promise<string>;
   },
 ): Promise<AccrualBatchResult> {
-  const date = sandboxLedgerBusinessDay(input.through);
   const dryRun = Boolean(input.dryRun);
-  const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
-
-  const accounts = await prisma.nidhiDepositAccount.findMany({
-    where: {
-      ...scope,
-      status: 'active',
-      openedOn: { lt: date },
-      maturityDate: { gte: date },
-    },
-    orderBy: { accountNumber: 'asc' },
-    select: { id: true, accountNumber: true },
-  });
-
-  const existingAccruals = await prisma.nidhiDepositAccrual.findMany({
-    where: {
-      ...scope,
-      through: date,
-      accountId: { in: accounts.map((a) => a.id) },
-      event: { reversal: { is: null } },
-    },
-    select: { accountId: true, amount: true },
-  });
-  const existingMap = new Map(existingAccruals.map((row) => [row.accountId, row.amount.toFixed(2)]));
 
   const posted: AccrualBatchResult['posted'] = [];
   const quoted: AccrualBatchResult['quoted'] = [];
@@ -57,65 +36,51 @@ export async function runNidhiDepositAccrualBatch(
   const failed: AccrualBatchResult['failed'] = [];
   let reconciledTotal = new DepositDecimal(0);
 
-  for (const account of accounts) {
-    const prior = existingMap.get(account.id);
-    if (prior) {
-      skippedAlreadyPosted.push({
-        accountId: account.id,
-        accountNumber: account.accountNumber,
-        existingAmount: prior,
-      });
-      reconciledTotal = reconciledTotal.plus(prior);
-      continue;
-    }
-
-    try {
-      const draft = await previewNidhiDepositAccrualForBatch(actor, account.id, input.through);
-      if (!draft) {
-        quoted.push({
-          accountId: account.id,
-          accountNumber: account.accountNumber,
-          amount: '0.00',
-          awaitingDecision: false,
-        });
+  let totalActiveChecked = 0;
+  let after: string | undefined;
+  do {
+    const page = await readNidhiDepositAccrualPage(actor, input.through, after);
+    totalActiveChecked += page.rows.length;
+    for (const account of page.rows) {
+      const identity = { accountId: account.id, accountNumber: account.accountNumber };
+      if (account.status === 'EXISTING') {
+        skippedAlreadyPosted.push({ ...identity, existingAmount: account.amount });
+        reconciledTotal = reconciledTotal.plus(account.amount);
         continue;
       }
-
-      const amount = draft.components.interest;
-      const decisionId = input.accountDecisions?.[account.id];
-      if (!dryRun && decisionId) {
-        const created = await postNidhiDepositAccrual(actor, matrix, account.id, input.through, decisionId);
-        posted.push({
-          accountId: account.id,
-          accountNumber: account.accountNumber,
-          amount,
-          eventId: created.eventId,
-        });
-        reconciledTotal = reconciledTotal.plus(amount);
-      } else {
-        quoted.push({
-          accountId: account.id,
-          accountNumber: account.accountNumber,
-          amount,
-          awaitingDecision: !dryRun && !decisionId,
-        });
-        if (dryRun) {
-          reconciledTotal = reconciledTotal.plus(amount);
-        }
+      if (account.status === 'FAILED') {
+        failed.push({ ...identity, error: account.error });
+        continue;
       }
-    } catch (error) {
-      failed.push({
-        accountId: account.id,
-        accountNumber: account.accountNumber,
-        error: error instanceof Error ? error.message : 'NIDHI_ACCRUAL_BATCH_ITEM_FAILED',
-      });
+      if (!account.draft) {
+        quoted.push({ ...identity, amount: '0.00', awaitingDecision: false });
+        continue;
+      }
+      try {
+        const decisionId = dryRun ? undefined : input.accountDecisions?.[account.id] ??
+          await input.resolveDecision?.(account, account.draft);
+        if (decisionId) {
+          const { record, replayed } = await postNidhiDepositAccrualWithOutcome(actor, matrix, account.id, input.through, decisionId);
+          const amount = record.amount.toFixed(2);
+          if (replayed) skippedAlreadyPosted.push({ ...identity, existingAmount: amount });
+          else posted.push({ ...identity, amount, eventId: record.eventId });
+          reconciledTotal = reconciledTotal.plus(amount);
+        } else {
+          const amount = account.draft.components.interest;
+          quoted.push({ ...identity, amount, awaitingDecision: !dryRun });
+          if (dryRun) reconciledTotal = reconciledTotal.plus(amount);
+        }
+      } catch (error) {
+        failed.push({ ...identity, error: error instanceof Error ? error.message : 'NIDHI_ACCRUAL_BATCH_ITEM_FAILED' });
+      }
     }
-  }
+    after = page.next;
+  } while (after !== undefined);
 
   const result: AccrualBatchResult = {
     through: input.through,
     dryRun,
-    totalActiveChecked: accounts.length,
+    totalActiveChecked,
     posted,
     quoted,
     skippedAlreadyPosted,
@@ -133,7 +98,7 @@ export async function runNidhiDepositAccrualBatch(
       entityType: 'nidhi_accrual_batch',
       entityId: input.through,
       after: JSON.stringify({
-        totalActiveChecked: accounts.length,
+        totalActiveChecked,
         postedCount: posted.length,
         quotedCount: quoted.length,
         skippedCount: skippedAlreadyPosted.length,

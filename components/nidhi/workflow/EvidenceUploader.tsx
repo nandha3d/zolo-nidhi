@@ -21,6 +21,8 @@ export default function EvidenceUploader({
   category,
   subjectRef,
   requestId,
+  legalHold,
+  label,
   disabled,
   artifacts,
   onUploaded,
@@ -30,6 +32,8 @@ export default function EvidenceUploader({
   category: NidhiEvidenceCategory;
   subjectRef: string;
   requestId?: string;
+  legalHold?: boolean;
+  label?: string;
   disabled?: boolean;
   artifacts: UploadedWorkflowArtifact[];
   onUploaded: (artifact: UploadedWorkflowArtifact) => void;
@@ -68,6 +72,7 @@ export default function EvidenceUploader({
           fileBase64,
           mimeType,
           ...(requestId ? { requestId } : {}),
+          ...(legalHold ? { legalHold: true } : {}),
         }),
       });
       const json = await response.json();
@@ -93,7 +98,7 @@ export default function EvidenceUploader({
   return (
     <div style={{ display: 'grid', gap: '0.5rem' }}>
       <label className="workspace-field">
-        <span>{copy.wp28UploadEvidenceLabel}</span>
+        <span>{label ?? copy.wp28UploadEvidenceLabel}</span>
         <input
           type="file"
           accept="application/pdf,image/png,image/jpeg"

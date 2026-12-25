@@ -41,6 +41,8 @@ type TourContextValue = {
   busy: boolean;
   open: boolean;
   dismissedBanner: boolean;
+  minimized: boolean;
+  setResumeTarget: (element: HTMLDivElement | null) => void;
   roleBadgeLabel: string;
   totalSteps: number;
   overallCompleted: number | null;
@@ -134,6 +136,7 @@ export function CustomerGuidedTourProvider({
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [roadmapOpen, setRoadmapOpen] = useState(false);
+  const [resumeTarget, setResumeTarget] = useState<HTMLDivElement | null>(null);
   const [selectedStageId, setSelectedStageId] = useState('all');
   const [matchedAnchorKey, setMatchedAnchorKey] = useState<string | null>(null);
   const [persisted, setPersisted] = useState<PersistedTourState>(() => createDefaultPersistedTourState(firstStepId));
@@ -504,6 +507,8 @@ export function CustomerGuidedTourProvider({
       busy,
       open: persisted.active || roadmapOpen,
       dismissedBanner: persisted.dismissedBanner,
+      minimized: persisted.active && persisted.minimized && !roadmapOpen,
+      setResumeTarget,
       roleBadgeLabel,
       totalSteps: steps.length,
       overallCompleted: fullState?.overallCompleted ?? null,
@@ -513,7 +518,7 @@ export function CustomerGuidedTourProvider({
       openRoadmap,
       dismissBanner,
     }),
-    [ready, busy, persisted.active, persisted.dismissedBanner, roadmapOpen, roleBadgeLabel, steps.length, fullState, currentStepDef?.id, firstStepId, startTour, openRoadmap, dismissBanner],
+    [ready, busy, persisted.active, persisted.dismissedBanner, persisted.minimized, roadmapOpen, roleBadgeLabel, steps.length, fullState, currentStepDef?.id, firstStepId, startTour, openRoadmap, dismissBanner],
   );
 
   const currentStepView = allStepViews[currentIndex] ?? null;
@@ -526,6 +531,7 @@ export function CustomerGuidedTourProvider({
       <GuidedTour
         open={isTourVisible}
         variant={activeVariant}
+        resumeTarget={resumeTarget}
         size="md"
         tone="primary"
         step={currentStepView}
@@ -580,6 +586,8 @@ export function CustomerGuidedTourProvider({
 export function GuidedTourTriggerButton({ copy }: { copy: NidhiTourCopy }) {
   const tour = useCustomerGuidedTour();
   if (!tour) return null;
+  const { setResumeTarget } = tour;
+  if (tour.minimized) return <div ref={setResumeTarget} />;
 
   return (
     <button

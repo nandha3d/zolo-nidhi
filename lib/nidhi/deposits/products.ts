@@ -300,8 +300,8 @@ export function approveNidhiDepositProduct(actor: Actor, id: string, decisionId:
     });
     if (!bounds.valid) throw new Error(bounds.code);
     const validatedTerms = depositTerms.parse(version.terms);
-    validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits);
-    await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
+    validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits, { verifyCustomClosureSeparately: true });
+    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
     const makerId = await requireNidhiSandboxDecision(tx, actor, decisionId, id, 'publishDepositProduct',
       depositProductIntent(actor, version, version.product.code, version.product.kind));
     if (makerId !== version.makerId) throw new Error('NIDHI_DEPOSIT_VERSION_MAKER');
@@ -311,7 +311,15 @@ export function approveNidhiDepositProduct(actor: Actor, id: string, decisionId:
         effectiveFrom: { lt: version.effectiveTo }, effectiveTo: { gt: version.effectiveFrom } },
     });
     if (overlap) throw new Error('NIDHI_DEPOSIT_VERSION_OVERLAP');
-    return tx.nidhiDepositProductVersion.update({ where: { id, tenantId, appType, branchId }, data: { checkerId, approvedAt: new Date() } });
+    const approved = await tx.nidhiDepositProductVersion.update({
+      where: { id, tenantId, appType, branchId }, data: { checkerId, approvedAt: new Date() },
+    });
+    if (closureEvidence) await tx.auditLog.create({ data: {
+      tenantId, userId: checkerId, action: 'nidhi_deposit_scheme_published',
+      entityType: 'nidhi_deposit_product_version', entityId: id,
+      newValue: JSON.stringify({ code: version.product.code, versionCode: version.versionCode, closureEvidence }),
+    } });
+    return approved;
   });
 }
 
@@ -334,7 +342,7 @@ export async function quoteNidhiDepositInTx(
   }
   const terms = depositTerms.parse(version.terms);
   const kind = depositKind.parse(version.product.kind);
-  validateDepositTerms(kind, terms, limits);
+  validateDepositTerms(kind, terms, limits, { verifyCustomClosureSeparately: true });
   await requireV2DepositPublicationEvidence(tx, actor, terms, date);
   const quote = calculateDepositPreview(terms, input);
   return {

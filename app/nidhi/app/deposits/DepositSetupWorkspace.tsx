@@ -682,6 +682,7 @@ export default function DepositSetupWorkspace({
           policyCeilingPct={policyCeilingPct}
           seedVersion={schemeSeed}
           seedKind={schemeSeedKind}
+          approvedClosurePolicies={data.approvedClosurePolicies}
           busy={busy}
           runCommand={runCommand}
         />

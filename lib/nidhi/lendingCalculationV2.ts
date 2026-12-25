@@ -4,9 +4,8 @@ import { DepositDecimal, depositMonths, depositRate } from './deposits/terms';
 import { anchoredCalendarMonth } from './deposits/calculationV2';
 
 /**
- * Pure, schedule-only reducing balance foundation. It does not accept a rate
- * from an actual borrower/application or authorize a loan. A future scoped
- * canonical scheme resolver must supply the approved values at origination.
+ * Pure reducing-balance schedule calculation. The scoped contract resolver
+ * supplies authorized scheme economics at origination.
  * Equal-month regular schedules only; unsupported/irregular terms fail closed.
  */
 export const nidhiLoanCalculationV2Schema = z.object({
@@ -17,7 +16,15 @@ export const nidhiLoanCalculationV2Schema = z.object({
   repaymentFrequency: z.enum(['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'ANNUALLY']),
   rounding: z.enum(['HALF_UP', 'HALF_EVEN']),
   monthEnd: z.enum(['CLAMP', 'PRESERVE_END']),
+  servicing: z.object({
+    accrualConvention: z.literal('PRORATE_ANCHORED_EQUAL_MONTH_PERIOD'),
+    afterMaturity: z.literal('STOP_AT_MATURITY'),
+    charges: z.literal('NO_CHARGES'),
+  }).strict().optional(),
 }).strict();
+
+export const nidhiLoanV2AllocationOrder = z.array(z.enum(['CHARGES', 'INTEREST', 'PRINCIPAL']))
+  .length(3).refine(order => new Set(order).size === order.length, 'NIDHI_LOAN_SCHEME_ALLOCATION_INVALID');
 
 const loanInput = z.object({
   principal: nidhiMoney,

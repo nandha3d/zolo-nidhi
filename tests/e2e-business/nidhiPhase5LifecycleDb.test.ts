@@ -42,6 +42,7 @@ import {
   submitDepositSchemeVersion,
 } from '../../lib/nidhi/deposits/schemeBuilder';
 import { quoteNidhiDeposit } from '../../lib/nidhi/deposits/products';
+import { fixedDepositFundingReference } from '../../lib/nidhi/deposits/accounts';
 import {
   confirmAndFundFixedDeposit,
   reviewDepositApplication,
@@ -86,6 +87,10 @@ import { generateNidhiCustomerReportCsv } from '../../lib/nidhi/customerReports'
 import { listScenarioCatalog } from '../../lib/nidhi/execution/scenarioCatalog';
 import { executeScenarioByCode } from '../../lib/nidhi/execution/scenarioRunner';
 import { submitVirtualPaymentIntent } from '../../lib/nidhi/execution/virtualPaymentGateway';
+import { assertSingleSettlementConsumption, recordSandboxBankStatementLine } from '../../lib/nidhi/execution/virtualBankSimulator';
+import { resolveFinancialExecutionContext } from '../../lib/nidhi/execution/router';
+import { hasCurrentNidhiLedgerReconciliation, reconcileNidhiLedgerDay } from '../../lib/accounting/nidhiLedgerControls';
+import { approveBankReconciliationClose, proposeBankReconciliationClose } from '../../lib/nidhi/banking/bankGovernance';
 import {
   buildSignedSandboxWebhookRequest,
   processPaymentWebhookEvent,
@@ -155,38 +160,137 @@ test('NidhiCore Phase 5 Complete Integrated Verification (J01–J12, SB-01–SB-
   await prisma.customer.update({ where: { id: member.customerId }, data: { pan: 'ABCDE1234F' } });
 
   const bankGl = await prisma.account.findFirstOrThrow({ where: { tenantId, code: '1201' } });
-  const [bankHo, bankHoFd] = await Promise.all([
-    prisma.bankAccount.create({
-      data: {
-        tenantId,
-        appType,
-        branchId: brHo.id,
-        name: 'HO Phase 5 Clearing Bank',
-        bankName: 'Sandbox Union Bank',
-        accountNo: 'SBX-P5-1201',
-        ifsc: 'SBIN0005120',
-        ledgerAccountId: bankGl.id,
-        openingBalance: '5000000.00',
-        openingAsOf: new Date(`${businessDate}T00:00:00.000Z`),
-        isActive: true,
-      },
-    }),
-    prisma.bankAccount.create({
-      data: {
-        tenantId,
-        appType,
-        branchId: brHo.id,
-        name: 'HO Phase 5 FD Bank',
-        bankName: 'Sandbox Union Bank',
-        accountNo: 'SBX-P5-1202',
-        ifsc: 'SBIN0005122',
-        ledgerAccountId: bankGl.id,
-        openingBalance: '5000000.00',
-        openingAsOf: new Date(`${businessDate}T00:00:00.000Z`),
-        isActive: true,
-      },
-    }),
-  ]);
+  const bankHo = await prisma.bankAccount.create({
+    data: {
+      tenantId,
+      appType,
+      branchId: brHo.id,
+      name: 'HO Phase 5 Clearing Bank',
+      bankName: 'Sandbox Union Bank',
+      accountNo: 'SBX-P5-1201',
+      ifsc: 'SBIN0005120',
+      ledgerAccountId: bankGl.id,
+      openingBalance: '5000000.00',
+      openingAsOf: new Date(`${businessDate}T00:00:00.000Z`),
+      isActive: true,
+    },
+  });
+
+  await t.test('Production reconciliation requires current scoped ledger and bank evidence while execution stays off', async () => {
+    const day = new Date(businessDate);
+    const reconciliationSatisfied = async (date = businessDate) => {
+      const { prodReadiness } = await getPhase5SetupOverview(checkerActor, date, brHo.id);
+      assert.equal(prodReadiness.status, 'NO-GO');
+      assert.equal(prodReadiness.productionFinancialExecution, false);
+      const gate = prodReadiness.prerequisites.find(({ key }) => key === 'reconciliation_capability');
+      assert.ok(gate);
+      return gate.satisfied;
+    };
+
+    assert.equal(await reconciliationSatisfied(), false);
+    // The shared fixture seeds a legacy placeholder. Generate the versioned evidence through the real service.
+    const dayKey = { tenantId_appType_branchId_businessDate: { tenantId, appType, branchId: brHo.id, businessDate: day } };
+    const placeholder = await prisma.nidhiLedgerDay.findUniqueOrThrow({ where: dayKey });
+    assert.deepEqual(placeholder.report, { seeded: true });
+    await prisma.nidhiLedgerDay.delete({ where: dayKey });
+    const bankClose = await proposeBankReconciliationClose(makerActor, {
+      bankAccountId: bankHo.id,
+      periodEndDate: businessDate,
+      openingBalance: bankHo.openingBalance.toFixed(2),
+      matchedCredits: '0.00',
+      matchedDebits: '0.00',
+      statementEndingBalance: bankHo.openingBalance.toFixed(2),
+      evidenceHash: sha('Independent synthetic opening bank statement'),
+    });
+    const ledgerReport = await reconcileNidhiLedgerDay(checkerActor, businessDate, [{
+      accountId: bankGl.id,
+      reference: 'Independent synthetic bank book with zero movements',
+      netDebit: '0.00',
+    }]);
+    assert.equal(ledgerReport.held, false);
+    assert.equal(await reconciliationSatisfied(), false, 'A proposed bank close does not prove reconciliation');
+    await approveBankReconciliationClose(checkerActor, bankClose.id);
+    assert.equal(await reconciliationSatisfied(), true);
+    assert.equal(await reconciliationSatisfied(nextDate), false, 'A prior-day approval cannot clear a new business date');
+    assert.equal(await hasCurrentNidhiLedgerReconciliation({ ...checkerActor, branchId: brMadurai.id }, day), false);
+
+    const payment = {
+      idempotencyKey: 'phase7-reconciliation-payment',
+      scenarioSeed: tenantId,
+      productKind: 'FD',
+      operationType: 'DEPOSIT_FUNDING',
+      accountRef: 'synthetic-provider-account',
+      amount: '421.37',
+      businessDate,
+      simulatedOutcome: 'TIMEOUT',
+    } as const;
+    const gateway = resolveFinancialExecutionContext().paymentGateway;
+    const pending = await submitVirtualPaymentIntent(makerActor, payment);
+    assert.equal(gateway.adapterKind, 'SANDBOX');
+    assert.equal(pending.status, 'PENDING_RECONCILIATION');
+    assert.equal((await gateway.queryIntentStatus(checkerActor, pending.providerIntentRef)).status, pending.status);
+    assert.equal(await reconciliationSatisfied(), false, 'Unknown provider outcome holds a previously clear gate');
+
+    const callback = buildSignedSandboxWebhookRequest({
+      providerEventId: randomUUID(),
+      providerIntentRef: pending.providerIntentRef,
+      eventStatus: 'CONFIRMED',
+      amount: payment.amount,
+    });
+    const confirmed = await processPaymentWebhookEvent({
+      rawPayload: callback.rawPayload,
+      signatureHeader: callback.signature,
+      timestampHeader: String(callback.timestampSec),
+      reportedExecutionMode: 'SANDBOX',
+    });
+    assert.equal(confirmed.intentStatus, 'CONFIRMED');
+    const lookup = await gateway.queryIntentStatus(checkerActor, pending.providerIntentRef);
+    assert.equal(lookup.amount, payment.amount);
+    assert.equal(lookup.status, 'CONFIRMED');
+    assert.equal(lookup.executionMode, 'SANDBOX');
+    const replay = await submitVirtualPaymentIntent(makerActor, payment);
+    assert.equal(replay.intentId, pending.intentId);
+    assert.equal(replay.idempotentReplay, true);
+    assert.equal(await reconciliationSatisfied(), true);
+
+    assert.ok(lookup.settlementRef);
+    const settlementRef = lookup.settlementRef;
+    assert.equal((await assertSingleSettlementConsumption(checkerActor, settlementRef, payment.accountRef)).valid, true);
+    await assert.rejects(
+      () => assertSingleSettlementConsumption(checkerActor, settlementRef, 'another-synthetic-account'),
+      /NIDHI_SETTLEMENT_REF_ALREADY_CONSUMED/,
+    );
+    const statementLine = {
+      direction: 'INCOMING',
+      accountRef: payment.accountRef,
+      amount: payment.amount,
+      businessDate,
+      settlementRef,
+      bankTxnId: 'phase7-reconciliation-bank-line',
+      status: 'CONFIRMED',
+    } as const;
+    const stagedLine = await recordSandboxBankStatementLine(makerActor, statementLine);
+    assert.equal(stagedLine.watermark, 'SANDBOX_BANK_SIMULATION');
+    assert.equal(stagedLine.status, 'unmatched');
+    assert.equal((await recordSandboxBankStatementLine(makerActor, statementLine)).bankLineId, stagedLine.bankLineId);
+    assert.equal(await reconciliationSatisfied(), false, 'An unmatched statement line holds a previously clear gate');
+  });
+
+  const bankHoFd = await prisma.bankAccount.create({
+    data: {
+      tenantId,
+      appType,
+      branchId: brHo.id,
+      name: 'HO Phase 5 FD Bank',
+      bankName: 'Sandbox Union Bank',
+      accountNo: 'SBX-P5-1202',
+      ifsc: 'SBIN0005122',
+      ledgerAccountId: bankGl.id,
+      openingBalance: '5000000.00',
+      openingAsOf: new Date(`${businessDate}T00:00:00.000Z`),
+      isActive: true,
+    },
+  });
 
   // Ensure House Bank Cash Account & Teller Session Ready
   const branchCash = await prisma.branchCashAccount.create({
@@ -517,15 +621,111 @@ test('NidhiCore Phase 5 Complete Integrated Verification (J01–J12, SB-01–SB-
     },
   });
   await reviewDepositApplication(checkerActor, { accountId: fdOpen.account.id, action: 'APPROVE' });
+  const fdTransfer = await submitVirtualPaymentIntent(makerActor, {
+    idempotencyKey: fdKey,
+    scenarioSeed: tenantId,
+    productKind: 'FD',
+    operationType: 'DEPOSIT_FUNDING',
+    accountRef: fdOpen.account.id,
+    amount: '50000.00',
+    businessDate,
+    simulatedOutcome: 'TIMEOUT',
+  });
+  assert.equal(fdTransfer.status, 'PENDING_RECONCILIATION');
+
+  const fdReference = fixedDepositFundingReference(fdOpen.account.id);
+  const fdCallback = buildSignedSandboxWebhookRequest({
+    providerEventId: randomUUID(),
+    providerIntentRef: fdTransfer.providerIntentRef,
+    eventStatus: 'CONFIRMED',
+    amount: '50000.00',
+    settlementRef: fdReference,
+  });
+  const sendFdCallback = (callback: typeof fdCallback) => processPaymentWebhookEvent({
+    rawPayload: callback.rawPayload,
+    signatureHeader: callback.signature,
+    timestampHeader: String(callback.timestampSec),
+    reportedExecutionMode: 'SANDBOX',
+  });
+  const fdConfirmation = await sendFdCallback(fdCallback);
+  const duplicateConfirmation = await sendFdCallback(fdCallback);
+  assert.equal(duplicateConfirmation.processingStatus, 'DUPLICATE_IGNORED');
+  assert.equal(duplicateConfirmation.eventId, fdConfirmation.eventId);
+  assert.equal(fdConfirmation.intentStatus, 'CONFIRMED');
+  assert.equal(fdConfirmation.settlementRef, fdReference);
+  const fdScope = { tenantId, appType, branchId: brHo.id, accountId: fdOpen.account.id };
+  assert.equal(await prisma.nidhiDepositContribution.count({ where: fdScope }), 0,
+    'Provider confirmation alone cannot post a contribution');
+
   const fdStage = await stageSyntheticFundingCreditForDeposit(makerActor, {
     bankAccountId: bankHoFd.id,
     accountId: fdOpen.account.id,
     businessDate,
   });
-  await confirmAndFundFixedDeposit(checkerActor, { accountId: fdOpen.account.id, settlementLineId: fdStage.lineId });
+  assert.equal(fdStage.reference, fdConfirmation.settlementRef);
+  const funding = { accountId: fdOpen.account.id, settlementLineId: fdStage.lineId };
+  const receipt = await confirmAndFundFixedDeposit(checkerActor, funding);
+  assert.equal((await confirmAndFundFixedDeposit(checkerActor, funding)).eventId, receipt.eventId);
+  assert.equal(await prisma.nidhiDepositContribution.count({ where: fdScope }), 1);
+  const fdEvent = await prisma.nidhiFinancialEvent.findUniqueOrThrow({
+    where: { id: receipt.eventId },
+    include: { bankEvidence: true, journal: { include: { lines: true } } },
+  });
+  assert.equal(fdEvent.sourceRef, fdReference);
+  assert.equal(fdEvent.bankEvidence?.id, fdStage.lineId);
+  assert.equal(fdEvent.bankEvidence?.status, 'matched');
+  assert.equal(fdEvent.bankEvidence?.credit.toFixed(2), '50000.00');
+  assert.equal(fdEvent.journal.totalDebit.toFixed(2), '50000.00');
+  assert.equal(fdEvent.journal.totalCredit.toFixed(2), '50000.00');
+  assert.ok(fdEvent.journal.lines.some(({ id, accountId }) =>
+    id === fdEvent.bankEvidence?.matchedJournalLineId && accountId === bankGl.id,
+  ));
+
+  const expectedBooks = [
+    { code: matrix.accounts.bank_account, reference: 'FD credit and share subscription statements', netDebit: '50100.00' },
+    { code: matrix.accounts.fd_liability, reference: 'Funded FD contract', netDebit: '-50000.00' },
+    { code: matrix.accounts.share_subscription_pending, reference: 'Share allotment completed', netDebit: '0.00' },
+    { code: matrix.accounts.share_capital, reference: 'Ten allotted shares', netDebit: '-100.00' },
+  ];
+  const bookAccounts = await prisma.account.findMany({
+    where: { tenantId, code: { in: expectedBooks.map(({ code }) => code) } },
+    select: { id: true, code: true },
+  });
+  const bookIdByCode = new Map(bookAccounts.map(({ code, id }) => [code, id]));
+  const fdDayReport = await reconcileNidhiLedgerDay(checkerActor, businessDate, expectedBooks.map(({ code, reference, netDebit }) => {
+    const accountId = bookIdByCode.get(code);
+    assert.ok(accountId);
+    return { accountId, reference, netDebit };
+  }));
+  assert.equal(fdDayReport.held, false);
+  assert.ok(fdDayReport.sourceEvents.some(({ id }) => id === receipt.eventId));
+  assert.equal(await hasCurrentNidhiLedgerReconciliation(checkerActor, new Date(businessDate)), true);
+  const lateFailure = await sendFdCallback(buildSignedSandboxWebhookRequest({
+    providerEventId: randomUUID(),
+    providerIntentRef: fdTransfer.providerIntentRef,
+    eventStatus: 'FAILED',
+    amount: '50000.00',
+  }));
+  assert.equal(lateFailure.processingStatus, 'CONFLICT_HELD');
+  assert.equal(lateFailure.intentStatus, 'PENDING_RECONCILIATION');
+  assert.equal(lateFailure.settlementRef, fdReference);
+  assert.equal(await prisma.nidhiFinancialEvent.count({
+    where: { tenantId, appType, branchId: brHo.id, subjectRef: fdOpen.account.id },
+  }), 1, 'A late failure cannot reverse or duplicate the posted FD receipt');
+  const recovered = await sendFdCallback(buildSignedSandboxWebhookRequest({
+    providerEventId: randomUUID(),
+    providerIntentRef: fdTransfer.providerIntentRef,
+    eventStatus: 'CONFIRMED',
+    amount: '50000.00',
+    settlementRef: fdReference,
+  }));
+  assert.equal(recovered.intentStatus, 'CONFIRMED');
+  assert.equal((await confirmAndFundFixedDeposit(checkerActor, funding)).eventId, receipt.eventId);
+  assert.equal(await prisma.nidhiDepositContribution.count({ where: fdScope }), 1);
+  assert.equal(await hasCurrentNidhiLedgerReconciliation(checkerActor, new Date(businessDate)), true);
   journeyResults.J05 = {
     status: 'PASS',
-    summary: 'FD Rs. 50,000 quoted, consented, approved, and funded cleanly',
+    summary: 'Simulated FD payment recovered, matched to independently confirmed bank evidence, posted once and reconciled',
   };
 
   // J06 Events 3 & 4: First RD Rs. 1,000 + Second RD contribution Rs. 1,000
@@ -1004,12 +1204,20 @@ test('NidhiCore Phase 5 Complete Integrated Verification (J01–J12, SB-01–SB-
   const revoked = await revokeReleaseManifest(checkerActor, { manifestId: misManifest.id, reason: 'Superseded by clean local scope' });
   assert.equal(revoked.status, 'REVOKED');
 
+  assert.equal(
+    await hasCurrentNidhiLedgerReconciliation(checkerActor, new Date(businessDate)),
+    false,
+    'The earlier ledger report cannot cover financial events posted after its check',
+  );
   const overview = await getPhase5SetupOverview(checkerActor, businessDate, brHo.id);
   assert.equal(overview.productionFinancialExecution, false);
   assert.equal(overview.prodReadiness.status, 'NO-GO');
 
   // Verify 0 live external network calls occurred across the entire lifecycle run
   assert.equal(liveEndpointAttempts, 0, 'Zero external live endpoints may be called');
+  const productionEvidence = { tenantId, appType, branchId: brHo.id, executionMode: 'PRODUCTION' };
+  assert.equal(await prisma.nidhiExecutionIntent.count({ where: productionEvidence }), 0);
+  assert.equal(await prisma.nidhiPaymentWebhookEvent.count({ where: productionEvidence }), 0);
   journeyResults.J02 = { status: 'PASS', summary: 'Release manifest parity, no-prod-toggle triggers, UAT append-only & revocation verified' };
   journeyResults.J12 = { status: 'PASS', summary: 'Immutability triggers, self-approval blocks, 0 live network calls & report audit verified' };
 

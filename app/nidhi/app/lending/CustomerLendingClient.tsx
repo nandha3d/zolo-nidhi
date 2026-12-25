@@ -20,10 +20,17 @@ import type { en } from '@/i18n/en';
 import { NIDHI_CUSTOMER_LENDING_API_PATH, NIDHI_CUSTOMER_MEMBERS_PATH } from '@/lib/nidhi/edition';
 import LoanTimelineModal from './LoanTimelineModal';
 import LoanSchemeV2Modal from './LoanSchemeV2Modal';
+import { LoanV2PaymentModal, LoanV2SanctionModal } from './LoanV2LifecycleModal';
+import { LoanEconomicApprovals, LoanEconomicProposal } from './LoanEconomicRestructure';
 
 const subscribeToHydration = () => () => {};
 
-type LendingData = {
+export type LendingData = {
+  v2OriginationEnabled: boolean;
+  v2RescheduleEnabled: boolean;
+  v2RestructureEnabled: boolean;
+  v2RepeatRestructureEnabled: boolean;
+  pendingEconomicApprovals: Awaited<ReturnType<typeof import('@/lib/nidhi/customerLending').getNidhiCustomerLendingData>>['pendingEconomicApprovals'];
   summary: {
     totalLoans: number;
     pendingFunding: number;
@@ -46,6 +53,11 @@ type LendingData = {
     npaBucket: string;
     collateralReleaseStatus: string;
     funded: boolean;
+    schemeVersionId: string | null;
+    hasEconomicRevision: boolean;
+    lastEconomicCutoff: string | null;
+    signedStartDate: string | null;
+    v2ReadyForRelease: boolean;
   }[];
   terms: {
     id: string;
@@ -55,6 +67,7 @@ type LendingData = {
     maxRateSpreadPct: string;
     memberExposureCap: string;
     maxValuationAgeDays: number;
+    maxRescheduleShiftDays: number | null;
   }[];
   pendingTerms: {
     id: string;
@@ -64,6 +77,7 @@ type LendingData = {
     maxRateSpreadPct: string;
     memberExposureCap: string;
     maxValuationAgeDays: number;
+    maxRescheduleShiftDays: number | null;
     evidenceHash: string;
   }[];
   activePolicyVersionId: string | null;
@@ -78,6 +92,7 @@ type LendingData = {
   bankLines: {
     id: string;
     postingDate: string;
+    valueDate: string | null;
     reference: string;
     description: string;
     direction: 'CREDIT' | 'DEBIT';
@@ -222,6 +237,9 @@ export default function CustomerLendingClient({
   const [activeTab, setActiveTab] = useState<LendingTab>(normalizeLendingTab(initialTab));
   const [timelineLoanId, setTimelineLoanId] = useState<string | null>(initialLoanId ?? null);
   const [schemeV2Open, setSchemeV2Open] = useState(false);
+  const [v2SanctionOpen, setV2SanctionOpen] = useState(false);
+  const [v2PaymentLoan, setV2PaymentLoan] = useState<LendingData['loans'][number] | null>(null);
+  const [economicOpen, setEconomicOpen] = useState(false);
   const [schemeV2Preview, setSchemeV2Preview] = useState<NonNullable<LendingData['canonicalLoanSchemes']>[number] | null>(null);
   const [quoteDrawerOpen, setQuoteDrawerOpen] = useState(Boolean(initialMember));
   const [selectedCustomerId, setSelectedCustomerId] = useState(initialMember ?? data.approvedMembers[0]?.customerId ?? '');
@@ -245,7 +263,7 @@ export default function CustomerLendingClient({
   const [dSourceRef, setDSourceRef] = useState('');
   const [dReleasedById, setDReleasedById] = useState(data.checkerUsers[0]?.id ?? '');
   const [settleLoanId, setSettleLoanId] = useState(
-    data.loans.find((l) => l.status === 'active' || l.status === 'overdue')?.loanId ?? data.loans[0]?.loanId ?? '',
+    data.loans.find((l) => l.v2ReadyForRelease || (!l.schemeVersionId && ['active', 'overdue'].includes(l.status)))?.loanId ?? '',
   );
 
   const numbers = new Intl.NumberFormat('en-IN');
@@ -287,7 +305,8 @@ export default function CustomerLendingClient({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || copy.readError);
-      if (payload.command === 'previewCanonicalLoanScheme') return (json?.data as Record<string, unknown>) ?? null;
+      if (payload.command === 'previewCanonicalLoanScheme' || payload.command === 'quoteV2LoanPayment' ||
+          (payload.command === 'quoteLoan' && !onQuote)) return (json?.data as Record<string, unknown>) ?? null;
       if (onQuote) {
         setQuoteOutput((json?.data as Record<string, unknown>) ?? null);
       } else {
@@ -331,9 +350,13 @@ export default function CustomerLendingClient({
     outstandingPrincipal: string;
   }[]>([]);
   const activeLoans = useMemo(
-    () => data.loans.filter((l) => l.status === 'active' || l.status === 'overdue'),
-    [data.loans],
+    () => data.loans.filter(loan => (loan.status === 'active' || loan.status === 'overdue') &&
+      (!loan.schemeVersionId || (data.v2RescheduleEnabled && !loan.hasEconomicRevision))),
+    [data.loans, data.v2RescheduleEnabled],
   );
+  const eligibleEconomicLoans = data.loans.filter(loan => loan.schemeVersionId && loan.funded &&
+    (!loan.lastEconomicCutoff || (data.v2RepeatRestructureEnabled && loan.lastEconomicCutoff < businessDate)) &&
+    ['active', 'overdue', 'npa'].includes(loan.status));
   const pendingReschedules = useMemo(
     () =>
       data.pendingLifecycleApprovals
@@ -373,6 +396,10 @@ export default function CustomerLendingClient({
   }
 
   const pendingLoans = data.loans.filter((l) => l.status === 'sanctioned' && !l.funded);
+  const releasableLoans = data.loans.filter((l) => l.v2ReadyForRelease || (!l.schemeVersionId && ['active', 'overdue'].includes(l.status)));
+  const executableSchemes = (data.canonicalLoanSchemes ?? []).filter(row => row.status === 'ACTIVE' && row.calculationTerms?.servicing);
+  const fundingDate = pendingLoans.find(loan => loan.loanId === dLoanId)?.signedStartDate ?? businessDate;
+  const lifecycleProps = { copy, language, activeBranchId, businessDate, busy, run: postLending };
   const metrics: MetricItem[] = [
     { id: 'total-loans', label: copy.securedLoansWorkbench, value: numbers.format(data.summary.totalLoans), icon: 'account_balance_wallet', tone: 'primary', onClick: () => setActiveTab('portfolio') },
     { id: 'pending-funding', label: copy.customerPendingFunding, value: numbers.format(data.summary.pendingFunding), icon: 'hourglass_top', tone: 'warning', onClick: () => setActiveTab('pipeline') },
@@ -390,9 +417,13 @@ export default function CustomerLendingClient({
         subtitle={copy.customerLoanQuoteNote}
         leading={<DashboardIllustration variant="growth-coins" size="sm" />}
         actions={reviewerRole ? (
+          <>
           <ActionButton variant="primary-pill" size="md" icon="calculate" disabled={!ready} onClick={() => setQuoteDrawerOpen(true)}>
             {copy.customerLoanQuoteTitle}
           </ActionButton>
+          {data.v2OriginationEnabled && executableSchemes.length > 0 && <ActionButton size="sm" icon="assignment"
+            disabled={!ready} onClick={() => setV2SanctionOpen(true)}>{copy.uiV2SanctionLoan}</ActionButton>}
+          </>
         ) : undefined}
       />
 
@@ -413,6 +444,12 @@ export default function CustomerLendingClient({
       />
 
       {schemeV2Open && <LoanSchemeV2Modal copy={copy} businessDate={businessDate} terms={data.terms} busy={busy} seed={schemeV2Preview} onClose={() => { setSchemeV2Open(false); setSchemeV2Preview(null); }} run={postLending} />}
+      {reviewerRole && v2SanctionOpen && <LoanV2SanctionModal {...lifecycleProps} reviewerRole={reviewerRole}
+        data={data} schemes={executableSchemes} onClose={() => setV2SanctionOpen(false)} />}
+      {reviewerRole && v2PaymentLoan && <LoanV2PaymentModal {...lifecycleProps} reviewerRole={reviewerRole}
+        loan={v2PaymentLoan} bankLines={data.bankLines} onClose={() => setV2PaymentLoan(null)} />}
+      {economicOpen && <LoanEconomicProposal {...lifecycleProps} run={postLending} close={() => setEconomicOpen(false)}
+        schemes={data.canonicalLoanSchemes ?? []} loans={eligibleEconomicLoans} />}
       <ModalDialog
         open={quoteDrawerOpen}
         onClose={() => setQuoteDrawerOpen(false)}
@@ -911,7 +948,7 @@ export default function CustomerLendingClient({
                 targetKind="fundLoanApproval"
                 businessRef={dLoanId}
                 title={copy.fundLoanBtn}
-                target={{ loanId: dLoanId, settlementLineId: dSettlementLineId, businessDate }}
+                target={{ loanId: dLoanId, settlementLineId: dSettlementLineId, businessDate: fundingDate }}
                 onRecorded={() => router.refresh()}
               />
             )}
@@ -924,7 +961,7 @@ export default function CustomerLendingClient({
                 targetKind="fundLoanLedger"
                 businessRef={dSourceRef.trim()}
                 title={copy.wp28OpFundLoanLedger}
-                target={{ loanId: dLoanId, sourceRef: dSourceRef.trim(), sequence: 1, businessDate }}
+                target={{ loanId: dLoanId, sourceRef: dSourceRef.trim(), sequence: 1, businessDate: fundingDate }}
                 onRecorded={() => router.refresh()}
               />
             )}
@@ -932,6 +969,14 @@ export default function CustomerLendingClient({
         )}
       </section>
       )}
+
+      {activeTab === 'pipeline' && reviewerRole && <>
+        {reviewerRole === 'maker' && data.v2RestructureEnabled && eligibleEconomicLoans.length > 0 && (
+          <ActionButton size="sm" variant="secondary" onClick={() => setEconomicOpen(true)}>{copy.uiEconomicRestructure}</ActionButton>
+        )}
+        <LoanEconomicApprovals {...lifecycleProps} run={postLending} approvals={data.pendingEconomicApprovals}
+          allowApproval={reviewerRole === 'checker' && data.v2RestructureEnabled} />
+      </>}
 
       {activeTab === 'pipeline' && pendingReschedules.length > 0 && (
       <section className="card workspace-panel" aria-labelledby="customer-pending-reschedules-title">
@@ -1015,12 +1060,12 @@ export default function CustomerLendingClient({
                 <th>{copy.annualRatePct}</th>
                 <th>{copy.npaBucket}</th>
                 <th>{copy.statusLabel}</th>
-                {reviewerRole === 'checker' && <th>{copy.customerActionsLabel}</th>}
+                {reviewerRole && <th>{copy.customerActionsLabel}</th>}
               </tr>
             </thead>
             <tbody>
               {filteredLoans.length === 0 ? (
-                <tr><td colSpan={reviewerRole === 'checker' ? 8 : 7}>{copy.customerNoLoans}</td></tr>
+                <tr><td colSpan={reviewerRole ? 8 : 7}>{copy.customerNoLoans}</td></tr>
               ) : filteredLoans.map((l) => (
                   <tr key={l.id}>
                     <td>
@@ -1049,7 +1094,7 @@ export default function CustomerLendingClient({
                     <td>{l.interestRate}% ({l.tenure}m)</td>
                     <td>{l.npaBucket}</td>
                     <td><span className={`badge ${l.status === 'active' ? 'badge-approved' : 'badge-pending'}`}>{l.status}</span></td>
-                    {reviewerRole === 'checker' && (
+                    {reviewerRole && (
                       <td>
                         <div className="workspace-row-actions">
                           <button
@@ -1059,7 +1104,10 @@ export default function CustomerLendingClient({
                           >
                             {copy.timelineViewBtn}
                           </button>
-                          {(l.status === 'active' || l.status === 'overdue') ? (
+                          {l.schemeVersionId && ['active', 'overdue', 'npa'].includes(l.status) && <ActionButton
+                            variant="outline-pill" size="sm" disabled={busy || !ready}
+                            onClick={() => setV2PaymentLoan(l)}>{copy.manualMatchLoanRepayment}</ActionButton>}
+                          {reviewerRole === 'checker' && (l.v2ReadyForRelease || (!l.schemeVersionId && ['active', 'overdue'].includes(l.status))) ? (
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
@@ -1077,13 +1125,14 @@ export default function CustomerLendingClient({
             </tbody>
           </table>
         </div>
-        {reviewerRole === 'maker' && data.loans.some((l) => l.status === 'active' || l.status === 'overdue') && (
+        {reviewerRole === 'maker' && releasableLoans.length > 0 && (
           <div className="workspace-subtable workspace-stack">
             <div className="workspace-form-grid">
               <label className="workspace-field">
                 <span>{copy.loanCode}</span>
                 <select name="settleLoanId" className="form-control" value={settleLoanId} onChange={(e) => setSettleLoanId(e.target.value)}>
-                  {data.loans.filter((l) => l.status === 'active' || l.status === 'overdue').map((l) => (
+                  <option value="">{copy.customerNone}</option>
+                  {releasableLoans.map((l) => (
                     <option key={l.id} value={l.loanId}>{l.loanCode} &middot; {l.memberName}</option>
                   ))}
                 </select>
@@ -1225,6 +1274,7 @@ export default function CustomerLendingClient({
             onSubmit={(e) => {
               e.preventDefault();
               const fd = new FormData(e.currentTarget);
+              const rescheduleDays = fd.get('maxRescheduleShiftDays');
               void postLending({
                 command: 'proposeTerms',
                 policyVersionId: data.activePolicyVersionId,
@@ -1234,6 +1284,7 @@ export default function CustomerLendingClient({
                 maxRateSpreadPct: String(fd.get('maxRateSpreadPct') ?? '5.00').trim(),
                 memberExposureCap: String(fd.get('memberExposureCap') ?? '500000.00').trim(),
                 maxValuationAgeDays: Number(fd.get('maxValuationAgeDays') ?? 30),
+                ...(rescheduleDays ? { maxRescheduleShiftDays: Number(rescheduleDays) } : {}),
               });
             }}
           >
@@ -1261,6 +1312,10 @@ export default function CustomerLendingClient({
               <span>{copy.memberExposureCap}</span>
               <input name="memberExposureCap" className="form-control" defaultValue="500000.00" required />
             </label>
+            <label className="workspace-field">
+              <span>{copy.nidhiMaxRescheduleShift}</span>
+              <input name="maxRescheduleShiftDays" type="number" min={1} className="form-control" />
+            </label>
             <div className="workspace-form-actions">
               <button type="submit" className="btn btn-secondary" disabled={busy || !ready}>
                 {copy.customerProposeTermsBtn}
@@ -1276,6 +1331,7 @@ export default function CustomerLendingClient({
                   <th>{copy.collateralClass}</th>
                   <th>{copy.maxLtvPct}</th>
                   <th>{copy.maxTenureMonths}</th>
+                  <th>{copy.nidhiMaxRescheduleShift}</th>
                   <th>{copy.customerActionsLabel}</th>
                 </tr>
               </thead>
@@ -1285,6 +1341,7 @@ export default function CustomerLendingClient({
                     <td>{pt.collateralClass}</td>
                     <td>{pt.maxLtvPct}%</td>
                     <td>{pt.maxTenureMonths}</td>
+                    <td>{pt.maxRescheduleShiftDays ?? copy.customerNone}</td>
                     <td>
                       <button
                         type="button"
@@ -1310,11 +1367,12 @@ export default function CustomerLendingClient({
                 <th>{copy.maxTenureMonths}</th>
                 <th>{copy.maxRateSpreadPct}</th>
                 <th>{copy.memberExposureCap}</th>
+                <th>{copy.nidhiMaxRescheduleShift}</th>
               </tr>
             </thead>
             <tbody>
               {data.terms.length === 0 ? (
-                <tr><td colSpan={5}>{copy.securedApprovalRequired}</td></tr>
+                <tr><td colSpan={6}>{copy.securedApprovalRequired}</td></tr>
               ) : data.terms.map((t) => (
                 <tr key={t.id}>
                   <td>{t.collateralClass}</td>
@@ -1322,6 +1380,7 @@ export default function CustomerLendingClient({
                   <td>{t.maxTenureMonths}</td>
                   <td>{t.maxRateSpreadPct}%</td>
                   <td>{t.memberExposureCap}</td>
+                  <td>{t.maxRescheduleShiftDays ?? copy.customerNone}</td>
                 </tr>
               ))}
             </tbody>

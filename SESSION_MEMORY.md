@@ -1441,3 +1441,119 @@ rs active professional designation badges alongside operational grants.
 - Added separate raw closure proposal to company closure revisions, nullable V2 loan calculation JSON and versioned loan draft/preview UI. Both custom closure and V2 loan approvals are held pending independent legal/servicing validation; no change to production enablement.
 - New local gate count 217/217; legacy calculations 185/185; Prisma schema/client and TypeScript pass. Added DB scenarios for company proposals and lending approval hold, not run without MySQL, and full browser/acceptance verification outstanding. See implementation progress document for explicit gaps.
 - GitHub push not available in this environment: CLI lacks credentials and connector branch create receives HTTP 403. Do not claim phases 2–7 complete or release-ready. Preserve local feature-branch commits and verified patch.
+
+### 2026-12-24 — V2 regulatory, preclosure, lending preview and compatibility continuation
+
+- Worked in `nidhi-v2-wt` at base `eb2c32ce`. Added independently reviewed effective rule binding, signed elapsed-rate verification, date-aware ordinary V2 closure comparison, and localized statutory comparison in the scheme preview. Recomputed settlement evidence is bound to the quote. Taxable V2 settlement, custom policy activation, claimant verification and unreconciled accrual or recovery remain held.
+- Bound the lending preview digest to the stored scheme, schedule, allocation, company terms and rate evidence. V2 loan approval remains held pending canonical origination and actual servicing. Added the scoped Checker inventory for V1 compound-periodic contracts and additive SQL guards for approved loan economics and closure evidence.
+- Verified 185 calculations before and after, 219 Nidhi gates, backend CI, type checks, locale parity and targeted lint with eight existing warnings. Seven migrated DB suites and Phase 4 Chromium passed. Phase 3, Phase 4, WP19 and deposit lifecycle populated snapshots had identical financial row digests around the trigger migration. Fixed missing historical reserve evidence in the financial sandbox test fixture.
+- Updated engineering reference NIDHI-51A–D and the V2 progress, migration, golden fixture and acceptance documents. Production enablement, professional and client approvals, and Phase 7 release verification remain open. No GitHub access was required for this increment.
+
+### 2026-12-24 — V2 confirmed chart, lending servicing simulation and full deposit browser rerun
+
+- Added the sandbox publication gate for confirmed custom charts that cover the term and match the reviewed ordinary rate for each allowed month. Publication and settlement bind scoped evidence and retain exact raw chart terms. The original client chart remains unresolved and conflicting terms still require review.
+- Added dated synthetic repayments in `lendingServicingPreview.ts` and bound the result to the canonical V2 scheme preview digest. This computes outstanding principal and earned ordinary interest only. Actual V2 lending approval, canonical financial origination, funding, repayment and foreclosure remain open.
+- Moved gross maturity display into the server quote envelope without altering stored V1 or V2 hash payloads. Updated Chromium selectors for current modals and added chart interpretation and legal evidence hold assertions. The full FD/RD and Phase 4 Chromium suites passed. Final backend CI, 221 Nidhi gates, 41 targeted V2 tests, 185 legacy calculations, TypeScript and locale parity passed. The trigger migration replayed twice on local MySQL. The 136-case register records partial evidence separately from full release acceptance.
+- Updated NIDHI-51E–G and the implementation report, golden fixtures, migration rehearsal and acceptance register. Phase 7 remains open for actual V2 financial execution, accrual/recovery and withholding reconciliation, verified claimant paths, and professional/client approvals. No production data or GitHub access was used.
+
+### 2026-12-24 — V2 lending, preclosure and local Phase 7 verification
+
+- Continued in `nidhi-v2-wt` at `eb2c32ce`. Added immutable six-decimal V2 sanction contracts, funding with bank value-date and collateral rechecks, value-dated principal and ordinary-interest repayments, last-receipt bank returns, foreclosure and separate collateral release. V2 loan timelines and arrears use effective ledger events. V1 serializers and ledger hashes remain intact. Key paths include `loanV2Contract.ts`, `loanV2Servicing.ts`, the lending workbench and the additive secured-loan migration.
+- Approved equivalent company charts can feed scoped V2 schemes. Same-date preclosure posts compensating accruals, supports signed recovery of settled untaxed single payouts, and books scoped cumulative withholding and its tax event for supported histories. Key paths include `phase3Setup.ts`, `deposits/settlement.ts`, `deposits/settlementWithholding.ts`, the scheme editor and settlement reporting. Other recovery and withholding patterns, deceased entitlement, custom exceptions, loan rescheduling and broader acceptance remain open.
+- Verified 185/185 calculations, 222/222 Nidhi gates, backend CI, no-emit TypeScript, six-locale parity, migrated Phase 3 and Phase 4, FD/RD and lending Chromium, WP19, WP21, WP29, deposit lifecycle and Dev2. Latest V2 DB service run passed funding, repayment, principal and TDS reconciliation, approval, replay, recovery and FD-lien controls. The legacy migration rehearsal preserved the existing row and kept both new fields NULL. Reports and the 136-case evidence register record partial coverage. The work stayed local and used synthetic data.
+
+### 2026-12-24 — V2 due-date amendments and verified death claims
+
+- Continued in `nidhi-v2-wt`. The default-off V2 reschedule flow uses `loanReschedules.ts`, `loanV2Schedule.ts`, the signed bank servicing position and the existing approval table. It shifts future due dates under both company caps and lien maturity, preserves the signed economics and updates the as-of schedules in servicing, lending timelines, classification and compliance reporting. Lending terms expose the approved cap.
+- Added `deposits/deathClaimsV2.ts`, an additive migration, staff deposit modals and a closure-policy setting in all six locales. A sole verified adult account nominee requires independently reviewed death, identity, entitlement and bank destination evidence. The case pins the scoped settlement proof and exact payout bank line. The local fully reconciled claim uses a signed elapsed rate and synthetic no-withholding policy. Joint, minor, legal-heir or disputed claims, post-maturity cases, beneficiary withholding and economic loan restructures remain open.
+- Updated NIDHI-51N–O, the implementation report, migration rehearsal, golden values and the 136-case register. Local verification includes the V2 lifecycle, Phase 3/4/5, WP19, WP29, the core ledger (20 tests), both Chromium suites, 185 calculation cases, 222 Nidhi gates, TypeScript and locale parity. Chromium verified claim creation from four real uploads and independent approval. Migration applied with no schema drift and preserved existing row digests across seven populated tables. Client/professional approval and production activation remain pending.
+
+### 2026-12-24 — V2 economic cutover, successor claims and beneficiary withholding
+
+- Continued in `nidhi-v2-wt`. Implemented a default-off, one-time economic cutover with independent review of the signed borrower amendment and policy evidence. A current approved replacement scheme re-amortizes existing principal, carries interest separately, and preserves prior arrears and receipts. Servicing, classification, reports and timelines use the effective segment. Added the economic approval and schedule views, API commands, and an append-only migration.
+- Extended verified deposit death claims behind a separate opt-in. A sole verified survivor or legal heir needs scoped mandate or succession evidence. Competing proposals require resolution. A beneficiary's verified PAN, tax review and signed policy control cumulative withholding and the same-date exact bank payout. Existing nominee proof hashes replay. The migrated fixture verifies the second ₹42.47 interest credit produces ₹8.49 synthetic TDS under the beneficiary's own PAN.
+- Local checks include the migrated V2 lifecycle, core ledger, WP19, WP29, Phase 3/4/5, FD/RD and lending Chromium, 185 calculations, 222 Nidhi gates, locale parity and TypeScript. The economic migration produced no Prisma drift and preserved raw financial row digests. The remaining acceptance register covers later bank dates, multi-party or disputed claims, post-maturity and legacy-tax cases, repeated or capitalization/forgiveness restructures and professional release approval.
+
+### 2026-12-24 — Phase 7 exceptional servicing
+
+- Completed the requested sandbox increment in `feature/nidhi-financial-product-v2-foundation` at `nidhi-v2-wt`. Repeat restructures preserve original terms, effective cutover history, principal, unpaid interest and arrears through the new unique loan/date index.
+- Deposits support a reviewed distribution to verified adult beneficiaries and post-maturity claims against contractual earnings or an already booked unclaimed liability. Each approved bank debit matches its exact payee and consumes one part of the liability. Legacy tax history enters withholding totals only when it matches its scoped posting. The three capabilities are disabled by default.
+- Updated NIDHI-51S–U, the V2 progress/implementation report, migration guidance, golden fixtures and acceptance CSV. Fresh MySQL migration had zero schema drift. The Phase 7 lifecycle passed 5/5, FD/RD Chromium passed, calculation regression passed 185/185 before and after, and TypeScript, scoped ESLint and six-locale parity passed. Live withholding splits, ambiguous evidence, and independent production sign-off remain open.
+
+### 2026-12-25 — Phase 7 beneficiary withholding and legacy tax review
+
+- Continued in `nidhi-v2-wt`. Added the default-off multiple-beneficiary withholding path. Approved gross and interest allocations, verified PANs and signed policy drive per-beneficiary credits and exact net bank debits. One transaction books the liability and withholding. Earlier booked liabilities retain the tax reallocation hold.
+- Added branch-scoped legacy tax review in Deposits Reports and Migration. Makers submit retained evidence. Independent Checkers approve a matching original posting or keep the record on hold. Later quotes bind the approved review and verify that the posting is still effective. Original tax rows and journals are immutable.
+- Migration `20261224230000_nidhi_phase7_beneficiary_tax_review` produced zero Prisma drift. MySQL lifecycle passed 5/5, FD/RD Chromium passed, calculation regression passed 185/185, TypeScript and all six locales passed, and scoped ESLint reported no errors. Updated engineering rules, implementation report, migration notes, golden fixtures and the acceptance register. Production activation remains subject to existing deployment and finance controls.
+
+### 2026-12-25 — Phase 7 previously booked claim tax reallocation
+
+- Added a tenant opt-in Maker–Checker workflow under Deposits Reports and Migration. Makers attach the retained declaration and signed tax review and propose exact interest and tax allocations to verified recipients. Checkers independently approve or return the proposal. The immutable approval pins the original source credit, claim, posting, policy and evidence.
+- Approval records attribution only. New PAN histories apply the approved transfer once. A previously taxed unclaimed maturity can then pay against the exact original net liability. No original tax row, settlement, financial event, journal, cash entry or bank link changes during approval.
+- Updated NIDHI-51X, rollout and migration guidance, golden fixtures and the 136-case acceptance register. MySQL lifecycle passed 6/6, including return/resubmission, stale/cross-scope rejection, exact original-row comparisons, corrected PAN totals and net payout. The schema diff was empty. FD/RD Chromium, 185 calculations, TypeScript, scoped lint and six-locale parity passed. Statutory filing and production activation remain separate from this workspace.
+
+
+### 2026-12-25 — Phase 7 production release readiness review
+
+- Reviewed the existing Phase 5 release controls and Phase 7 candidate in the `nidhi-v2-wt` working tree based on `eb2c32ce`. Production activation is NO-GO. The live payment and bank adapters fail closed. The Phase 5 production status call lacks the reconciliation input required by the evaluator. The final changes need an immutable release SHA, matching hosted migration, CI and witnessed smoke evidence.
+- Updated the V2 implementation report with sign-off owners and the `REL-01` acceptance entry with current local evidence. The register has 1 pass, 45 partial, 87 unverified and 3 implementation holds. The remaining sign-offs include client/product terms, professional applicability, finance/tax and operational reconciliation, branch/member/lending readiness, independent Checker manifest approval and separate Release Owner production authorization.
+- Local CI passed with 222 Nidhi tests. The focused suites passed 56, calculations passed 185, TypeScript and six-locale parity passed, and the full migration sequence and synthetic upgrade had no schema drift. The Phase 4 migrated lifecycle passed. V2 lifecycle passed six tests with exact original ledger preservation. Phase 5 verified 12 journeys, 15 scenarios, a balanced synthetic ledger and zero live endpoint attempts. Production tenant data and configuration were outside the review.
+
+
+### 2026-12-25 — Phase 7 reconciliation prerequisite and isolated adapter verification
+
+- Wired the Phase 5 readiness input in `phase5Setup.ts`. Read current daily ledger evidence from `nidhiLedgerControls.ts` and scoped independent bank-close evidence from `bankGovernance.ts`. The prerequisite stays held for unbalanced books, stale or absent proof, unresolved payment intents and unmatched bank lines. No schema or deployment configuration changes.
+- Extended the Phase 5 migrated lifecycle and execution safety suites. The MySQL exercise passed both tests, including 12 journeys and 15 sandbox scenarios, signed timeout recovery, status lookup, replay and competing settlement rejection. The suite recorded zero live endpoint attempts. Fourteen focused tests and 185 calculation scenarios passed. Production payment and bank stubs failed closed with simulated configuration.
+- Updated the engineering reference and V2 implementation report. Production execution stayed off. Real provider implementation, hosted validation, and production sign-offs remain open.
+
+
+### 2026-12-25 — Phase 7 provider handoff and settlement rehearsal
+
+- Client confirmed the payment and bank sandbox products and access are still pending. No external endpoint or credential settings were changed. Updated the V2 implementation report with the provider handoff details.
+- Extended the migrated Phase 5 J05 test to follow one synthetic FD payment through timeout recovery, signed confirmation, independent bank statement match, exact journal posting and scoped ledger reconciliation. Callback confirmation alone posts no contribution. Retried funding reuses the original event.
+- Phase 5 passed both tests, 12 journeys and 15 sandbox scenarios with zero live endpoint attempts. All 14 focused checks and 185 calculation cases passed. Production execution stayed off. Provider connectivity and provider-generated settlement evidence remain open.
+
+
+### 2026-12-25 — Phase 7 independent checks and client request
+
+- Extended the Phase 5 migrated fixture to assert duplicate and late callbacks preserve a single posted FD receipt and recover the held intent. Added zero production intent and callback checks. Isolated the FD bank statement fixture from the simulator statement fixture.
+- Extended the V2 lifecycle for flag disablement after origination, repeat restructure and tax attribution. Existing records remained usable through payoff and net payout. Concurrent payout retries posted once against one bank line.
+- Local CI, 222 Nidhi gates, 185 calculations, TypeScript, six locales, Phase 5, all six V2 lifecycle tests, migrated WP20 and WP21 passed. Fresh migrations showed zero drift. Updated the acceptance register and V2 implementation report with the exact provider request. Bulk accrual performance, hosted acceptance, provider-generated settlement evidence and independent sign-offs remain open. Production activation stayed off.
+
+
+### 2026-12-25 — Phase 7 bounded accrual and account browser verification
+
+- Daily accrual now uses scoped 100-account keyset pages and loads evidence per page in the shared accrual service. The deposits route delegates approval preparation to the same traversal. Posting reuses the scoped ledger transaction, and in-flight replays count as skipped. No schema, financial calculation or activation changes.
+- Extended the existing WP15 suite with 307 funded or held FD accounts across four pages. Verified ₹8,592.48 in preview, posted and retry totals, 306 unique balanced journals, one boundary hold, four new postings across two concurrent partial runs, and zero posts on a full retry. Matched SQL totals in the disposable database. The six V2 lifecycle tests, 222 gate tests, 185 calculation cases and TypeScript passed.
+- Captured Playwright CLI account and accrual screenshots, including the linked FD collateral and repeat Checker preview. Updated the engineering rule, release report and acceptance register. Remaining performance work covers maturity/payout at scale and bounded delivery of full result lists. Client sandbox evidence and production approvals remain open. Production activation stayed off.
+- The full FD/RD J1–J6 and Phase 4 lending Chromium suites passed. The deposit suite waits for workspace hydration. A separate Playwright CLI capture confirms the refreshed ₹1,000 RD receipt. The local gallery contains 41 screenshots and the separate accrual database evidence.
+
+
+### 2026-12-25 — V2 worktree screenshot recheck
+
+- Verified the V2 revision guard migration on a fresh MySQL 8.4.4 schema. Both triggers were installed, Prisma reported zero drift, and the Phase 4 and six V2 lifecycle tests passed.
+- Restored the themed FD/RD wizard in DepositSchemeEditorModal.tsx and fixed the shared light-pill foregrounds in customer.css. Playwright CLI verified FD step navigation, the RD wizard at 390 px, and the rendered share application timeline. Compact-pill label contrast measured at least 11.9:1 across all four states in the synthetic tenant's default theme.
+- All 185 calculations, TypeScript, targeted ESLint and locale checks passed. The three local proxy edits are unstaged. No tenant flags were changed. Provider sandbox evidence, hosted acceptance and release approvals remain open.
+
+
+### 2026-12-25 — Phase 7 lending hold previews
+
+- Added lendingConditionalPreview.ts and extended loanSchemePreview.ts in nidhi-v2-wt. The existing sandbox scheme preview now compares actual/365 EMI, interest-only and bullet maturity, and both due-date part-payment recasts. The executable terms, sanction, receipts and approval paths retain their existing behavior.
+- Added leap-year, stub, residual, maturity and recast fixtures in nidhiFinancialProductV2Integration.test.ts. The migrated loan lifecycle test verifies exact preservation of funded terms, instalments, financial events, journal entries and lines, bank evidence, and scheme data. Cross-branch comparison is denied.
+- All 225 Nidhi gates, 185 calculations, TypeScript, targeted ESLint, and eight migrated Phase 4 and V2 lifecycle tests passed. MySQL 8.4.4 reported zero Prisma drift. Production activation stayed off.
+- Updated NIDHI-51Z, the implementation report and the acceptance register. LN-09, LN-10 and LN-19 still require approved terms and implementation of the corresponding execution paths or a signed release exclusion.
+
+
+### 2026-12-25 — V2 deposit editor and Phase 4 browser fixes
+
+- Under STABLE-1 and STABLE-4, the FD/RD editor identifies missing calendar, closure, withholding, and disclosure references before preview or save. It keeps API failures visible in the pinned dialog footer and retains the saved draft ID if submission fails. One effective payout frequency drives the control, summary, preview, and saved terms. The interest method label and reference guidance ship in all six locales.
+- Updated DepositSchemeEditorModal.tsx, CustomerDepositsClient.tsx, depositTypes.ts, and the six dictionaries. Updated Phase4CompanySetupClient.tsx, CustomerGuidedTour.tsx, GuidedTour.tsx, and customer.css so workspace links wrap between words and the Resume Tour control sits in the top bar.
+- Extended the existing deposit and Phase 4 Chromium suites. Both passed on disposable MySQL 8.4.4, including FD/RD previews and persisted drafts, missing-reference blockers, a visible real HTTP 400, compound maturity payout, and tour placement. The first deposit run hit a development bundle load failure at Checker review and passed on a fresh retry. Both migration guards installed with zero Prisma schema drift, so the reported MySQL syntax failure did not reproduce. TypeScript, six-locale parity, 41 focused tests, and all 185 calculations passed. The changes are local to the V2 worktree.
+
+
+### 2026-12-25 — MySQL 8.4 trigger syntax, Phase 4 catalogue wrapping, and Loan Timeline modal fixes
+
+- Removed MariaDB-only `IF NOT EXISTS` from both `CREATE TRIGGER` statements in `prisma/migrations/20261224180000_nidhi_financial_v2_revision_guards/migration.sql` so the migration matches MySQL 8.4 syntax (`nidhi_loan_scheme_v2_terms_guard`, `nidhi_closure_revision_evidence_guard`).
+- Added `.nidhi-p4-product-cell`, `.nidhi-p4-rev-badge`, and `.nidhi-p4-catalogue-table` rules in `app/nidhi/app/customer.css` and applied them in `app/nidhi/app/company/setup/Phase4CompanySetupClient.tsx` (removing the duplicate outer `.nidhi-table-scroll` around `DataTable`) so `FD`, `RD`, `SAVINGS`, `LENDING`, `v1`, and `Open Workspace` stay single-line with zero horizontal overflow at `1440×900`.
+- Added `grid-template-columns: minmax(0, 1fr)` on `.nidhi-modal__body` in `app/nidhi/app/customer.css` and set `variant="wizard"` on `<ModalDialog>` in `app/nidhi/app/lending/LoanTimelineModal.tsx` so all 9 Loan Timeline columns fit without clipping (`1166px` table inside `1232px` modal, `clippedByModal: false`).
+- Verified in `nidhi-v2-wt`: `eslint` exited 0 on both TSX files, `tsc --noEmit` exited 0, and Playwright visual re-checks passed on `https://nidhicare-v2.test` (`nidhi_sandbox_v2`). `nidhi_maker` password hash was restored unchanged and `nidhi_sandbox_local` was not touched.

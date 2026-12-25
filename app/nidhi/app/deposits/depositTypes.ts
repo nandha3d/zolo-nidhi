@@ -24,9 +24,15 @@ export type SetupSubTabId =
   | 'charts'
   | 'review';
 
+export type DepositCommandOptions = {
+  successMessage?: string;
+  silent?: boolean;
+  onError?: (message: string) => void;
+};
+
 export type DepositCommandRunner = (
   payload: Record<string, unknown>,
-  options?: { successMessage?: string; silent?: boolean },
+  options?: DepositCommandOptions,
 ) => Promise<Record<string, unknown> | null>;
 
 import { formatIndianInr } from '@/lib/nidhi/indianFormat';

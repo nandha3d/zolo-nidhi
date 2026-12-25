@@ -182,7 +182,7 @@ export function isDepositV2(terms: NidhiDepositTerms): terms is NidhiDepositTerm
 export function validateDepositTerms(
   kind: DepositKind, terms: NidhiDepositTerms,
   limits: { minimumFdMonths: number; minimumRdMonths: number; maximumMonths: number; maximumRate: Prisma.Decimal },
-  options?: { proposalOnly?: boolean },
+  options?: { proposalOnly?: boolean; verifyCustomClosureSeparately?: boolean },
 ) {
   const minimum = new DepositDecimal(terms.minimumAmount);
   const maximum = new DepositDecimal(terms.maximumAmount);
@@ -205,7 +205,8 @@ export function validateDepositTerms(
     if (terms.kind !== kind || (kind === 'FD' && (terms.partialContributions || terms.earlyContributions || terms.lateContributions))) {
       throw new Error('NIDHI_DEPOSIT_TERMS_UNSUPPORTED');
     }
-    if (!proposalOnly && (terms.closureChartDraft || terms.settlementPolicy?.prematureClosure?.policyMode === 'CLIENT_CUSTOM_SLAB')) {
+    if (!proposalOnly && !options?.verifyCustomClosureSeparately &&
+        (terms.closureChartDraft || terms.settlementPolicy?.prematureClosure?.policyMode === 'CLIENT_CUSTOM_SLAB')) {
       throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
     }
   } else if (kind === 'FD' ? (terms.contributionFrequency !== 'LUMP_SUM' || terms.partialContributions ||
@@ -228,7 +229,9 @@ export function validateDepositTerms(
       if (elapsed.length === 0 || elapsed.some((rate, index) => rate.fromMonths > rate.toMonths ||
           new DepositDecimal(rate.annualRate).lt(0) ||
           new DepositDecimal(rate.annualRate).gt(limits.maximumRate) ||
-          (index > 0 && elapsed[index - 1].toMonths >= rate.fromMonths))) {
+          (index > 0 && (isDepositV2(terms) && terms.closureChartDraft
+            ? elapsed[index - 1].toMonths > rate.fromMonths
+            : elapsed[index - 1].toMonths >= rate.fromMonths)))) {
         throw new Error('NIDHI_DEPOSIT_CLOSURE_RATE_INVALID');
       }
     } else {

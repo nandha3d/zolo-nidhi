@@ -353,9 +353,45 @@ test('NidhiCore Phase 4 Complete Migrated DB Lifecycle Suite (Savings, Lending S
   await reviewCanonicalLoanScheme(makerActor, { schemeVersionId: v2Loan.id, decision: 'SUBMIT' });
   const preview = await previewCanonicalLoanScheme(makerActor, { schemeVersionId: v2Loan.id, startDate: day, principal: '50000.00', tenureMonths: 12 });
   assert.equal(preview.liveExecutionAllowed, false);
+  assert.equal(preview.regulatoryEvidence, null);
+  assert.deepEqual(preview.allocationOrder, ['CHARGES', 'INTEREST', 'PRINCIPAL']);
+  assert.match(preview.previewHash, /^[a-f0-9]{64}$/);
+  assert.equal((await previewCanonicalLoanScheme(makerActor, {
+    schemeVersionId: v2Loan.id, startDate: day, principal: '50000.00', tenureMonths: 12,
+  })).previewHash, preview.previewHash);
+  assert.notEqual((await previewCanonicalLoanScheme(makerActor, {
+    schemeVersionId: v2Loan.id, startDate: day, principal: '51000.00', tenureMonths: 12,
+  })).previewHash, preview.previewHash);
+  const withReceipts = await previewCanonicalLoanScheme(makerActor, {
+    schemeVersionId: v2Loan.id, startDate: day, principal: '50000.00', tenureMonths: 12,
+    servicing: {
+      accrualConvention: 'PRORATE_ANCHORED_EQUAL_MONTH_PERIOD', through: day,
+      receipts: [{ reference: 'synthetic-receipt', valueDate: day, amount: '5000.00' }],
+    },
+  });
+  assert.equal(withReceipts.servicing?.outstandingPrincipal, '45000.00');
+  assert.equal(withReceipts.servicing?.authorizedPayoff, null);
+  assert.notEqual(withReceipts.previewHash, preview.previewHash);
   assert.ok(preview.diagnostics.includes('NIDHI_LOAN_SCHEME_EXCEEDS_TERMS_BOUNDS'));
   await assert.rejects(() => reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: v2Loan.id, decision: 'APPROVE' }), /NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED/);
 
+  // Direct write is a synthetic migration test. Application approval above remains held.
+  const approvedFixture = await prisma.nidhiLoanSchemeVersion.update({
+    where: { id: v2Loan.id },
+    data: { status: 'ACTIVE', approvedAt: new Date(), checkerId: checkerActor.userId },
+  });
+  const retire = { status: 'RETIRED', retiredAt: new Date() };
+  await assert.rejects(prisma.nidhiLoanSchemeVersion.update({
+    where: { id: v2Loan.id }, data: { ...retire, calculationTermsJson: {} },
+  }), /IMMUTABLE_NIDHI_LOAN_SCHEME/);
+  await assert.rejects(prisma.nidhiLoanSchemeVersion.update({
+    where: { id: v2Loan.id }, data: { ...retire, allocationOrderJson: ['PRINCIPAL', 'INTEREST', 'CHARGES'] },
+  }), /IMMUTABLE_NIDHI_LOAN_SCHEME/);
+  const retiredFixture = await reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: v2Loan.id, decision: 'RETIRE' });
+  assert.equal(retiredFixture.status, 'RETIRED');
+  assert.deepEqual((await prisma.nidhiLoanSchemeVersion.findUniqueOrThrow({
+    where: { id: v2Loan.id },
+  })).calculationTermsJson, approvedFixture.calculationTermsJson);
 
   const goldIntake = await intakeGoldOrSilverAppraisal(makerActor, {
     packetBarcode: 'GLD-P4-001',

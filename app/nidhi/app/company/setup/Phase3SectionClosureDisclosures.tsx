@@ -10,6 +10,20 @@ import type { Phase3Copy, Phase3OverviewData, Phase3PostFn } from './phase3Types
 type DialogMode = 'new' | 'edit' | 'revise';
 type ClosureRow = Phase3OverviewData['closure']['policies'][number];
 type TemplateRow = Phase3OverviewData['disclosures']['templates'][number];
+type DeathPolicy = {
+  exemptFromLockIn: boolean;
+  requireDeathCertificate: boolean;
+  requireMatchedClaimant: boolean;
+  defaultInterestBasis: 'ELAPSED_RATE_NO_PENALTY' | 'CONTRACTED_NO_PENALTY';
+};
+
+function parseScheduleInput(raw: string) {
+  const parts = raw.split(',').map(part => part.trim()).filter(Boolean);
+  const rows = parts.map(part => /^(\d+)\s*-\s*(\d+)\s*:\s*((?:0|[1-9]\d{0,2})(?:\.\d{1,6})?)$/.exec(part));
+  return rows.length && rows.every(match => match !== null)
+    ? rows.map(([, from, to, annualRate]) => ({ fromMonths: Number(from), toMonths: Number(to), annualRate }))
+    : null;
+}
 
 function appendScope(base: string, scopeQuery: string, extra?: Record<string, string>): string {
   const params = new URLSearchParams(scopeQuery ? scopeQuery.replace(/^\?/, '') : '');
@@ -51,6 +65,8 @@ export default function Phase3SectionClosureDisclosures({
   const [clsNoInt, setClsNoInt] = useState(6);
   const [clsPenalty, setClsPenalty] = useState('2.00');
   const [clsRateSchedule, setClsRateSchedule] = useState('6-12:8.00, 13-36:9.00');
+  const [deathPolicy, setDeathPolicy] = useState<DeathPolicy | null>(null);
+  const closureSchedule = parseScheduleInput(clsRateSchedule);
   const [clsNotes, setClsNotes] = useState('Workbook 2.55/5.10/7.65/8.25 values held as historical reference only; signed Rule 13(6) elapsed schedule applied.');
   const [clsReviewNote, setClsReviewNote] = useState('');
   const [clsChart, setClsChart] = useState<ClosureChartDraft | null>(null);
@@ -100,10 +116,12 @@ export default function Phase3SectionClosureDisclosures({
       setClsPenalty(Number(row.penaltyRateReductionPct).toFixed(2));
       setClsNotes(row.workbookReferenceNotes ?? '');
       setClsChart(row.proposalChart);
+      setDeathPolicy(row.deceasedClaimPolicy as DeathPolicy | null);
       setClsRateSchedule((row.elapsedRateSchedule as Array<{fromMonths:number;toMonths:number;annualRate:string}>).map(b => `${b.fromMonths}-${b.toMonths}:${b.annualRate}`).join(', '));
     } else {
       setEditClosureId('');
       setClsChart(null);
+      setDeathPolicy(null);
       setClsCode('cls-fd-rule13-6');
       setClsKind('FD');
       setClsFrom(businessDateIso);
@@ -285,19 +303,8 @@ export default function Phase3SectionClosureDisclosures({
     },
   ];
 
-  function parseScheduleInput(raw: string) {
-    return raw
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((part) => {
-        const [range, rate] = part.split(':').map((x) => x.trim());
-        const [fromM, toM] = range.split('-').map((x) => Number(x.trim()));
-        return { fromMonths: fromM || 6, toMonths: toM || 12, annualRate: rate || '8.00' };
-      });
-  }
-
   function handleSaveClosure(submitForReview: boolean) {
+    if (!closureSchedule) return;
     void postPhase3(
       {
         action: submitForReview ? 'submitClosurePolicy' : 'saveClosurePolicyDraft',
@@ -312,7 +319,8 @@ export default function Phase3SectionClosureDisclosures({
           minLockInMonths: Number(clsLockIn),
           noInterestBeforeMonths: Number(clsNoInt),
           penaltyRateReductionPct: clsPenalty.trim(),
-          elapsedRateSchedule: parseScheduleInput(clsRateSchedule),
+          elapsedRateSchedule: closureSchedule,
+          ...(deathPolicy ? { deceasedClaimPolicy: deathPolicy } : {}),
           ...(clsChart ? { proposalChart: clsChart } : {}),
           priorInterestRecoveryMode: 'HOLD_FOR_REVIEW',
           workbookReferenceNotes: clsNotes.trim(),
@@ -442,10 +450,10 @@ export default function Phase3SectionClosureDisclosures({
               <ActionButton type="button" variant="ghost" size="sm" onClick={() => setClosureDialogOpen(false)}>
                 {copy.uiCancelBtn}
               </ActionButton>
-              <ActionButton type="button" variant="outline-pill" size="sm" disabled={busy} onClick={() => handleSaveClosure(false)}>
+              <ActionButton type="button" variant="outline-pill" size="sm" disabled={busy || !closureSchedule} onClick={() => handleSaveClosure(false)}>
                 {copy.ph1SaveDraftBtn}
               </ActionButton>
-              <ActionButton type="button" variant="primary-pill" size="sm" icon="send" disabled={busy} testId="submit-closure-policy-btn" onClick={() => handleSaveClosure(true)}>
+              <ActionButton type="button" variant="primary-pill" size="sm" icon="send" disabled={busy || !closureSchedule} testId="submit-closure-policy-btn" onClick={() => handleSaveClosure(true)}>
                 {copy.customerEvidenceSubmit}
               </ActionButton>
             </div>
@@ -460,6 +468,14 @@ export default function Phase3SectionClosureDisclosures({
             <label className="workspace-field"><span>0% Interest Window (Months &ge; 6)</span><input type="number" className="form-control" value={clsNoInt} onChange={(e) => setClsNoInt(Number(e.target.value))} /></label>
             <label className="workspace-field"><span>Penalty Reduction (% p.a. &ge; 2)</span><input className="form-control" value={clsPenalty} onChange={(e) => setClsPenalty(e.target.value)} /></label>
             <label className="workspace-field"><span>Elapsed Rate Schedule (m-m:rate)</span><input className="form-control" value={clsRateSchedule} onChange={(e) => setClsRateSchedule(e.target.value)} /></label>
+            <label className="workspace-field nidhi-field-span-all">
+              <span>{copy.uiV2DeathElapsedRate}</span>
+              <input type="checkbox" checked={deathPolicy?.defaultInterestBasis === 'ELAPSED_RATE_NO_PENALTY'}
+                onChange={event => setDeathPolicy(event.target.checked ? {
+                  exemptFromLockIn: true, requireDeathCertificate: true, requireMatchedClaimant: true,
+                  defaultInterestBasis: 'ELAPSED_RATE_NO_PENALTY',
+                } : null)} />
+            </label>
             <div className="workspace-field nidhi-field-span-all">
               <label><input type="checkbox" checked={Boolean(clsChart)} disabled={Boolean(editClosureId && clsChart)} onChange={e => setClsChart(e.target.checked ? chartPreset() : null)} /> {copy.uiClosureModeClientCustom}</label>
             </div>

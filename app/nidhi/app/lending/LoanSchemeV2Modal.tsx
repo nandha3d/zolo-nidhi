@@ -36,7 +36,9 @@ export default function LoanSchemeV2Modal({ copy, businessDate, terms, busy, see
       annualRatePct: value('rate'), maxLtvPct: value('ltv'),
       pricingMethod: 'REDUCING_BALANCE_V2', repaymentFrequency,
       calculationTerms: { calculationEngineVersion: 'LOAN_V2', interestMethod: 'REDUCING_BALANCE',
-        interestAccrualBasis: 'EQUAL_MONTH', repaymentMethod: value('method'), repaymentFrequency, rounding: value('rounding'), monthEnd: value('monthEnd') },
+        interestAccrualBasis: 'EQUAL_MONTH', repaymentMethod: value('method'), repaymentFrequency, rounding: value('rounding'), monthEnd: value('monthEnd'),
+        ...(fd.has('signedServicing') ? { servicing: { accrualConvention: 'PRORATE_ANCHORED_EQUAL_MONTH_PERIOD',
+          afterMaturity: 'STOP_AT_MATURITY', charges: 'NO_CHARGES' } } : {}) },
       allocationOrder: value('allocation').split(','),
       evidenceHash: value('evidence'),
     };
@@ -76,6 +78,7 @@ export default function LoanSchemeV2Modal({ copy, businessDate, terms, busy, see
       <label className="workspace-field"><span>{copy.dep.monthEndRuleLabel}</span><select name="monthEnd" className="form-control"><option value="CLAMP">{copy.uiMonthEndClamp}</option><option value="PRESERVE_END">{copy.uiMonthEndPreserve}</option></select></label>
       <label className="workspace-field"><span>{copy.uiAllocationOrder}</span><select name="allocation" className="form-control"><option value="CHARGES,INTEREST,PRINCIPAL">{copy.uiAllocationChargesFirst}</option><option value="INTEREST,CHARGES,PRINCIPAL">{copy.uiAllocationInterestFirst}</option><option value="PRINCIPAL,INTEREST,CHARGES">{copy.uiAllocationPrincipalFirst}</option></select></label>
       <label className="workspace-field nidhi-span-2"><span>{copy.uiEvidenceDigest}</span><input name="evidence" className="form-control" required pattern="[0-9a-fA-F]{64}" /></label>
+      <label className="workspace-field workspace-field--full"><span><input name="signedServicing" type="checkbox" /> {copy.uiV2SignedServicing}</span></label>
       <button type="submit" className="btn btn-primary" disabled={busy || !company}>{copy.dep.saveDraftBtn}</button>
     </form> : <form className="workspace-stack" onSubmit={e => void preview(e)}>
       <strong>{saved.name} · {saved.schemeCode}</strong>

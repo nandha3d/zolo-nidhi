@@ -16,6 +16,9 @@ import {
   type DepositsWorkspaceData,
 } from './depositTypes';
 
+import ClaimTaxReallocationPanel from './ClaimTaxReallocationPanel';
+import LegacyTaxReviewPanel from './LegacyTaxReviewPanel';
+
 const DEPOSIT_CSV_HEADER = 'externalRef,memberNumber,kind,openedOn,tenureMonths,principalOrMonthly,annualRate,maskedIdentity';
 
 const REPORT_DEFS = [
@@ -195,6 +198,10 @@ export default function DepositReportsMigrationPanel({
 
   return (
     <div className="workspace-stack">
+      {data.claimTaxReallocationEnabled && reviewerRole && <ClaimTaxReallocationPanel copy={copy} role={reviewerRole}
+        activeBranchId={activeBranchId} busy={busy} runCommand={runCommand} members={data.approvedMembers} />}
+      {data.legacyTaxReviewEnabled && reviewerRole && <LegacyTaxReviewPanel copy={copy} role={reviewerRole}
+        activeBranchId={activeBranchId} busy={busy} runCommand={runCommand} />}
       <PanelCard
         variant="elevated"
         size="lg"

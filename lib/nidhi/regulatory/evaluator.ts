@@ -14,6 +14,7 @@ import {
 } from '../phase1Calculators';
 import { existingObligationCommands, type NidhiCommand } from '../policy';
 import type { NidhiPolicyActor } from '../policyStore';
+import { wholeCalendarMonthsBetween } from '../phase3Calculators';
 import {
   ALL_COMPANY_COHORTS,
   STARTER_STATUTORY_CLAUSES,
@@ -162,7 +163,10 @@ export async function evaluateStatutoryComplianceInTx(
   const now = new Date();
   const businessDate = input.businessDate ?? formatBusinessDate(now);
   const targetPayload = input.targetPayload ?? {};
-  const payloadValueDate = asString(targetPayload.valueDate) ?? asString(targetPayload.openedOn) ?? asString(targetPayload.startDate);
+  const paymentQuote = input.targetKind === 'loanV2BankPayment' && targetPayload.quote && typeof targetPayload.quote === 'object'
+    ? targetPayload.quote as Record<string, unknown> : null;
+  const payloadValueDate = asString(targetPayload.valueDate) ?? asString(targetPayload.openedOn) ?? asString(targetPayload.startDate) ??
+    asString(paymentQuote?.businessDate) ?? (input.targetKind === 'loanV2BankReturn' ? asString(targetPayload.businessDate) : null);
   const valueDate = input.valueDate ?? payloadValueDate ?? businessDate;
   const valDateObj = new Date(`${valueDate}T00:00:00.000Z`);
   const bizDateObj = new Date(`${businessDate}T00:00:00.000Z`);
@@ -333,7 +337,10 @@ export async function evaluateStatutoryComplianceInTx(
     settlementIdRef
       ? db.nidhiDepositSettlement.findFirst({
         where: { ...branchScope, id: settlementIdRef },
-        include: { account: { select: { id: true, memberProfileId: true, kind: true, annualRate: true, tenureMonths: true } } },
+        include: {
+          account: { select: { id: true, memberProfileId: true, kind: true, annualRate: true, tenureMonths: true } },
+          deathClaim: { select: { status: true, makerId: true, checkerId: true, reviewedAt: true } },
+        },
       })
       : Promise.resolve(null),
     shareAppIdRef
@@ -606,7 +613,9 @@ export async function evaluateStatutoryComplianceInTx(
   let fdRemainingMonths: number | null = asNumber(targetPayload.fdRemainingMaturityMonths);
   if (fdRemainingMonths === null && fdCollateralRow?.maturityDate) {
     const msDiff = fdCollateralRow.maturityDate.getTime() - valDateObj.getTime();
-    fdRemainingMonths = Math.max(0, Math.floor(msDiff / (30 * 86_400_000)));
+    const v2Loan = targetPayload.v2 !== undefined || Boolean(securedLoanRow?.schemeVersionId);
+    fdRemainingMonths = v2Loan ? wholeCalendarMonthsBetween(valueDate, fdCollateralRow.maturityDate.toISOString().slice(0, 10))
+      : Math.max(0, Math.floor(msDiff / (30 * 86_400_000)));
   }
 
   const depositKind = extractPayloadDepositKind(targetPayload, depositAccount?.kind ?? productVersionRow?.product.kind ?? settlementRow?.account.kind);
@@ -873,10 +882,13 @@ export async function evaluateStatutoryComplianceInTx(
     mortgageLinkedRdExceptionVerified: Boolean(targetPayload.mortgageLinkedRdExceptionVerified),
     savingsBalance: asString(targetPayload.savingsBalance),
     interestEligibleBasisClaimed: asString(targetPayload.interestEligibleBasisClaimed),
-    closureMonthsElapsed: asNumber(targetPayload.closureMonthsElapsed),
+    closureMonthsElapsed: settlementRow?.deathClaimId ? settlementRow.elapsedMonths : asNumber(targetPayload.closureMonthsElapsed),
     earlyClosurePenaltyAppliedPct: asString(targetPayload.earlyClosurePenaltyAppliedPct),
-    isDeathClaim: Boolean(targetPayload.isDeathClaim),
-    deathProofAndBeneficiaryVerified: Boolean(targetPayload.deathProofAndBeneficiaryVerified),
+    isDeathClaim: settlementRow?.deathClaimId ? settlementRow.settlementType === 'DECEASED_CLAIM' : Boolean(targetPayload.isDeathClaim),
+    deathProofAndBeneficiaryVerified: settlementRow?.deathClaim
+      ? settlementRow.deathClaim.status === 'APPROVED' && Boolean(settlementRow.deathClaim.reviewedAt &&
+        settlementRow.deathClaim.checkerId && settlementRow.deathClaim.checkerId !== settlementRow.deathClaim.makerId)
+      : Boolean(targetPayload.deathProofAndBeneficiaryVerified),
     collateralClass,
     collateralValue: collateralValStr,
     companyMaxLtvPct: lendingTermsRow ? lendingTermsRow.maxLtvPct.toFixed(2) : (securedLoanRow?.lendingTerms ? securedLoanRow.lendingTerms.maxLtvPct.toFixed(2) : null),

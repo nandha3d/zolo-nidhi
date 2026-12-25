@@ -3814,11 +3814,37 @@
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg);
+  color: var(--text);
+  text-align: start;
 }
 
-.nidhi-step-timeline--compact-pills .nidhi-step-timeline__item--active .nidhi-step-timeline__trigger {
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__node {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__label,
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__desc {
+  color: var(--text);
+}
+
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__item--active .nidhi-step-timeline__trigger,
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__item--active .nidhi-step-timeline__node {
   background: var(--primary-tint);
   border-color: var(--primary-border);
+}
+
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__item--done .nidhi-step-timeline__trigger,
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__item--done .nidhi-step-timeline__node {
+  background: var(--success-bg);
+  border-color: var(--success);
+}
+
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__item--attention .nidhi-step-timeline__trigger,
+.nidhi-step-timeline--compact-pills .nidhi-step-timeline__item--attention .nidhi-step-timeline__node {
+  background: var(--danger-bg);
+  border-color: var(--danger);
 }
 
 /* ── Global Centered ModalDialog (standard & wizard) ─────────────────────────── */
@@ -3904,6 +3930,7 @@
   padding: var(--space-xl, 1.5rem);
   overflow-y: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-lg, 1.25rem);
 }
 
@@ -5798,10 +5825,6 @@
 }
 
 .nidhi-tour-pill {
-  position: fixed;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  z-index: 1050;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -6162,11 +6185,6 @@
     left: 0.65rem;
     bottom: 0.65rem;
     width: auto;
-  }
-
-  .nidhi-tour-pill {
-    right: 0.75rem;
-    bottom: 0.75rem;
   }
 
   .nidhi-tour-row {
@@ -6788,14 +6806,52 @@
   min-width: 0;
 }
 
+.nidhi-p4-product-cell {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.nidhi-p4-product-cell strong,
+.nidhi-p4-rev-badge {
+  white-space: nowrap;
+}
+
+.nidhi-p4-catalogue-table .nidhi-table-card {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.nidhi-p4-catalogue-table .nidhi-table th,
+.nidhi-p4-catalogue-table .nidhi-table td {
+  padding: 0.65rem 0.55rem;
+}
+
+.nidhi-p4-catalogue-table .nidhi-p4-product-icon {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.nidhi-p4-catalogue-table .nidhi-p4-workspace-link {
+  white-space: nowrap;
+}
+
 .nidhi-p4-card-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   margin-top: auto;
   padding-top: 0.55rem;
   border-top: 1px solid var(--border);
+}
+
+.nidhi-p4-workspace-link {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .nidhi-p4-filter-pills {
@@ -7483,6 +7539,10 @@
 
 .nidhi-span-all {
   grid-column: 1 / -1;
+}
+
+.nidhi-deposit-editor-footer {
+  width: 100%;
 }
 
 .nidhi-modal-split-actions {

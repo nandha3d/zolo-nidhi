@@ -1,6 +1,8 @@
 import type { Prisma } from '@prisma/client';
 import type { NidhiPolicyActor } from '../policyStore';
 import { DepositDecimal, type NidhiDepositTerms } from './terms';
+import { checkEquivalentClosureChart, closureTermsMatchReviewedRule, matchesCompanyClosureChart,
+  matchesV2ClosureRevision, resolveV2ClosureRule } from './closureEvidence';
 
 /**
  * New-version evidence gate only. No legal conclusion is implied by a
@@ -14,7 +16,8 @@ export async function requireV2DepositPublicationEvidence(
   if (terms.calculation !== 'DEPOSIT_V2') return;
   const scope = { tenantId: actor.tenantId, appType: actor.appType };
   const profileRows = await tx.nidhiCompanyApplicabilityProfile.findMany({
-    where: { ...scope, approvedAt: { not: null }, effectiveFrom: { lte: date }, effectiveTo: { gt: date } },
+    where: { ...scope, approvedAt: { not: null }, effectiveFrom: { lte: date },
+      OR: [{ effectiveTo: null }, { effectiveTo: { gt: date } }] },
     take: 2,
   });
   const profile = profileRows[0];
@@ -37,14 +40,20 @@ export async function requireV2DepositPublicationEvidence(
   ]);
   if (!closure?.checkerId || closure.checkerId === closure.makerId || !tax?.checkerId || tax.checkerId === tax.makerId ||
       !disclosure?.checkerId || disclosure.checkerId === disclosure.makerId) throw new Error('NIDHI_V2_APPROVED_POLICY_REFERENCES_REQUIRED');
-  const requested = terms.settlementPolicy?.prematureClosure;
-  if (!requested || !terms.settlementPolicy?.evidenceHash || terms.settlementPolicy.evidenceHash !== closure.evidenceHash ||
-      requested.minLockInMonths !== closure.minLockInMonths ||
-      requested.noInterestBeforeMonths !== closure.noInterestBeforeMonths ||
-      !new DepositDecimal(requested.penaltyRateReductionPct).eq(closure.penaltyRateReductionPct)) {
+  if (!matchesV2ClosureRevision(terms, closure)) {
     throw new Error('NIDHI_V2_APPROVED_CLOSURE_EVIDENCE_REQUIRED');
   }
-  if (closure.proposalChartJson || terms.closureChartDraft || terms.settlementPolicy?.prematureClosure?.policyMode === 'CLIENT_CUSTOM_SLAB') {
+  const custom = terms.settlementPolicy?.prematureClosure?.policyMode === 'CLIENT_CUSTOM_SLAB';
+  if (custom !== Boolean(terms.closureChartDraft) || !matchesCompanyClosureChart(terms.closureChartDraft, closure.proposalChartJson)) {
     throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
+  }
+  if (custom) {
+    const rule = closure.monthConvention === 'EXACT_CALENDAR_MONTH'
+      ? await resolveV2ClosureRule(tx, actor, date.toISOString().slice(0, 10), null, closure.sourceClauseRef) : null;
+    if (!rule || !closureTermsMatchReviewedRule(closure, rule.parameters) ||
+        !checkEquivalentClosureChart(terms.closureChartDraft, closure.elapsedRateScheduleJson, rule.parameters, terms.maximumMonths)) {
+      throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
+    }
+    return { closureRevisionId: closure.id, closureEvidenceHash: closure.evidenceHash, rule: rule.evidence };
   }
 }

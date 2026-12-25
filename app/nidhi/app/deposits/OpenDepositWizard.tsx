@@ -29,6 +29,7 @@ type ServerQuoteResult = {
   calculation: string;
   expiresAt: string;
   quoteHash: string;
+  grossMaturityPayout: string | null;
   quote: {
     openedOn: string;
     maturityDate: string;
@@ -729,7 +730,7 @@ export default function OpenDepositWizard({
                 <div className="dep-kv-row"><span>{d.annualRateShort}</span><strong>{quoteData.quote.annualRate}%</strong></div>
                 <div className="dep-kv-row"><span>{copy.customerPostedPrincipalLabel}</span><strong>{formatDepositInr(language, quoteData.quote.plannedPrincipal)}</strong></div>
                 <div className="dep-kv-row"><span>{copy.quoteInterestDue}</span><strong>{formatDepositInr(language, quoteData.quote.grossInterest)}</strong></div>
-                <div className="dep-kv-row"><span>{d.maturityPayoutLabel}</span><strong>{formatDepositInr(language, (Number(quoteData.quote.plannedPrincipal) + (quoteData.payoutFrequency === 'MATURITY' ? Number(quoteData.quote.grossInterest) : 0)).toFixed(2))}</strong></div>
+                <div className="dep-kv-row"><span>{d.maturityPayoutLabel}</span><strong>{quoteData.grossMaturityPayout === null ? '—' : formatDepositInr(language, quoteData.grossMaturityPayout)}</strong></div>
                 <div className="dep-kv-row"><span>{d.maturityDateLabel}</span><strong>{quoteData.quote.maturityDate}</strong></div>
                 {quoteData.quote.periodicInterest && (
                   <div className="dep-kv-row"><span>{d.payoutFrequencyLabel} ({quoteData.payoutFrequency})</span><strong>{formatDepositInr(language, quoteData.quote.periodicInterest)}</strong></div>

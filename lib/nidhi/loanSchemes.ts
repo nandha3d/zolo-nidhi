@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { DepositDecimal } from './deposits/terms';
-import { nidhiLoanCalculationV2Schema, type NidhiLoanCalculationV2Terms } from './lendingCalculationV2';
+import { nidhiLoanCalculationV2Schema, nidhiLoanV2AllocationOrder, type NidhiLoanCalculationV2Terms } from './lendingCalculationV2';
 import { lockSandboxLedger, runNidhiLedgerTransaction } from '@/lib/accounting/nidhiLedger';
 import prisma from '@/lib/db';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
@@ -13,6 +13,7 @@ import {
   loanSchemeInputSchema,
 } from './deposits/productLifecycleRules';
 import { validateCompanyPolicyAgainstStatutoryBounds } from './regulatory/bundleService';
+import { requireV2LoanOrigination, reviewV2LoanSchemeEconomics } from './loanV2Contract';
 
 type Actor = NidhiPolicyActor;
 const LOAN_SCHEME_ENTITY = 'nidhi_loan_scheme';
@@ -147,7 +148,7 @@ export const canonicalLoanSchemeDraftSchema = z
         (v2 ? terms.calculationTerms?.repaymentFrequency !== terms.repaymentFrequency : terms.repaymentFrequency !== 'MONTHLY')) {
       ctx.addIssue({ code: 'custom', path: ['pricingMethod'], message: 'NIDHI_LOAN_SCHEME_CALCULATION_INVALID' });
     }
-    if (v2 && (terms.allocationOrder.length !== 3 || new Set(terms.allocationOrder).size !== 3)) {
+    if (v2 && !nidhiLoanV2AllocationOrder.safeParse(terms.allocationOrder).success) {
       ctx.addIssue({ code: 'custom', path: ['allocationOrder'], message: 'NIDHI_LOAN_SCHEME_ALLOCATION_INVALID' });
     }
   });
@@ -299,7 +300,11 @@ export async function reviewCanonicalLoanScheme(
     }
 
     if (row.pricingMethod === 'REDUCING_BALANCE_V2' || row.calculationTermsJson !== null) {
-      throw new Error('NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED');
+      if (!nidhiLoanCalculationV2Schema.safeParse(row.calculationTermsJson).data?.servicing) {
+        throw new Error('NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED');
+      }
+      await requireV2LoanOrigination(tx, actor);
+      await reviewV2LoanSchemeEconomics(tx, actor, row, row.effectiveFrom.toISOString().slice(0, 10));
     }
 
     const siblings = await tx.nidhiLoanSchemeVersion.findMany({

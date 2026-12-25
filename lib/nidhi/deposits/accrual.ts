@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { NidhiDepositAccount, Prisma } from '@prisma/client';
 import { lockSandboxLedger, postNidhiSandboxEventInTx, runNidhiLedgerTransaction, sandboxLedgerBusinessDay } from '@/lib/accounting/nidhiLedger';
 import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
 import type { NidhiPolicyActor } from '../policyStore';
@@ -16,20 +16,31 @@ function depositAccrualDraft(id: string, through: string, amount: string) {
   };
 }
 
+const accrualEventSelect = { id: true, businessDate: true, reversal: { select: { id: true, businessDate: true } } } satisfies Prisma.NidhiFinancialEventSelect;
+type AccrualEvent = Prisma.NidhiFinancialEventGetPayload<{ select: typeof accrualEventSelect }>;
+type BaseAccrual = { through: Date; amount: Prisma.Decimal; eventId: string; event: AccrualEvent };
+type AccrualRevision = { through: Date; deltaAmount: Prisma.Decimal; revision: number; eventId: string; event: AccrualEvent };
+type AccrualAccount = Pick<NidhiDepositAccount, 'id' | 'status' | 'openedOn' | 'maturityDate' | 'tenureMonths' | 'contractedAmount' | 'annualRate' | 'kind' | 'productVersionId' | 'quoteHash'>
+  & { productVersion: { terms: Prisma.JsonValue } };
+
 export async function effectiveAccrualsByCutoff(tx: Tx, actor: Pick<Actor, 'tenantId' | 'appType' | 'branchId'>, accountId: string, asOf?: Date) {
   const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId, accountId };
   const [baseRows, revisionRows] = await Promise.all([
     tx.nidhiDepositAccrual.findMany({
       where: scope,
-      include: { event: { select: { id: true, businessDate: true, reversal: { select: { id: true, businessDate: true } } } } },
+      include: { event: { select: accrualEventSelect } },
       orderBy: { through: 'asc' },
     }),
     tx.nidhiDepositAccrualRevision.findMany({
       where: scope,
-      include: { event: { select: { id: true, businessDate: true, reversal: { select: { id: true, businessDate: true } } } } },
+      include: { event: { select: accrualEventSelect } },
       orderBy: [{ through: 'asc' }, { revision: 'asc' }],
     }),
   ]);
+  return replayAccrualCutoffs(baseRows, revisionRows, asOf);
+}
+
+function replayAccrualCutoffs(baseRows: readonly BaseAccrual[], revisionRows: readonly AccrualRevision[], asOf?: Date) {
   const map = new Map<string, {
     through: string;
     effectiveAmount: InstanceType<typeof DepositDecimal>;
@@ -96,8 +107,17 @@ async function accrualForDate(tx: Tx, actor: Actor, id: string, through: string)
     select: { valueDate: true, amount: true },
   });
   if (!contributions.length) throw new Error('NIDHI_DEPOSIT_ACCRUAL_UNFUNDED');
-  const { terms, quote } = contractedDepositQuote(account);
   const cutoffs = await effectiveAccrualsByCutoff(tx, actor, id);
+  return { prior, date, draft: calculateAccrualDraft(account, through, contributions, cutoffs) };
+}
+
+function calculateAccrualDraft(
+  account: AccrualAccount,
+  through: string,
+  contributions: readonly { amount: Prisma.Decimal; valueDate: Date }[],
+  cutoffs: ReturnType<typeof replayAccrualCutoffs>,
+) {
+  const { terms, quote } = contractedDepositQuote(account);
   const activeCutoffs = cutoffs.filter((c) => c.latestEventId !== null);
   const maxThrough = activeCutoffs.at(-1)?.through;
   if (maxThrough && maxThrough >= through) throw new Error('NIDHI_DEPOSIT_ACCRUAL_OUT_OF_ORDER');
@@ -125,7 +145,7 @@ async function accrualForDate(tx: Tx, actor: Actor, id: string, through: string)
       })), through, quote.annualRate, terms.rounding);
   const delta = cumulative.minus(postedTotal);
   if (delta.lt(0)) throw new Error('NIDHI_DEPOSIT_ACCRUAL_ADJUSTMENT_REQUIRED');
-  return { prior, date, draft: delta.eq(0) ? null : depositAccrualDraft(id, through, delta.toFixed(2)) };
+  return delta.eq(0) ? null : depositAccrualDraft(account.id, through, delta.toFixed(2));
 }
 
 export function quoteNidhiDepositAccrual(actor: Actor, id: string, through: string) {
@@ -135,14 +155,80 @@ export function quoteNidhiDepositAccrual(actor: Actor, id: string, through: stri
   });
 }
 
-export function previewNidhiDepositAccrualForBatch(actor: Actor, id: string, through: string) {
+const accrualPageSize = 100;
+
+export type AccrualBatchAccount = {
+  id: string;
+  accountNumber: string;
+  makerId: string;
+  policyVersionId: string;
+};
+
+type AccrualPreview = AccrualBatchAccount & (
+  | { status: 'EXISTING'; amount: string }
+  | { status: 'QUOTED'; draft: ReturnType<typeof calculateAccrualDraft> }
+  | { status: 'FAILED'; error: string }
+);
+
+/** Read only one scoped page under the ledger lock. Posting revalidates each decision. */
+export function readNidhiDepositAccrualPage(actor: Actor, through: string, after?: string) {
+  const { tenantId, appType, branchId } = actor;
+  const scope = { tenantId, appType, branchId };
+  const date = sandboxLedgerBusinessDay(through);
   return runNidhiLedgerTransaction(async (tx) => {
     await lockSandboxLedger(tx, actor, 'check');
-    return (await accrualForDate(tx, actor, id, through)).draft;
+    const accounts = await tx.nidhiDepositAccount.findMany({
+      where: {
+        ...scope, status: 'active', openedOn: { lt: date }, maturityDate: { gte: date },
+        ...(after === undefined ? {} : { accountNumber: { gt: after } }),
+      },
+      orderBy: { accountNumber: 'asc' },
+      take: accrualPageSize,
+      select: {
+        id: true, accountNumber: true, makerId: true, kind: true,
+        status: true, openedOn: true, maturityDate: true, tenureMonths: true,
+        contractedAmount: true, annualRate: true, productVersionId: true, quoteHash: true,
+        productVersion: { select: { terms: true, limits: { select: { policyVersionId: true } } } },
+        contributions: {
+          where: { ...scope, valueDate: { lt: date }, event: { ...scope, reversal: { is: null } } },
+          select: { amount: true, valueDate: true },
+        },
+        accruals: {
+          where: scope,
+          select: { through: true, amount: true, eventId: true, event: { select: accrualEventSelect } },
+        },
+        accrualRevisions: {
+          where: scope,
+          select: { through: true, deltaAmount: true, revision: true, eventId: true, event: { select: accrualEventSelect } },
+          orderBy: [{ through: 'asc' }, { revision: 'asc' }],
+        },
+      },
+    });
+    const rows = accounts.map((account): AccrualPreview => {
+      const source = { id: account.id, accountNumber: account.accountNumber, makerId: account.makerId,
+        policyVersionId: account.productVersion.limits.policyVersionId };
+      try {
+        const prior = account.accruals.find((row) => row.through.getTime() === date.getTime());
+        if (prior?.event.reversal || account.accrualRevisions.some((row) => row.through.getTime() === date.getTime())) {
+          throw new Error('NIDHI_DEPOSIT_ACCRUAL_ADJUSTMENT_REQUIRED');
+        }
+        if (prior) return { ...source, status: 'EXISTING', amount: prior.amount.toFixed(2) };
+        if (!account.contributions.length) throw new Error('NIDHI_DEPOSIT_ACCRUAL_UNFUNDED');
+        const cutoffs = replayAccrualCutoffs(account.accruals, account.accrualRevisions);
+        return { ...source, status: 'QUOTED', draft: calculateAccrualDraft(account, through, account.contributions, cutoffs) };
+      } catch (error) {
+        return { ...source, status: 'FAILED', error: error instanceof Error ? error.message : 'NIDHI_ACCRUAL_BATCH_ITEM_FAILED' };
+      }
+    });
+    return { rows, next: accounts.length === accrualPageSize ? accounts.at(-1)?.accountNumber : undefined };
   });
 }
 
-export function postNidhiDepositAccrual(actor: Actor, matrix: NidhiPostingMatrix, id: string, through: string, decisionId: string) {
+export async function postNidhiDepositAccrual(actor: Actor, matrix: NidhiPostingMatrix, id: string, through: string, decisionId: string) {
+  return (await postNidhiDepositAccrualWithOutcome(actor, matrix, id, through, decisionId)).record;
+}
+
+export function postNidhiDepositAccrualWithOutcome(actor: Actor, matrix: NidhiPostingMatrix, id: string, through: string, decisionId: string) {
   const { tenantId, appType, branchId } = actor;
   return runNidhiLedgerTransaction(async (tx) => {
     await lockSandboxLedger(tx, actor);
@@ -151,10 +237,11 @@ export function postNidhiDepositAccrual(actor: Actor, matrix: NidhiPostingMatrix
     const { event } = await postNidhiSandboxEventInTx(tx, actor, matrix, { ...draft, decisionId });
     if (prior) {
       if (prior.eventId !== event.id) throw new Error('NIDHI_DEPOSIT_ACCRUAL_CONFLICT');
-      return prior;
+      return { record: prior, replayed: true };
     }
-    return tx.nidhiDepositAccrual.create({
+    const record = await tx.nidhiDepositAccrual.create({
       data: { tenantId, appType, branchId, accountId: id, through: date, amount: draft.components.interest, eventId: event.id },
     });
+    return { record, replayed: false };
   });
 }

@@ -9,6 +9,10 @@ import { requireV2DepositPublicationEvidence } from '../lib/nidhi/deposits/v2Pub
 import { canonicalLoanSchemeDraftSchema } from '../lib/nidhi/loanSchemes';
 import { evaluateLoanSchemeProposal, canonicalLoanSchemePreviewInput } from '../lib/nidhi/loanSchemePreview';
 import { readDepositCalculationVersion } from '../lib/nidhi/deposits/calculationVersion';
+import { calculateNidhiLoanV2Schedule, nidhiLoanCalculationV2Schema } from '../lib/nidhi/lendingCalculationV2';
+import { simulateNidhiLoanServicing } from '../lib/nidhi/lendingServicingPreview';
+import { previewConditionalLoanSchedule } from '../lib/nidhi/lendingConditionalPreview';
+import { checkEquivalentClosureChart, compareOrdinaryV2Closure, compareV2ClosureWithReviewedRule, resolveV2ClosureRule, v2ClosureElapsedMonths } from '../lib/nidhi/deposits/closureEvidence';
 
 const evidenceHash = 'a5'.repeat(32);
 const limit = { minimumFdMonths: 6, minimumRdMonths: 12, maximumMonths: 60, maximumRate: new Prisma.Decimal('12.5') };
@@ -143,14 +147,160 @@ test('V2 approved rate/reference evidence gate fails closed on missing or mismat
   profiles = [{ checkerId: 'check', makerId: 'make', externalDepositRateCapPct: new Prisma.Decimal('12.5'),
     externalRateSourceRef: 'verified-source', externalRateEffectiveFrom: date, externalRateEffectiveTo: new Date('2027-01-01T00:00:00Z') }];
   await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, terms, date), /APPROVED_POLICY_REFERENCES_REQUIRED/);
-  closure = { makerId: 'make', checkerId: 'check', evidenceHash, minLockInMonths: 3, noInterestBeforeMonths: 6, penaltyRateReductionPct: new Prisma.Decimal(2) };
+  closure = { makerId: 'make', checkerId: 'check', evidenceHash, minLockInMonths: 3, noInterestBeforeMonths: 6,
+    penaltyRateReductionPct: new Prisma.Decimal(2), elapsedRateScheduleJson: [{ fromMonths: 6, toMonths: 12, annualRate: '8.000000' }] };
   tax = disclosure = { makerId: 'make', checkerId: 'check' };
   await requireV2DepositPublicationEvidence(tx, actor, terms, date);
+  await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, depositProductTermsV2.parse({
+    ...base, settlementPolicy: { ...base.settlementPolicy, prematureClosure: {
+      ...base.settlementPolicy.prematureClosure, elapsedRates: [{ fromMonths: 6, toMonths: 12, annualRate: '9' }],
+    } },
+  }), date), /APPROVED_CLOSURE_EVIDENCE_REQUIRED/);
   closure = { ...closure, proposalChartJson: sourceChart };
   await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, terms, date), /CUSTOM_CLOSURE/);
   closure = { ...closure, proposalChartJson: null };
   await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, depositProductTermsV2.parse({ ...base, closureChartDraft: sourceChart }), date), /CUSTOM_CLOSURE/);
   await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, depositProductTermsV2.parse({ ...base, settlementPolicy: { ...base.settlementPolicy, evidenceHash: undefined } }), date), /APPROVED_CLOSURE_EVIDENCE_REQUIRED/);
+});
+
+test('V2 ordinary closure compares boundaries and six-decimal penalties against reviewed rule parameters', () => {
+  const closure = depositProductTermsV2.parse(base).settlementPolicy!.prematureClosure!;
+  const rule = { lockInMonths: 3, zeroInterestUntilMonths: 6, earlyClosureRatePenaltyPct: '2.000000' };
+  assert.deepEqual(compareOrdinaryV2Closure(closure, rule, 2), { status: 'LOCKED' });
+  assert.deepEqual(compareOrdinaryV2Closure(closure, rule, 3), { status: 'MATCH', annualRatePct: '0.000000' });
+  assert.deepEqual(compareOrdinaryV2Closure(closure, rule, 5), { status: 'MATCH', annualRatePct: '0.000000' });
+  assert.deepEqual(compareOrdinaryV2Closure(closure, rule, 6), { status: 'MATCH', annualRatePct: '6.000000' });
+  assert.deepEqual(compareOrdinaryV2Closure(closure, rule, 13), { status: 'MISSING_RATE' });
+  assert.deepEqual(compareOrdinaryV2Closure(closure, { ...rule, earlyClosureRatePenaltyPct: '2.000001' }, 6), { status: 'CONFLICT' });
+  assert.deepEqual(compareOrdinaryV2Closure({ ...closure, noInterestBeforeMonths: 7 }, rule, 6), { status: 'CONFLICT' });
+  assert.deepEqual(compareOrdinaryV2Closure({ ...closure, elapsedRates: [...closure.elapsedRates, ...closure.elapsedRates] }, rule, 6),
+    { status: 'MISSING_RATE' });
+  assert.equal(v2ClosureElapsedMonths('2026-02-28', '2026-05-28', 'CLAMP'), 3);
+  assert.equal(v2ClosureElapsedMonths('2026-02-28', '2026-05-28', 'PRESERVE_END'), 2);
+  assert.equal(v2ClosureElapsedMonths('2026-02-28', '2026-05-31', 'PRESERVE_END'), 3);
+  assert.deepEqual(compareV2ClosureWithReviewedRule({
+    makerId: 'maker', checkerId: 'checker', evidenceHash, minLockInMonths: 4, noInterestBeforeMonths: 7,
+    penaltyRateReductionPct: new Prisma.Decimal('2.5'), elapsedRateScheduleJson: closure.elapsedRates,
+    sourceClauseRef: 'WP29-CLAUSE-D-10', monthConvention: 'EXACT_CALENDAR_MONTH',
+  }, rule, 6), { status: 'MATCH', annualRatePct: '6.000000' });
+});
+
+test('V2 closure only binds a scoped effective professional rule with independently reviewed source evidence', async () => {
+  const scope = { tenantId: 'tenant-evidence', appType: 'microlending' };
+  const from = new Date('2026-01-01T00:00:00Z');
+  const until = new Date('2028-01-01T00:00:00Z');
+  const policy = { id: 'policy', versionCode: 'NIDHI-POLICY-1', legalEntityRef: 'CIN-REVIEWED', legalRegime: 'NIDHI',
+    appliesFrom: from, appliesUntil: until, approval: { approvedAt: from, evidenceHash },
+    sourceRegister: [{ ruleId: 'N08', url: 'https://www.mca.gov.in/Ministry/pdf/NidhiRules_01072019.pdf', reviewStatus: 'PROFESSIONALLY_REVIEWED' }] };
+  const bundle = { id: 'bundle', bundleCode: 'RULES-1', bundleDigest: evidenceHash, reviewStatus: 'PUBLISHED_PROFESSIONAL',
+    clauseRevisionIdsJson: ['clause'], effectiveFrom: from, effectiveTo: until };
+  const clause = { id: 'clause', sourceArtifactId: 'artifact', curatorId: 'curator', reviewerId: 'professional',
+    applicableCohortsJson: ['COHORT'], commandsJson: ['closeDeposit'], parameterDigest: evidenceHash,
+    parametersJson: { lockInMonths: 3, zeroInterestUntilMonths: 6, earlyClosureRatePenaltyPct: '2.00' } };
+  let clauseRows = [clause];
+  const artifact = { id: 'artifact', checksumSha256: evidenceHash, curatorId: 'curator', reviewerId: 'reviewer' };
+  let source: typeof artifact | null = artifact;
+  const rateEvidence = {
+    checkerId: 'profile-checker', makerId: 'profile-maker',
+    externalDepositRateCapPct: new Prisma.Decimal('12.50'), externalRateSourceRef: 'test-rate-source',
+    externalRateEffectiveFrom: from, externalRateEffectiveTo: until,
+  };
+  const tx = {
+    nidhiPolicyVersion: { findMany: async () => [policy] },
+    auditLog: { findMany: async () => [] },
+    appSetting: { findUnique: async () => null },
+    nidhiCompanyApplicabilityProfile: {
+      findMany: async () => [rateEvidence],
+      findFirst: async () => ({
+        id: 'profile', cohort: 'COHORT', revision: 1, operatingStatus: 'OPERATING', approvedAt: from,
+        effectiveFrom: from, effectiveTo: until, ...rateEvidence,
+      }),
+    },
+    nidhiRegulatoryBundle: {
+      findMany: async ({ where }: { where: Record<string, unknown> }) => {
+        assert.equal(where.tenantId, scope.tenantId);
+        assert.equal(where.appType, scope.appType);
+        assert.equal(where.reviewStatus, 'PUBLISHED_PROFESSIONAL');
+        if (where.legalRegime) assert.equal(where.legalRegime, 'NIDHI');
+        return [bundle];
+      },
+    },
+    nidhiStatutoryClauseRevision: { findMany: async ({ where }: { where: Record<string, unknown> }) => {
+      assert.equal(where.tenantId, scope.tenantId);
+      assert.equal(where.appType, scope.appType);
+      assert.deepEqual(where.id, { in: ['clause'] });
+      assert.equal(where.reviewStatus, 'PROFESSIONALLY_REVIEWED');
+      return clauseRows;
+    } },
+    nidhiRegulatorySourceArtifact: { findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+      assert.equal(where.tenantId, scope.tenantId);
+      assert.equal(where.verificationState, 'ARCHIVED_BYTES_VERIFIED');
+      return source;
+    } },
+    nidhiClosurePolicyRevision: { findFirst: async () => ({
+      makerId: 'maker', checkerId: 'checker', evidenceHash, minLockInMonths: 3, noInterestBeforeMonths: 6,
+      penaltyRateReductionPct: new Prisma.Decimal(2), elapsedRateScheduleJson: base.settlementPolicy.prematureClosure.elapsedRates,
+      monthConvention: 'EXACT_CALENDAR_MONTH', sourceClauseRef: 'WP29-CLAUSE-D-10',
+    }) },
+    nidhiWithholdingPolicy: { findFirst: async () => ({ makerId: 'maker', checkerId: 'checker' }) },
+    nidhiDisclosureTemplateRevision: { findFirst: async () => ({ makerId: 'maker', checkerId: 'checker' }) },
+  } as unknown as Prisma.TransactionClient;
+  const resolve = (policyId = 'policy') => resolveV2ClosureRule(tx, scope, '2026-07-01', policyId, 'WP29-CLAUSE-D-10');
+  assert.equal((await resolve())?.evidence.sourceDigest, evidenceHash);
+  assert.equal(await resolve('another-policy'), null);
+  const chart = {
+    ...sourceChart, rateInterpretation: 'NOMINAL_ANNUAL_PCT', slabMode: 'FINAL_ANNUAL_RATE',
+    boundaryConvention: 'LOWER_INCLUSIVE_UPPER_EXCLUSIVE',
+    rows: [
+      { sourceLabel: '3 to 6', fromMonths: 3, toMonths: 6, ratePct: '0.00' },
+      { sourceLabel: '6 to 12', fromMonths: 6, toMonths: 12, ratePct: '6.00' },
+    ],
+  };
+  const custom = depositProductTermsV2.parse({ ...base, closureChartDraft: chart, settlementPolicy: {
+    ...base.settlementPolicy, prematureClosure: { ...base.settlementPolicy.prematureClosure,
+      policyMode: 'CLIENT_CUSTOM_SLAB', elapsedRates: chart.rows.map(row => ({
+        fromMonths: row.fromMonths, toMonths: row.toMonths, annualRate: row.ratePct,
+      })),
+    },
+  } });
+  validateDepositTerms('FD', custom, limit, { verifyCustomClosureSeparately: true });
+  const actor = { ...scope, branchId: 'closure-branch', userId: 'checker', role: 'admin' };
+  await requireV2DepositPublicationEvidence(tx, actor, custom, new Date('2026-07-01'));
+  source = { ...artifact, reviewerId: artifact.curatorId };
+  assert.equal(await resolve(), null);
+  await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, custom, new Date('2026-07-01')),
+    /NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED/);
+  source = null;
+  assert.equal(await resolve(), null);
+  source = artifact;
+  clauseRows = [{ ...clause, parametersJson: { ...clause.parametersJson, lockInMonths: -1 } }];
+  assert.equal(await resolve(), null);
+  clauseRows = [clause, clause];
+  assert.equal(await resolve(), null);
+});
+
+test('V2 confirmed custom chart must cover the full closure window and equal reviewed ordinary rates', () => {
+  const rule = { lockInMonths: 3, zeroInterestUntilMonths: 6, earlyClosureRatePenaltyPct: '2.00' };
+  const schedule = [{ fromMonths: 6, toMonths: 12, annualRate: '8.00' }];
+  const chart = {
+    sourceLabel: 'Approved annual convention', sourceRatePct: '8.00',
+    rateInterpretation: 'NOMINAL_ANNUAL_PCT',
+    slabMode: 'FINAL_ANNUAL_RATE', boundaryConvention: 'LOWER_INCLUSIVE_UPPER_EXCLUSIVE',
+    rows: [
+      { sourceLabel: '3 to 6', fromMonths: 3, toMonths: 6, ratePct: '0.00' },
+      { sourceLabel: '6 to 12', fromMonths: 6, toMonths: 12, ratePct: '6.00' },
+    ],
+  };
+  assert.equal(checkEquivalentClosureChart(chart, schedule, rule, 12), true);
+  assert.equal(checkEquivalentClosureChart(chart, schedule, rule, 13), false);
+  assert.equal(checkEquivalentClosureChart({ ...chart, rows: chart.rows.slice(1) }, schedule, rule, 12), false);
+  assert.equal(checkEquivalentClosureChart({ ...chart, rows: [
+    { ...chart.rows[0], ratePct: '0.000001' }, chart.rows[1],
+  ] }, schedule, rule, 12), false);
+  assert.equal(checkEquivalentClosureChart({ ...chart, rows: [
+    chart.rows[0], { ...chart.rows[1], ratePct: '6.000001' },
+  ] }, schedule, rule, 12), false);
+  assert.equal(checkEquivalentClosureChart({ ...chart, rateInterpretation: 'PENDING_CLIENT_CONFIRMATION' }, schedule, rule, 12), false);
 });
 
 const loanBase = {
@@ -177,6 +327,43 @@ test('Lending V2 preview input is scheme bound and rejects rate injection and ar
   assert.equal(canonicalLoanSchemePreviewInput.safeParse({ ...input, repaymentMethod: 'FLAT' }).success, false);
 });
 
+test('Lending servicing simulation stops at cutoff and allocates effective receipts against earned interest and principal', () => {
+  const terms = nidhiLoanCalculationV2Schema.parse({
+    ...loanBase.calculationTerms, repaymentFrequency: 'MONTHLY', repaymentMethod: 'EQUAL_PRINCIPAL',
+  });
+  const schedule = calculateNidhiLoanV2Schedule(terms, {
+    startDate: '2026-04-01', principal: '10000.00', annualRatePct: '12', tenureMonths: 2,
+  });
+  const order = ['CHARGES', 'INTEREST', 'PRINCIPAL'] as const;
+  const input = {
+    accrualConvention: 'PRORATE_ANCHORED_EQUAL_MONTH_PERIOD' as const,
+    through: '2026-05-01',
+    receipts: [{ reference: 'receipt-test', amount: '1050.00', valueDate: '2026-04-16' }],
+  };
+  const result = simulateNidhiLoanServicing(schedule, [...order], input);
+  assert.equal(result.outstandingPrincipal, '9000.00');
+  assert.equal(result.earnedOrdinaryInterest, '95.00');
+  assert.equal(result.unpaidOrdinaryInterest, '45.00');
+  assert.equal(result.principalAndEarnedInterest, '9045.00');
+  assert.equal(result.authorizedPayoff, null);
+  assert.equal(result.receipts[0].interestApplied, '50.00');
+  assert.equal(result.receipts[0].unappliedAmount, '0.00');
+  const principalFirst = simulateNidhiLoanServicing(schedule, ['PRINCIPAL', 'INTEREST', 'CHARGES'], input);
+  assert.equal(principalFirst.outstandingPrincipal, '8950.00');
+  assert.equal(principalFirst.unpaidOrdinaryInterest, '94.75');
+  const excess = simulateNidhiLoanServicing(schedule, [...order], {
+    ...input, receipts: [{ ...input.receipts[0], amount: '11100.00' }],
+  });
+  assert.equal(excess.outstandingPrincipal, '0.00');
+  assert.equal(excess.unappliedReceipts, '1050.00');
+  assert.throws(() => simulateNidhiLoanServicing(schedule, [...order], { ...input, receipts: input.receipts.concat(input.receipts) }),
+    /NIDHI_LOAN_SYNTHETIC_RECEIPT_INVALID/);
+  assert.throws(() => simulateNidhiLoanServicing(schedule, [...order], { ...input, through: '2026-04-15' }),
+    /NIDHI_LOAN_SYNTHETIC_RECEIPT_INVALID/);
+  assert.throws(() => simulateNidhiLoanServicing(schedule, [...order], { ...input, through: '2026-06-02' }),
+    /NIDHI_LOAN_SERVICING_CUTOFF_UNSUPPORTED/);
+});
+
 test('Lending V2 proposal detects missing rate evidence, exact spread and company bounds without rewriting proposed values', () => {
   const proposal = { annualRatePct: '15.500001', maxLtvPct: '81', maxTenureMonths: 13, maxPrincipal: '100000',
     collateralClass: 'GOLD', companyMaxLtvPct: '75', companyMaxTenureMonths: 12, companyMaxExposure: '90000',
@@ -186,5 +373,117 @@ test('Lending V2 proposal detects missing rate evidence, exact spread and compan
   assert.ok(result.diagnostics.includes('NIDHI_STATUTORY_RATE_CAP_EXCEEDED'));
   assert.ok(result.diagnostics.includes('NIDHI_LOAN_SCHEME_EXCEEDS_TERMS_BOUNDS'));
   assert.equal(proposal.annualRatePct, '15.500001');
+  const revisedRule = evaluateLoanSchemeProposal({ ...proposal, statutoryMaxSpreadPct: '6.123456', annualRatePct: '14.123456' });
+  assert.equal(revisedRule.maximumRatePct, '14.123456');
+  assert.ok(!revisedRule.diagnostics.includes('NIDHI_STATUTORY_RATE_CAP_EXCEEDED'));
+  assert.ok(evaluateLoanSchemeProposal({ ...proposal, statutoryMaxSpreadPct: '6.123456', annualRatePct: '14.123457' })
+    .diagnostics.includes('NIDHI_STATUTORY_RATE_CAP_EXCEEDED'));
   assert.ok(evaluateLoanSchemeProposal({ ...proposal, highestOfferedDepositRatePct: null }).diagnostics.includes('NIDHI_LOAN_RATE_EVIDENCE_REQUIRED'));
+});
+
+test('Signed V2 servicing reconciles scheduled receipts and prorates across anchored months within a quarter', () => {
+  const servicing = { accrualConvention: 'PRORATE_ANCHORED_EQUAL_MONTH_PERIOD', afterMaturity: 'STOP_AT_MATURITY', charges: 'NO_CHARGES' } as const;
+  const terms = nidhiLoanCalculationV2Schema.parse({
+    ...loanBase.calculationTerms, repaymentFrequency: 'MONTHLY', repaymentMethod: 'EQUAL_PRINCIPAL',
+    rounding: 'HALF_UP', monthEnd: 'PRESERVE_END', servicing,
+  });
+  const order = ['INTEREST', 'PRINCIPAL', 'CHARGES'] as const;
+  const monthly = calculateNidhiLoanV2Schedule(terms, { startDate: '2026-01-31', principal: '100.00', annualRatePct: '10', tenureMonths: 4 });
+  assert.deepEqual(monthly.schedule.map(row => row.interestComponent), ['0.83', '0.63', '0.42', '0.21']);
+  const paid = simulateNidhiLoanServicing(monthly, [...order], {
+    accrualConvention: servicing.accrualConvention, through: '2026-06-12',
+    receipts: monthly.schedule.map(row => ({ reference: `receipt-${row.instalmentNo}`, valueDate: row.dueDate, amount: row.totalDue })),
+  });
+  assert.equal(paid.earnedOrdinaryInterest, '2.09');
+  assert.equal(paid.principalAndEarnedInterest, '0.00');
+  assert.equal(paid.unappliedReceipts, '0.00');
+  const quarterly = calculateNidhiLoanV2Schedule({ ...terms, repaymentFrequency: 'QUARTERLY' }, {
+    startDate: '2026-01-31', principal: '10000.00', annualRatePct: '12', tenureMonths: 6,
+  });
+  const interim = simulateNidhiLoanServicing(quarterly, [...order], {
+    accrualConvention: servicing.accrualConvention, through: '2026-02-28', receipts: [],
+  });
+  assert.equal(interim.earnedOrdinaryInterest, '100.00');
+});
+
+test('LN-09 actual/365 EMI reconciles a leap-year schedule and an explicit final stub', () => {
+  const loan = { principal: '10000.00', annualRatePct: '12', startDate: '2024-01-31', tenureMonths: 3 };
+  const terms = nidhiLoanCalculationV2Schema.parse({
+    ...loanBase.calculationTerms, repaymentFrequency: 'MONTHLY', monthEnd: 'PRESERVE_END',
+  });
+  const request = { kind: 'ACTUAL_365_EMI', finalStub: 'REJECT', maxFinalPaymentDifference: '0.00' } as const;
+  const order = ['CHARGES', 'INTEREST', 'PRINCIPAL'] as const;
+  const calculation = previewConditionalLoanSchedule(terms, loan, [...order], request);
+  assert.equal(calculation.regularInstalment, '3398.93');
+  assert.equal(calculation.totalPayable, '10196.79');
+  assert.deepEqual(calculation.schedule.map(row => [row.dueDate, row.interestComponent, row.closingPrincipal]), [
+    ['2024-02-29', '95.34', '6696.41'], ['2024-03-31', '68.25', '3365.73'], ['2024-04-30', '33.20', '0.00'],
+  ]);
+  assert.ok(calculation.schedule.every(row => new Prisma.Decimal(row.principalComponent).gt(0)));
+  const quarterly = { ...terms, repaymentFrequency: 'QUARTERLY' as const };
+  const fourMonths = { ...loan, tenureMonths: 4 };
+  const compare = (finalStub: 'REJECT' | 'ACTUAL_DAYS', maxFinalPaymentDifference: string) =>
+    previewConditionalLoanSchedule(quarterly, fourMonths, [...order], { ...request, finalStub, maxFinalPaymentDifference });
+  assert.throws(() => compare('REJECT', '0.01'), /NIDHI_LOAN_REPAYMENT_STUB_UNSUPPORTED/);
+  assert.throws(() => compare('ACTUAL_DAYS', '0.00'), /NIDHI_LOAN_REPAYMENT_ROUNDING_UNSUPPORTED/);
+  assert.deepEqual(compare('ACTUAL_DAYS', '0.01').schedule.map(row => [row.dueDate, row.totalDue, row.interestComponent]), [
+    ['2024-04-30', '5174.05', '295.89'], ['2024-05-31', '5174.04', '52.20'],
+  ]);
+  assert.throws(() => previewConditionalLoanSchedule(terms, { ...loan, principal: '0.01' }, [...order], request),
+    /NIDHI_LOAN_REPAYMENT_ROUNDING_UNSUPPORTED/);
+});
+
+test('LN-10 interest-only and bullet previews place principal at maturity and stay outside stored terms', () => {
+  const order = ['CHARGES', 'INTEREST', 'PRINCIPAL'] as const;
+  const loan = { principal: '10000.00', annualRatePct: '12', startDate: '2024-01-31', tenureMonths: 6 };
+  const terms = nidhiLoanCalculationV2Schema.parse(loanBase.calculationTerms);
+  const interestOnly = previewConditionalLoanSchedule(terms, loan, [...order], { kind: 'INTEREST_ONLY' });
+  assert.deepEqual(interestOnly.schedule.map(row => [row.dueDate, row.principalComponent, row.totalDue]), [
+    ['2024-04-30', '0.00', '300.00'], ['2024-07-31', '10000.00', '10300.00'],
+  ]);
+  const bullet = previewConditionalLoanSchedule(terms, loan, [...order], { kind: 'BULLET' });
+  assert.deepEqual(bullet.schedule.map(row => [row.dueDate, row.principalComponent, row.totalDue]), [
+    ['2024-07-31', '10000.00', '10600.00'],
+  ]);
+  for (const preview of [interestOnly, bullet]) {
+    assert.equal(preview.liveExecutionAllowed, false);
+    assert.equal(preview.totalPrincipal, '10000.00');
+    assert.equal(nidhiLoanCalculationV2Schema.safeParse({ ...terms, repaymentMethod: preview.kind }).success, false);
+  }
+  assert.equal(nidhiLoanCalculationV2Schema.safeParse({ ...terms, interestAccrualBasis: 'ACTUAL_365' }).success, false);
+});
+
+test('LN-19 part-payment comparison preserves the anchored calendar and original schedule', () => {
+  const servicing = { accrualConvention: 'PRORATE_ANCHORED_EQUAL_MONTH_PERIOD', afterMaturity: 'STOP_AT_MATURITY', charges: 'NO_CHARGES' } as const;
+  const terms = nidhiLoanCalculationV2Schema.parse({ ...loanBase.calculationTerms, repaymentFrequency: 'MONTHLY', servicing });
+  const loan = { principal: '10000.00', annualRatePct: '12', startDate: '2024-01-31', tenureMonths: 6 };
+  const order = ['CHARGES', 'INTEREST', 'PRINCIPAL'] as const;
+  const original = calculateNidhiLoanV2Schedule(terms, loan);
+  const earlier = structuredClone(original);
+  const cutoff = '2024-02-29';
+  const compare = (method: 'REDUCE_INSTALMENT' | 'REDUCE_TENURE', amount = '4200.00', date = cutoff) =>
+    previewConditionalLoanSchedule(terms, loan, [...order], {
+      kind: 'PART_PAYMENT', method, servicing: { accrualConvention: servicing.accrualConvention, through: date,
+        receipts: [{ reference: 'conditional-payment', valueDate: date, amount }] },
+    });
+  const smaller = compare('REDUCE_INSTALMENT');
+  const shorter = compare('REDUCE_TENURE');
+  assert.equal(smaller.regularInstalment, '1215.63');
+  assert.deepEqual(smaller.schedule.map(row => row.dueDate), original.schedule.slice(1).map(row => row.dueDate));
+  assert.deepEqual(shorter.schedule.map(row => [row.dueDate, row.totalDue, row.closingPrincipal]), [
+    ['2024-03-31', '1725.48', '4233.52'], ['2024-04-30', '1725.48', '2550.38'],
+    ['2024-05-31', '1725.48', '850.40'], ['2024-06-30', '858.90', '0.00'],
+  ]);
+  for (const recast of [smaller, shorter]) {
+    assert.equal(recast.totalPrincipal, '5900.00');
+    assert.equal(recast.schedule.at(-1)?.closingPrincipal, '0.00');
+    assert.equal(recast.liveExecutionAllowed, false);
+  }
+  assert.deepEqual(calculateNidhiLoanV2Schedule(terms, loan), earlier);
+  for (const invalid of [
+    () => compare('REDUCE_INSTALMENT', '100'),
+    () => compare('REDUCE_INSTALMENT', '10100'),
+    () => compare('REDUCE_TENURE', '1800'),
+    () => compare('REDUCE_TENURE', '4200', '2024-02-28'),
+  ]) assert.throws(invalid, /NIDHI_LOAN_PART_PAYMENT_RECAST_UNSUPPORTED/);
 });

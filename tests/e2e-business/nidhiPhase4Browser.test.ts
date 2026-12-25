@@ -1,6 +1,7 @@
 import './helpers/apiClient';
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -10,6 +11,8 @@ import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
 import prisma from '../../lib/db';
 import { buildSandboxLedgerMatrixSummary } from '../../lib/nidhi/activation';
+import { approveNidhiLendingPolicyTerms, proposeNidhiLendingPolicyTerms } from '../../lib/nidhi/lending';
+import { en } from '../../i18n/en';
 import {
   NIDHI_CUSTOMER_APP_PATH,
   NIDHI_CUSTOMER_COMPANY_SETUP_PATH,
@@ -21,7 +24,7 @@ import { seedPhase2TenantWithCompletedPhase1 } from './helpers/phase2TestSeed';
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test') as typeof import('@playwright/test');
 
-const SHOT_DIR = join(process.cwd(), 'docs', 'NidhiCore_Phase4', 'evidence', 'screenshots');
+const SHOT_DIR = process.env.NIDHI_PHASE4_SCREENSHOT_DIR ?? join(process.cwd(), 'docs', 'NidhiCore_Phase4', 'evidence', 'screenshots');
 
 async function gotoStable(page: Page, url: string) {
   try {
@@ -118,6 +121,12 @@ test('NidhiCore Phase 4 Chromium Maker/Checker & Multi-Viewport Browser E2E Suit
   const { password: pw, maker, checker } = ctx;
   const { sha256 } = buildSandboxLedgerMatrixSummary();
   process.env.NIDHI_SANDBOX_LEDGER_MATRIX_SHA256 = sha256;
+  const evidenceHash = createHash('sha256').update('phase4-browser-lending-terms').digest('hex');
+  const terms = await proposeNidhiLendingPolicyTerms(ctx.makerActor, {
+    policyVersionId: ctx.baseline.activePol.id, collateralClass: 'GOLD', maxLtvPct: '75.00', maxTenureMonths: 12,
+    maxRateSpreadPct: '6.00', memberExposureCap: '200000.00', maxValuationAgeDays: 30, evidenceHash,
+  });
+  await approveNidhiLendingPolicyTerms(ctx.checkerActor, terms.id, evidenceHash);
 
   const distDir = mkdtempSync('.next-nidhi-ph4-e2e-');
   const testConfig = join(distDir, 'tsconfig.json');
@@ -172,17 +181,28 @@ test('NidhiCore Phase 4 Chromium Maker/Checker & Multi-Viewport Browser E2E Suit
     // 1. Phase 4 Setup Readiness & Catalogue (P4-S01/S02)
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=4`);
     await page.waitForSelector('[data-phase4-hydrated="1"]', { timeout: 60_000 });
-    await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-1440.png'), fullPage: true });
+    await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-1440.png'), fullPage: true, caret: 'initial' });
 
     // 2. Deposits -> Savings Workspace (P4-S17..S20)
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?tab=savings`);
     await page.waitForSelector('h2', { timeout: 60_000 });
-    await page.screenshot({ path: join(SHOT_DIR, 'phase4-savings-1440.png'), fullPage: true });
+    await page.screenshot({ path: join(SHOT_DIR, 'phase4-savings-1440.png'), fullPage: true, caret: 'initial' });
 
     // 3. Secured Lending (P4-S21..S27)
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_LENDING_PATH}`);
     await page.waitForSelector('h1', { timeout: 60_000 });
-    await page.screenshot({ path: join(SHOT_DIR, 'phase4-lending-1440.png'), fullPage: true });
+    await page.screenshot({ path: join(SHOT_DIR, 'phase4-lending-1440.png'), fullPage: true, caret: 'initial' });
+    assert.equal(await page.getByRole('button', { name: en.nidhi.uiV2SanctionLoan, exact: true }).count(), 0);
+    await page.getByRole('tab', { name: new RegExp(en.nidhi.lendingTermsTitle) }).click();
+    await page.getByRole('button', { name: en.nidhi.uiLoanSchemeV2, exact: true }).click();
+    const schemeDialog = page.getByRole('dialog', { name: en.nidhi.uiLoanSchemeV2, exact: true });
+    const servicing = schemeDialog.getByRole('checkbox', { name: en.nidhi.uiV2SignedServicing });
+    assert.equal(await servicing.isChecked(), false);
+    await servicing.check();
+    assert.equal(await servicing.isChecked(), true);
+    await page.screenshot({ path: join(SHOT_DIR, 'phase4-v2-scheme-servicing-1440.png'), caret: 'initial' });
+    await page.keyboard.press('Escape');
+    await schemeDialog.waitFor({ state: 'hidden' });
 
     // 4. Mobile 360px overflow check on Phase 4 Setup
     await page.setViewportSize({ width: 360, height: 800 });
@@ -190,13 +210,46 @@ test('NidhiCore Phase 4 Chromium Maker/Checker & Multi-Viewport Browser E2E Suit
     await page.waitForSelector('[data-phase4-hydrated="1"]', { timeout: 60_000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 2, `Horizontal overflow at 360px: ${overflow}px`);
-    await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-360.png'), fullPage: true });
+    await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-360.png'), fullPage: true, caret: 'initial' });
 
     // Also test 1024px tablet viewport on Phase 4 Setup
     await page.setViewportSize({ width: 1024, height: 768 });
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=4`);
     await page.waitForSelector('[data-phase4-hydrated="1"]', { timeout: 60_000 });
-    await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-1024.png'), fullPage: true });
+    await page.screenshot({ path: join(SHOT_DIR, 'phase4-readiness-1024.png'), fullPage: true, caret: 'initial' });
+
+    for (const width of [1024, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      const workspaceLinks = page.getByRole('link', { name: en.nidhi.ph4OpenWorkspaceBtn, exact: true });
+      await workspaceLinks.first().waitFor();
+      const splitWords = await workspaceLinks.evaluateAll(links => links.flatMap(link => {
+        const label = link.querySelector('.nidhi-action__label')?.firstChild;
+        if (!label?.textContent) return [];
+        return [...label.textContent.matchAll(/\S+/g)].filter(match => {
+          const range = document.createRange();
+          range.setStart(label, match.index);
+          range.setEnd(label, match.index + match[0].length);
+          return range.getClientRects().length > 1;
+        }).map(match => match[0]);
+      }));
+      assert.deepEqual(splitWords, [], `Workspace link splits a word at ${width}px`);
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByTestId('topbar-guided-tour-btn').click();
+    const dock = page.getByTestId('tour-docked-card');
+    await dock.getByRole('button', { name: en.nidhi.tour.minimizeBtn }).click();
+    const resume = page.locator('#topbar').getByTestId('tour-resume-pill');
+    await resume.waitFor();
+    for (const path of [NIDHI_CUSTOMER_DEPOSITS_PATH + '?tab=reports', NIDHI_CUSTOMER_LENDING_PATH]) {
+      await gotoStable(page, origin + path);
+      await resume.waitFor();
+      assert.equal(await resume.evaluate(button => getComputedStyle(button.parentElement!).position), 'static');
+    }
+    await resume.click();
+    await dock.waitFor();
+    await dock.getByTestId('tour-close-btn').click();
+    await dock.waitFor({ state: 'hidden' });
 
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join('; ')}`);
     assert.equal(server5xx.length, 0, `Server 5xx errors: ${server5xx.join('; ')}`);

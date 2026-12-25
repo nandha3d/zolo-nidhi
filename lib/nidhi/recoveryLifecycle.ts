@@ -4,6 +4,8 @@ import { lockSandboxLedger, runNidhiLedgerTransaction } from '@/lib/accounting/n
 import { formatBusinessDate } from '@/lib/businessTime';
 import prisma from '@/lib/db';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
+import { assertLegacyLoanServicing, readV2LoanContract } from './loanV2Contract';
+import { readV2LoanEconomics } from './loanV2Servicing';
 import type { NidhiPolicyActor } from './policyStore';
 import {
   buildExportArtifactDigest,
@@ -93,12 +95,11 @@ export async function recordLoanClassificationRun(
 
   return runNidhiLedgerTransaction(async (tx) => {
     await lockSandboxLedger(tx, actor, parsed.overrideClass ? 'make' : 'check');
+    const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
     const loan = await tx.loan.findFirst({
       where: {
         id: parsed.loanId,
-        tenantId: actor.tenantId,
-        appType: actor.appType,
-        branchId: actor.branchId,
+        ...scope,
       },
       select: { id: true, loanCode: true, lastNpaReviewDate: true, status: true, deletedAt: true },
     });
@@ -106,10 +107,12 @@ export async function recordLoanClassificationRun(
 
     const key = `nidhi_rec_class:${loan.id}:${parsed.asOfDate}`;
     let daysPastDue = parsed.daysPastDue;
+    const secured = await tx.nidhiSecuredLoan.findFirst({
+      where: { ...scope, loanId: loan.id, schemeVersionId: { not: null } },
+    });
     if (options?.deriveCurrent) {
-      const date = new Date(`${parsed.asOfDate}T00:00:00.000Z`);
       if (parsed.asOfDate !== formatBusinessDate(new Date()) || parsed.overrideClass ||
-        loan.deletedAt || !['active', 'npa'].includes(loan.status) ||
+        loan.deletedAt || !['active', 'npa', ...(secured ? ['overdue'] : [])].includes(loan.status) ||
         (loan.lastNpaReviewDate && formatBusinessDate(loan.lastNpaReviewDate) > parsed.asOfDate)) {
         throw new Error('NIDHI_SCHEDULED_CLASSIFICATION_DATE_OR_LOAN_INVALID');
       }
@@ -117,6 +120,25 @@ export async function recordLoanClassificationRun(
         where: { tenantId_key: { tenantId: actor.tenantId, key }, group: REC_CLASS_GROUP },
       });
       if (prior) return JSON.parse(prior.value) as ClassificationHistoryRecord;
+    }
+    const date = new Date(`${parsed.asOfDate}T00:00:00.000Z`);
+    if (secured) {
+      if (loan.deletedAt || date > new Date(`${formatBusinessDate(new Date())}T00:00:00.000Z`)) {
+        throw new Error('NIDHI_SCHEDULED_CLASSIFICATION_DATE_OR_LOAN_INVALID');
+      }
+      const events = await tx.nidhiFinancialEvent.findMany({
+        where: { ...scope, subjectRef: loan.id, businessDate: { lte: date },
+          OR: [{ reversal: { is: null } }, { reversal: { is: { ...scope, businessDate: { gt: date } } } }],
+          AND: [{ OR: [{ kind: 'loan_v2_bank_receipt' }, { kind: 'loan_funded', id: secured.fundingEventId ?? '' }] }] },
+        orderBy: { sequence: 'asc' },
+        select: { id: true, businessDate: true, allocation: true, kind: true },
+      });
+      if (!events.some(event => event.id === secured.fundingEventId)) throw new Error('NIDHI_LOAN_V2_RECONCILIATION_REQUIRED');
+      const receipts = events.filter(event => event.kind === 'loan_v2_bank_receipt')
+        .map(event => ({ ...event, valueDate: event.businessDate.toISOString().slice(0, 10) }));
+      const signed = readV2LoanContract(scope, secured);
+      daysPastDue = (await readV2LoanEconomics(tx, scope, loan.id, secured.quoteHash, signed, parsed.asOfDate, receipts)).daysPastDue;
+    } else if (options?.deriveCurrent) {
       const oldest = await tx.instalment.findFirst({
         where: {
           loanId: loan.id, loan: { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId },
@@ -376,6 +398,7 @@ export async function proposeOtsSettlement(
   const parsed = otsSettlementSchema.parse(input);
   return runNidhiLedgerTransaction(async (tx) => {
     await lockSandboxLedger(tx, actor, 'make');
+    await assertLegacyLoanServicing(tx, actor, parsed.loanId);
     const loan = await tx.loan.findFirst({
       where: {
         id: parsed.loanId,
@@ -425,6 +448,7 @@ export async function approveOtsSettlement(actor: Actor, approvalId: string) {
     }
 
     const payload = otsSettlementSchema.parse(JSON.parse(approval.reviewNote));
+    await assertLegacyLoanServicing(tx, actor, payload.loanId);
     const closedAt = new Date();
     await tx.loan.updateMany({
       where: { id: payload.loanId, tenantId: actor.tenantId, branchId: actor.branchId },

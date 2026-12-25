@@ -1,0 +1,148 @@
+{
+  "branch": "feature/nidhi-phase5-operational-readiness",
+  "baselineSha": "9e8dcb3f",
+  "targetCommitNote": "f3ce7a69+",
+  "businessDate": "2026-12-25",
+  "productionFinancialExecution": false,
+  "liveEndpointAttempts": 0,
+  "ledgerSummary": {
+    "beforeDebitCredit": {
+      "debit": "0.00",
+      "credit": "0.00"
+    },
+    "afterDebitCredit": {
+      "debit": "124200.00",
+      "credit": "124200.00"
+    },
+    "deltaTurnover": "124200.00",
+    "balanced": true
+  },
+  "journeys": {
+    "J01": {
+      "status": "PASS",
+      "summary": "13-gate readiness, manual close blocker guard, mandatory N/A guard, and servicing vs origination separation verified"
+    },
+    "J04": {
+      "status": "PASS",
+      "summary": "Preserved 15 shares/INR 150 baseline, allotted +10 shares/INR 100 -> 25/INR 250 with distinct certificate"
+    },
+    "J05": {
+      "status": "PASS",
+      "summary": "Simulated FD payment recovered, matched to independently confirmed bank evidence, posted once and reconciled"
+    },
+    "J06": {
+      "status": "PASS",
+      "summary": "RD Rs.1,000x12 quoted with two Rs.1,000 receipts posted & equal-month +15 variance checked separately"
+    },
+    "J07": {
+      "status": "PASS",
+      "summary": "Savings Rs.5,000 opening, Rs.500 hold (4,500 avail), Rs.2,000 bank withdrawal -> Rs.3,000 closing verified"
+    },
+    "J08": {
+      "status": "PASS",
+      "summary": "Gold loan Rs.60,000 disbursed + Rs.5,000 principal repaid (Rs.55,000 bal) + interest-first 600/5,600 & 550 checks"
+    },
+    "J03": {
+      "status": "PASS",
+      "summary": "All 15 SB-01..SB-15 contract scenarios PASS with 0 live network calls"
+    },
+    "J09": {
+      "status": "PASS",
+      "summary": "SB-14 overdue disposal governance & shortfall/surplus path verified"
+    },
+    "J10": {
+      "status": "PASS",
+      "summary": "Teller open/close cash equation & UNKNOWN_PAYMENT_PENDING_RECONCILIATION hold verified"
+    },
+    "J11": {
+      "status": "PASS",
+      "summary": "Atomic day close, delayed post-close callback bookingDate!=valueDate & scoped CSV reports verified"
+    },
+    "J02": {
+      "status": "PASS",
+      "summary": "Release manifest parity, no-prod-toggle triggers, UAT append-only & revocation verified"
+    },
+    "J12": {
+      "status": "PASS",
+      "summary": "Immutability triggers, self-approval blocks, 0 live network calls & report audit verified"
+    }
+  },
+  "sbOutcomes": {
+    "SB_01_EXACT_INBOUND": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_02_EXACT_OUTBOUND_DEDUP": {
+      "status": "PASS",
+      "steps": 2,
+      "externalCalls": 0
+    },
+    "SB_03_TIMEOUT_UNKNOWN_RECOVERY": {
+      "status": "PASS",
+      "steps": 4,
+      "externalCalls": 0
+    },
+    "SB_04_DUPLICATE_CONFLICT_CALLBACK": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_05_OUT_OF_ORDER_NO_REGRESSION": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_06_FAILURE_SAFE_RETRY": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_07_NEGATIVE_SECURITY_SCOPE": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_08_CRASH_BEFORE_GL_RECOVERY": {
+      "status": "PASS",
+      "steps": 4,
+      "externalCalls": 0
+    },
+    "SB_09_CRASH_AFTER_GL_DOC_RETRY": {
+      "status": "PASS",
+      "steps": 2,
+      "externalCalls": 0
+    },
+    "SB_10_COMPETING_STATEMENT_MATCH": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_11_MODE_ISOLATION_NETWORK_SPY": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_12_UNKNOWN_DAY_CLOSE_HOLD": {
+      "status": "PASS",
+      "steps": 4,
+      "externalCalls": 0
+    },
+    "SB_13_RD_LATE_MISSED_REVERSAL": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_14_OVERDUE_LOAN_DISPOSAL": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    },
+    "SB_15_FD_MATURITY_RENEWAL_DEST": {
+      "status": "PASS",
+      "steps": 1,
+      "externalCalls": 0
+    }
+  },
+  "randomTag": "86bdfea6"
+}

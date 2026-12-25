@@ -1,4 +1,5 @@
 import './helpers/apiClient';
+import { seedSyntheticDepositCompliance } from './helpers/policyFixtures';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -136,6 +137,7 @@ test('NidhiCore Financial Sandbox Framework DB Suite — All 23 Remaining Accept
   process.env.NIDHI_SANDBOX_LEDGER_MATRIX_SHA256 = sha256;
 
   const openDateObj = new Date(`${openDay}T00:00:00.000Z`);
+  await seedSyntheticDepositCompliance(makerActor, checkerActor, openDateObj);
   await prisma.$transaction(async (tx) => {
     for (const d of [
       openDay,

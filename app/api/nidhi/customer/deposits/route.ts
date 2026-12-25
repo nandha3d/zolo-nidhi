@@ -1,12 +1,16 @@
+import { claimTaxReallocationDecision, claimTaxReallocationList, claimTaxReallocationProposal, decideClaimTaxReallocation,
+  listClaimTaxReallocations, submitClaimTaxReallocation } from '@/lib/nidhi/deposits/claimTaxReallocation';
+import { decideLegacyTaxReview, legacyTaxDecision, legacyTaxList, legacyTaxProposal, listLegacyTaxReviews,
+  submitLegacyTaxReview } from '@/lib/nidhi/deposits/legacyTaxReview';
 import { z } from 'zod';
 import { depositSchemePreviewInput, previewDepositScheme } from '@/lib/nidhi/deposits/schemePreview';
+import { legacyPayoutReviewInput, reviewLegacyCompoundPayouts } from '@/lib/nidhi/deposits/legacyPayoutReview';
 import { fail, ok } from '@/lib/api/v1-envelope';
 import prisma from '@/lib/db';
-import { nidhiPostingIntentRef, reverseNidhiSandboxEventInTx, runNidhiLedgerTransaction, sandboxLedgerBusinessDay } from '@/lib/accounting/nidhiLedger';
+import { nidhiPostingIntentRef, reverseNidhiSandboxEventInTx, runNidhiLedgerTransaction } from '@/lib/accounting/nidhiLedger';
 import { buildSandboxLedgerMatrixSummary } from '@/lib/nidhi/activation';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from '@/lib/nidhi/approvalIntent';
 import { recordSandboxPolicyDecision } from '@/lib/nidhi/policyStore';
-import { previewNidhiDepositAccrualForBatch } from '@/lib/nidhi/deposits/accrual';
 import { runNidhiDepositAccrualBatch } from '@/lib/nidhi/deposits/accrualBatch';
 import { getNidhiCustomerDepositsData, quoteNidhiCustomerDeposit } from '@/lib/nidhi/customerDeposits';
 import { formatCsvRows, withNidhiDemoCsvWatermark } from '@/lib/nidhi/demoGuards';
@@ -33,6 +37,7 @@ import {
   submitDepositApplicationWithWorkflow,
 } from '@/lib/nidhi/deposits/applicationLifecycle';
 import { reviewDepositChartImport, stageChartImportSchema, stageDepositChartImport } from '@/lib/nidhi/deposits/chartImport';
+import { proposeV2DeathClaim, proposeV2DeathClaimSchema, reviewV2DeathClaim, reviewV2DeathClaimSchema } from '@/lib/nidhi/deposits/deathClaimsV2';
 import {
   approveLegacyDepositMigrationBatch,
   dryRunLegacyDepositMigration,
@@ -105,6 +110,7 @@ import {
   settlementTypeSchema,
   settleNidhiMaturityPayout,
   settleNidhiUnclaimedMaturity,
+  findV2DeathClaimForSettlement,
 } from '@/lib/nidhi/deposits/settlement';
 import { deceasedClaimSpecialRuleSchema } from '@/lib/nidhi/membership/shareClaimsRules';
 import { depositKind, depositMonths, depositRate, depositTerms } from '@/lib/nidhi/deposits/terms';
@@ -113,6 +119,13 @@ import { getNidhiCustomerProfile } from '@/lib/nidhi/edition';
 
 const commandSchema = z.discriminatedUnion('command', [
   z.object({ command: z.literal('previewDepositScheme'), input: depositSchemePreviewInput }).strict(),
+  z.object({ command: z.literal('listClaimTaxReallocations'), input: claimTaxReallocationList }).strict(),
+  z.object({ command: z.literal('submitClaimTaxReallocation'), input: claimTaxReallocationProposal }).strict(),
+  z.object({ command: z.literal('decideClaimTaxReallocation'), input: claimTaxReallocationDecision }).strict(),
+  z.object({ command: z.literal('listLegacyTaxReviews'), input: legacyTaxList }).strict(),
+  z.object({ command: z.literal('submitLegacyTaxReview'), input: legacyTaxProposal }).strict(),
+  z.object({ command: z.literal('decideLegacyTaxReview'), input: legacyTaxDecision }).strict(),
+  z.object({ command: z.literal('reviewLegacyCompoundPayouts'), input: legacyPayoutReviewInput }).strict(),
   z.object({ command: z.literal('proposeDepositLimits'), limits: depositLimitsInputSchema }).strict(),
   z.object({ command: z.literal('approveDepositLimits'), limitsId: nidhiReference, decisionId: nidhiReference.optional(), workflowRequestId: nidhiReference.optional() }).strict(),
   z.object({ command: z.literal('proposeDepositProduct'), version: depositProductVersionInputSchema }).strict(),
@@ -198,6 +211,8 @@ const commandSchema = z.discriminatedUnion('command', [
     adjustmentDecisionId: nidhiReference.optional(),
     workflowRequestId: nidhiReference.optional(),
   }).strict(),
+  proposeV2DeathClaimSchema.extend({ command: z.literal('proposeV2DeathClaim') }).strict(),
+  reviewV2DeathClaimSchema.extend({ command: z.literal('reviewV2DeathClaim') }).strict(),
   z.object({
     command: z.literal('quoteSettlement'),
     accountId: nidhiReference,
@@ -211,6 +226,7 @@ const commandSchema = z.discriminatedUnion('command', [
     claimantName: z.string().trim().min(2).max(191).optional(),
     claimantRelation: z.string().trim().min(2).max(64).optional(),
     legalApprovalRef: nidhiReference.optional(),
+    deathClaimId: nidhiReference.optional(),
     specialInterestRule: deceasedClaimSpecialRuleSchema.optional(),
   }).strict(),
   z.object({
@@ -509,9 +525,9 @@ const commandSchema = z.discriminatedUnion('command', [
   }).strict(),
 ]);
 
-const READ_COMMANDS = new Set(['previewDepositScheme', 'quoteDeposit', 'listMaturities', 'getRdScheduleStatus']);
+const READ_COMMANDS = new Set(['listClaimTaxReallocations', 'listLegacyTaxReviews', 'previewDepositScheme', 'reviewLegacyCompoundPayouts', 'quoteDeposit', 'listMaturities', 'getRdScheduleStatus']);
 const MAKER_COMMANDS = new Set([
-  'applyDeposit', 'quoteRdReceipt', 'quoteAccrualCorrection', 'quoteSettlement',
+  'applyDeposit', 'quoteRdReceipt', 'quoteAccrualCorrection', 'quoteSettlement', 'proposeV2DeathClaim',
   'proposeDepositLimits', 'proposeDepositProduct', 'draftProductFromVersion',
   'proposeDepositProductRetirement', 'proposeLoanScheme', 'proposeLoanSchemeRetirement',
   'proposeRdReschedule', 'openSavingsAccount', 'postSavingsDeposit',
@@ -521,6 +537,8 @@ const MAKER_COMMANDS = new Set([
   'dryRunLegacyMigration',
   'saveSavingsSchemeDraft',
   'submitSavingsSchemeVersion',
+  'submitLegacyTaxReview',
+  'submitClaimTaxReallocation',
 ]);
 
 function withNoStore(res: Response) {
@@ -753,6 +771,16 @@ export async function POST(request: Request) {
     if (input.command === 'previewDepositScheme') {
       return withNoStore(ok(await previewDepositScheme(actor, input.input)));
     }
+    if (input.command === 'listClaimTaxReallocations') return withNoStore(ok(await listClaimTaxReallocations(actor, input.input)));
+    if (input.command === 'submitClaimTaxReallocation') return withNoStore(ok(await submitClaimTaxReallocation(actor, input.input)));
+    if (input.command === 'decideClaimTaxReallocation') return withNoStore(ok(await decideClaimTaxReallocation(actor, input.input)));
+    if (input.command === 'listLegacyTaxReviews') return withNoStore(ok(await listLegacyTaxReviews(actor, input.input)));
+    if (input.command === 'submitLegacyTaxReview') return withNoStore(ok(await submitLegacyTaxReview(actor, input.input)));
+    if (input.command === 'decideLegacyTaxReview') return withNoStore(ok(await decideLegacyTaxReview(actor, input.input)));
+    if (input.command === 'reviewLegacyCompoundPayouts') {
+      if (reviewer !== 'checker') return withNoStore(fail('NIDHI_CHECKER_AUTHORITY_REQUIRED', 403));
+      return withNoStore(ok(await reviewLegacyCompoundPayouts(actor, input.input)));
+    }
     if (input.command === 'quoteDeposit') {
       const { command: _cmd, ...rest } = input;
       void _cmd;
@@ -938,6 +966,16 @@ export async function POST(request: Request) {
       });
       return withNoStore(ok({ id: res.correction.id, status: res.correction.status, replayed: res.replayed }));
     }
+    if (input.command === 'proposeV2DeathClaim') {
+      const { command: _cmd, ...proof } = input;
+      void _cmd;
+      const claim = await proposeV2DeathClaim(actor, proof);
+      return withNoStore(ok({ id: claim.id, status: claim.status }));
+    }
+    if (input.command === 'reviewV2DeathClaim') {
+      const claim = await reviewV2DeathClaim(actor, { claimId: input.claimId, action: input.action, notes: input.notes });
+      return withNoStore(ok({ id: claim.id, status: claim.status }));
+    }
     if (input.command === 'quoteSettlement') {
       const { command: _cmd, evidenceArtifactId, evidenceHash: rawHash, ...rest } = input;
       void _cmd;
@@ -948,6 +986,7 @@ export async function POST(request: Request) {
         status: settlement.status,
         quoteHash: settlement.quoteHash,
         netPayable: settlement.netPayable.toFixed(2),
+        ...(rest.deathClaimId ? { reviewReason: settlement.reviewReason } : {}),
       }));
     }
     if (input.command === 'executeSettlement') {
@@ -955,7 +994,7 @@ export async function POST(request: Request) {
       void _cmd;
       const settlementRow = await prisma.nidhiDepositSettlement.findFirstOrThrow({
         where: { id: rest.settlementId, tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId },
-        select: { accountId: true },
+        select: { accountId: true, deathClaimId: true },
       });
       const decisionId = await resolveDecisionIdForOperation(actor, {
         decisionId: rawDecisionId,
@@ -968,6 +1007,7 @@ export async function POST(request: Request) {
         decisionId: rawApprovalDecisionId,
         operationKind: 'settlementLiability',
         subjectRef: settlementRow.accountId,
+        ...(settlementRow.deathClaimId ? { expectedTarget: { settlementId: rest.settlementId, businessDate: rest.businessDate, postingKind: 'matured' } } : {}),
       });
       const unclaimedDecisionId = rest.unclaimed
         ? await resolveDecisionIdForOperation(actor, {
@@ -986,18 +1026,27 @@ export async function POST(request: Request) {
         requestId: workflowRequestId,
         policyDecisionId: decisionId,
         operationKind: 'approveSettlement',
-        subjectRef: rest.settlementId,
+        subjectRef: settlementRow.accountId,
+        ...(settlementRow.deathClaimId ? { financialEventId: res.settlement.liabilityEventId } : {}),
+      });
+      if (settlementRow.deathClaimId) await markWorkflowExecuted(actor, {
+        policyDecisionId: approvalDecisionId, financialEventId: res.settlement.liabilityEventId,
       });
       return withNoStore(ok({ id: res.settlement.id, status: res.settlement.status, replayed: res.replayed }));
     }
     if (input.command === 'settleMaturityPayout') {
       const { command: _cmd, workflowRequestId, decisionId: rawDecisionId, ...rest } = input;
       void _cmd;
+      const death = await prisma.nidhiDepositSettlement.findFirst({
+        where: { id: rest.settlementId, tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId },
+      });
+      const claimId = death && await findV2DeathClaimForSettlement(prisma, actor, death);
       const decisionId = await resolveDecisionIdForOperation(actor, {
         decisionId: rawDecisionId,
         workflowRequestId,
         operationKind: 'maturityPayout',
-        expectedTarget: { settlementId: rest.settlementId },
+        expectedTarget: { settlementId: rest.settlementId, ...(claimId
+          ? { settlementLineId: rest.settlementLineId, businessDate: rest.businessDate } : {}) },
       });
       const res = await settleNidhiMaturityPayout(actor, matrix, { ...rest, decisionId });
       await markWorkflowExecuted(actor, {
@@ -1005,6 +1054,7 @@ export async function POST(request: Request) {
         policyDecisionId: decisionId,
         operationKind: 'maturityPayout',
         subjectRef: rest.settlementId,
+        ...(claimId ? { financialEventId: res.payoutEventId } : {}),
       });
       return withNoStore(ok({ id: res.settlement.id, status: res.settlement.status, replayed: res.replayed }));
     }
@@ -1212,50 +1262,37 @@ export async function POST(request: Request) {
       })));
     }
     if (input.command === 'runDepositAccrualBatch') {
-      let accountDecisions = input.accountDecisions ? { ...input.accountDecisions } : undefined;
-      if (!input.dryRun && !accountDecisions) {
-        const throughDate = sandboxLedgerBusinessDay(input.through);
-        const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
-        const activeAccounts = await prisma.nidhiDepositAccount.findMany({
-          where: { ...scope, status: 'active', openedOn: { lt: throughDate }, maturityDate: { gte: throughDate } },
-          select: { id: true, makerId: true, productVersion: { select: { limits: { select: { policyVersionId: true } } } } },
-        });
-        const resolvedMap: Record<string, string> = {};
-        for (const acc of activeAccounts) {
-          const draft = await previewNidhiDepositAccrualForBatch(actor, acc.id, input.through).catch(() => null);
-          if (!draft) continue;
-          const makerUser = await prisma.user.findUnique({ where: { id: acc.makerId }, select: { role: true } });
-          const makerActorForAcc = { ...actor, userId: acc.makerId, role: makerUser?.role ?? 'admin' };
-          const intentRef = nidhiPostingIntentRef(makerActorForAcc, matrix, draft);
-          const dec = await recordSandboxPolicyDecision(
-            makerActorForAcc,
-            {
-              decisionRef: intentRef,
-              command: 'payInterest',
-              subjectRef: draft.subjectRef,
-              facts: {
-                tenantId: actor.tenantId,
-                appType: actor.appType,
-                branchId: actor.branchId,
-                ref: `accrual-${acc.id}-${input.through}`,
-                command: 'payInterest',
-                subjectId: draft.subjectRef,
-                policyVersionId: acc.productVersion.limits.policyVersionId,
-                observedAt: new Date(),
-                validUntil: new Date(Date.now() + 86_400_000),
-                existingObligation: true,
-                rules: { N01: 'PASS', N02: 'PASS', N03: 'PASS', N05: 'PASS', N06: 'PASS', N12: 'PASS', N13: 'PASS' },
-              },
-            },
-          );
-          resolvedMap[acc.id] = dec.id;
-        }
-        accountDecisions = resolvedMap;
-      }
       return withNoStore(ok(await runNidhiDepositAccrualBatch(actor, matrix, {
         through: input.through,
         dryRun: input.dryRun,
-        accountDecisions,
+        accountDecisions: input.accountDecisions,
+        resolveDecision: input.accountDecisions ? undefined : async (account, draft) => {
+          const maker = await prisma.user.findFirst({
+            where: { id: account.makerId, tenantId: actor.tenantId, appType: actor.appType, status: 'active', deletedAt: null },
+            select: { role: true },
+          });
+          if (!maker) throw new Error('NIDHI_LEDGER_POLICY_REQUIRED');
+          const makerActor = { ...actor, userId: account.makerId, role: maker.role };
+          const decision = await recordSandboxPolicyDecision(makerActor, {
+            decisionRef: nidhiPostingIntentRef(makerActor, matrix, draft),
+            command: 'payInterest',
+            subjectRef: draft.subjectRef,
+            facts: {
+              tenantId: actor.tenantId,
+              appType: actor.appType,
+              branchId: actor.branchId,
+              ref: ['accrual', account.id, input.through].join('-'),
+              command: 'payInterest',
+              subjectId: draft.subjectRef,
+              policyVersionId: account.policyVersionId,
+              observedAt: new Date(),
+              validUntil: new Date(Date.now() + 86_400_000),
+              existingObligation: true,
+              rules: { N01: 'PASS', N02: 'PASS', N03: 'PASS', N05: 'PASS', N06: 'PASS', N12: 'PASS', N13: 'PASS' },
+            },
+          });
+          return decision.id;
+        },
       })));
     }
     const { command: _cmd, workflowRequestId, evidenceArtifactId, newEvidenceHash: rawNewHash, approvalDecisionId: rawApprovalDec, liabilityDecisionId: rawLiabDec, renewalDecisionId: rawRenewDec, ...renewRest } = input;
@@ -1306,6 +1343,6 @@ export async function POST(request: Request) {
     }));
   } catch (err) {
     const code = err instanceof Error ? err.message : 'NIDHI_DEPOSIT_COMMAND_FAILED';
-    return withNoStore(fail(code, code.startsWith('NIDHI_') ? 400 : 500));
+    return withNoStore(fail(code, code === 'NIDHI_CLAIM_TAX_REALLOCATION_NOT_FOUND' ? 404 : code.startsWith('NIDHI_') ? 400 : 500));
   }
 }

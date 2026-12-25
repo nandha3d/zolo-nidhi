@@ -112,13 +112,14 @@ test('§19 Safety 8: Scenario Studio accessed in production -> Rejected', () => 
   );
 });
 
-test('§19 Safety 9: Production adapter unavailable -> Fail closed, zero fallback to sandbox', async () => {
+test('§19 Safety 9: Production payment and bank adapters fail closed with no sandbox fallback', async () => {
   const prodBundle = resolveFinancialExecutionContext({ env: VALID_PROD_ENV });
+  const actor = { userId: 'u1', tenantId: 't1', appType: 'microlending', branchId: 'b1', role: 'admin' };
   assert.equal(prodBundle.executionMode, 'PRODUCTION');
   await assert.rejects(
     () =>
       prodBundle.paymentGateway.initiateIntent(
-        { userId: 'u1', tenantId: 't1', appType: 'microlending', branchId: 'b1' },
+        actor,
         {
           idempotencyKey: 'k1',
           productKind: 'FD',
@@ -129,6 +130,29 @@ test('§19 Safety 9: Production adapter unavailable -> Fail closed, zero fallbac
         },
       ),
     /NIDHI_PROD_ADAPTER_UNAVAILABLE:PAYMENT_GATEWAY/,
+  );
+
+  assert.equal(prodBundle.paymentGateway.adapterKind, 'PRODUCTION');
+  assert.equal(prodBundle.bankSettlement.adapterKind, 'PRODUCTION');
+  await assert.rejects(
+    () => prodBundle.paymentGateway.queryIntentStatus(actor, 'provider-ref'),
+    /NIDHI_PROD_ADAPTER_UNAVAILABLE:PAYMENT_GATEWAY/,
+  );
+  await assert.rejects(
+    () => prodBundle.bankSettlement.verifyUniqueSettlementConsumption(actor, 'settlement-ref', 'acct1'),
+    /NIDHI_PROD_ADAPTER_UNAVAILABLE:BANK_SETTLEMENT/,
+  );
+  await assert.rejects(
+    () => prodBundle.bankSettlement.recordSyntheticBankLine(actor, {
+      direction: 'INCOMING',
+      accountRef: 'acct1',
+      amount: '1000.00',
+      businessDate: '2026-12-17',
+      settlementRef: 'settlement-ref',
+      bankTxnId: 'synthetic-transaction',
+      status: 'CONFIRMED',
+    }),
+    /NIDHI_PROD_ADAPTER_UNAVAILABLE:BANK_SETTLEMENT/,
   );
 });
 

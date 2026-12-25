@@ -438,8 +438,8 @@ export async function reviewDepositSchemeVersion(
     });
     if (!bounds.valid) throw new Error(bounds.code);
     const validatedTerms = depositTerms.parse(version.terms);
-    validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits);
-    await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
+    validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits, { verifyCustomClosureSeparately: true });
+    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
 
     const overlapCandidates = await tx.nidhiDepositProductVersion.findMany({
       where: {
@@ -490,7 +490,8 @@ export async function reviewDepositSchemeVersion(
         action: 'nidhi_deposit_scheme_published',
         entityType: 'nidhi_deposit_product_version',
         entityId: version.id,
-        newValue: JSON.stringify({ code: version.product.code, versionCode: version.versionCode }),
+        newValue: JSON.stringify({ code: version.product.code, versionCode: version.versionCode,
+          ...(closureEvidence ? { closureEvidence } : {}) }),
       },
     });
 

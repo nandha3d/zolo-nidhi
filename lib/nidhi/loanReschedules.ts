@@ -7,6 +7,9 @@ import { assertCurrentNidhiLedgerMaker, lockSandboxLedger, runNidhiLedgerTransac
 import { nidhiEvidenceHash, nidhiReference } from './approvalIntent';
 import { assertSandboxPolicyAuthority, type NidhiPolicyActor } from './policyStore';
 import { readEffectiveNidhiLoanPrincipal } from './reports';
+import { readV2LoanServicingPositionInTx } from './loanV2Servicing';
+import { NIDHI_V2_LOAN_RESCHEDULE_FLAG } from './loanV2Schedule';
+import { anchoredCalendarMonth } from './deposits/calculationV2';
 
 const entityType = 'nidhi_loan_reschedule';
 const day = (date: Date) => date.toISOString().slice(0, 10);
@@ -45,6 +48,75 @@ function laterDate(old: string, days: number) {
   return day(next);
 }
 
+async function planV2Reschedule(tx: Tx, actor: NidhiPolicyActor, request: Reschedule, businessDate: Date) {
+  const scope = toScope(actor);
+  const cutoff = day(businessDate);
+  const flag = await tx.appSetting.findUnique({
+    where: { tenantId_key: { tenantId: scope.tenantId, key: NIDHI_V2_LOAN_RESCHEDULE_FLAG } },
+  });
+  if (flag?.value !== '1') throw new Error('NIDHI_LOAN_V2_RESCHEDULE_DISABLED');
+  const state = await readV2LoanServicingPositionInTx(tx, actor, { loanId: request.loanId, businessDate: cutoff });
+  if (state.economy.revision) throw new Error('NIDHI_LOAN_ECONOMIC_RECONCILIATION_REQUIRED');
+  const { loan, secured, projection, contract, dueDates } = state;
+  if (!loan.outstandingPrincipal?.gt(0) || !loan.endDate ||
+      day(loan.endDate) !== projection.schedule.at(-1)?.dueDate) throw new Error('NIDHI_LOAN_RESCHEDULE_STATE');
+
+  const signedTerms = await tx.nidhiLendingPolicyTerms.findFirst({
+    where: { tenantId: scope.tenantId, appType: scope.appType, id: contract.lendingTermsId,
+      approvedAt: { not: null }, collateralClass: contract.collateralClass },
+  });
+  const policyTerms = await tx.nidhiLendingPolicyTerms.findFirst({
+    where: { tenantId: scope.tenantId, appType: scope.appType, collateralClass: contract.collateralClass,
+      approvedAt: { not: null }, policyVersion: { appliesFrom: { lte: businessDate }, appliesUntil: { gt: businessDate },
+        approval: { isNot: null } } },
+    orderBy: [{ approvedAt: 'desc' }, { id: 'desc' }],
+  });
+  if (!signedTerms?.maxRescheduleShiftDays || !policyTerms?.maxRescheduleShiftDays ||
+      !signedTerms.checkerId || signedTerms.checkerId === signedTerms.makerId ||
+      !policyTerms.checkerId || policyTerms.checkerId === policyTerms.makerId) throw new Error('NIDHI_LOAN_RESCHEDULE_POLICY_REQUIRED');
+
+  const firstIndex = dueDates.dates.indexOf(request.firstDueDate);
+  if (firstIndex < 0 || request.firstDueDate <= cutoff) throw new Error('NIDHI_LOAN_RESCHEDULE_FUTURE_DATE_REQUIRED');
+  // Leave every already-due installment in place even when the account is in arrears.
+  const previousSchedule = projection.schedule.map((row, index) => ({
+    instalmentNo: row.instalmentNo, dueDate: dueDates.dates[index], dueAmount: row.totalDue,
+    principal: row.principalComponent, interest: row.interestComponent,
+  }));
+  const approvedSchedule = previousSchedule.map((row, index) =>
+    index < firstIndex ? row : { ...row, dueDate: laterDate(row.dueDate, request.shiftDays) });
+  const maturity = approvedSchedule.at(-1)!.dueDate;
+  const totalShift = (Date.parse(maturity) - Date.parse(projection.schedule.at(-1)!.dueDate)) / 86_400_000;
+  if (totalShift > Math.min(signedTerms.maxRescheduleShiftDays, policyTerms.maxRescheduleShiftDays)) {
+    throw new Error('NIDHI_LOAN_RESCHEDULE_LIMIT_EXCEEDED');
+  }
+  if (maturity > anchoredCalendarMonth(contract.startDate, Math.min(signedTerms.maxTenureMonths, policyTerms.maxTenureMonths), contract.terms.monthEnd)) {
+    throw new Error('NIDHI_LOAN_RESCHEDULE_TENURE_EXCEEDED');
+  }
+  if (contract.collateralClass === 'FD_LIEN') {
+    const lien = await tx.nidhiDepositReservation.findFirst({
+      where: { ...scope, id: secured.reservationId ?? '', accountId: contract.collateralId, activeAccountId: contract.collateralId,
+        referenceId: loan.id, reservationType: 'PLEDGE_LIEN', status: 'ACTIVE', releasedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gte: new Date(maturity) } }],
+        account: { ...scope, kind: 'FD', status: 'active', maturityDate: { gte: new Date(maturity) } } },
+      select: { id: true },
+    });
+    if (!lien) throw new Error('NIDHI_LOAN_RESCHEDULE_COLLATERAL_MATURITY');
+  }
+  const changedDates = approvedSchedule.slice(firstIndex).map(row => ({
+    instalmentNo: row.instalmentNo, previousDate: previousSchedule[row.instalmentNo - 1].dueDate, dueDate: row.dueDate,
+  }));
+  const version = dueDates.version + 1;
+  const outstandingPrincipal = state.position.outstandingPrincipal;
+  const totalCollected = loan.totalCollected.toFixed(2);
+  const intentHash = createHash('sha256').update(JSON.stringify([
+    'LOAN_V2_DUE_DATE_AMENDMENT', scope, request, policyTerms.id, secured.quoteHash, dueDates.revisionId,
+    version, previousSchedule, approvedSchedule, outstandingPrincipal, totalCollected, state.sequence,
+    state.actual.map(receipt => receipt.reference),
+  ])).digest('hex');
+  return { scope, terms: policyTerms, previousSchedule, approvedSchedule, changedDates, maturity, version, outstandingPrincipal,
+    totalCollected, intentHash, usesSignedV2: true as const };
+}
+
 async function planReschedule(tx: Tx, actor: NidhiPolicyActor, request: Reschedule, businessDate: Date) {
   const scope = toScope(actor);
   const locked = await tx.$queryRaw<{ id: string }[]>`
@@ -63,9 +135,10 @@ async function planReschedule(tx: Tx, actor: NidhiPolicyActor, request: Reschedu
     }),
     tx.nidhiSecuredLoan.findFirst({
       where: { ...scope, loanId: request.loanId },
-      select: { fundingEventId: true, collateralClass: true, depositAccountId: true },
+      select: { fundingEventId: true, collateralClass: true, depositAccountId: true, schemeVersionId: true },
     }),
   ]);
+  if (securedLoan?.schemeVersionId) return planV2Reschedule(tx, actor, request, businessDate);
   if (!loan?.isSecured || loan.status !== 'active' || loan.frequency !== 'monthly' ||
       !securedLoan?.fundingEventId || !loan.outstandingPrincipal?.gt(0) || !loan.endDate) {
     throw new Error('NIDHI_LOAN_RESCHEDULE_STATE');
@@ -178,7 +251,8 @@ async function planReschedule(tx: Tx, actor: NidhiPolicyActor, request: Reschedu
   const intentHash = createHash('sha256').update(JSON.stringify([
     scope, request, terms.id, version, previousSchedule, approvedSchedule, outstandingPrincipal, totalCollected,
   ])).digest('hex');
-  return { scope, terms, previousSchedule, approvedSchedule, changedDates, maturity, version, outstandingPrincipal, totalCollected, intentHash };
+  return { scope, terms, previousSchedule, approvedSchedule, changedDates, maturity, version, outstandingPrincipal, totalCollected, intentHash,
+    usesSignedV2: false as const };
 }
 
 export function proposeNidhiLoanReschedule(actor: NidhiPolicyActor, input: z.input<typeof loanRescheduleSchema>) {
@@ -228,11 +302,13 @@ export function approveNidhiLoanReschedule(actor: NidhiPolicyActor, approvalId: 
       throw new Error('NIDHI_LOAN_RESCHEDULE_STALE');
     }
 
-    const firstChanged = plan.approvedSchedule.length - changedDates.length;
-    for (const row of plan.approvedSchedule.slice(firstChanged)) {
-      await tx.instalment.update({ where: { id: row.id }, data: { dueDate: new Date(`${row.dueDate}T00:00:00.000Z`) } });
+    if (!plan.usesSignedV2) {
+      const firstChanged = plan.approvedSchedule.length - changedDates.length;
+      for (const row of plan.approvedSchedule.slice(firstChanged)) {
+        await tx.instalment.update({ where: { id: row.id }, data: { dueDate: new Date(`${row.dueDate}T00:00:00.000Z`) } });
+      }
+      await tx.loan.update({ where: { id: request.loanId }, data: { endDate: new Date(`${plan.maturity}T00:00:00.000Z`) } });
     }
-    await tx.loan.update({ where: { id: request.loanId }, data: { endDate: new Date(`${plan.maturity}T00:00:00.000Z`) } });
     const revision = await tx.nidhiLoanScheduleRevision.create({
       data: {
         ...scope, loanId: request.loanId, approvalId: id, policyTermsId, version: plan.version,

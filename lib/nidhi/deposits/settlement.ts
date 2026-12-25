@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '@/lib/db';
 import {
@@ -31,6 +31,11 @@ import { cumulativeDepositInterest, actualDepositInterest, compoundQuarterlyDepo
 import { quoteNidhiDepositInTx } from './products';
 import { computeCumulativeWithholding, wholeCalendarMonthsBetween } from '../phase3Calculators';
 import { DepositDecimal, depositMonths } from './terms';
+import { resolveV2SettlementWithholding } from './settlementWithholding';
+import { compareOrdinaryV2Closure, compareV2ClosureWithReviewedRule, findConfirmedClosureChartSlab, matchesCompanyClosureChart,
+  matchesV2ClosureRevision, resolveV2ClosureRule, v2ClosureElapsedMonths } from './closureEvidence';
+import { readBookedMaturityTaxReallocation } from './claimTaxReallocation';
+import { hasV2DeathClaimHold, readApprovedV2DeathClaim } from './deathClaimsV2';
 
 type Tx = Prisma.TransactionClient;
 type Actor = NidhiPolicyActor;
@@ -55,6 +60,7 @@ export const quoteSettlementInputSchema = z.object({
   claimantName: z.string().trim().min(2).max(191).optional(),
   claimantRelation: z.string().trim().min(2).max(64).optional(),
   legalApprovalRef: nidhiReference.optional(),
+  deathClaimId: nidhiReference.optional(),
   specialInterestRule: deceasedClaimSpecialRuleSchema.optional(),
   payoutDestinationAccount: z.string().trim().min(4).max(64).optional(),
   payoutDestinationReviewRef: nidhiReference.optional(),
@@ -105,7 +111,10 @@ export async function getNidhiDepositPositionInTx(
       businessDate: { lte: asOfDate },
       NOT: { reversal: { is: { ...scope, businessDate: { lte: asOfDate } } } },
     },
-    select: { id: true, allocation: true },
+    select: { id: true, kind: true, bankEvidenceId: true, allocation: true, payoutAttempt: {
+      select: { tenantId: true, appType: true, branchId: true, bankLineId: true, status: true, taxAmount: true,
+        obligation: { select: { accountId: true, sourceType: true, status: true } } },
+    } },
   });
 
   const splitPayments = await tx.nidhiPayoutAttempt.findMany({
@@ -118,8 +127,15 @@ export async function getNidhiDepositPositionInTx(
   });
 
   let interestAlreadyPaid = new DepositDecimal(0);
+  let priorPayoutRecoverable = splitPayments.length === 0;
   for (const ev of paidEvents) {
     const alloc = Array.isArray(ev.allocation) ? (ev.allocation as Array<{ component?: string; amount?: string }>) : [];
+    const attempt = ev.payoutAttempt;
+    priorPayoutRecoverable &&= ev.kind === 'interest_paid' && alloc.length === 1 && alloc[0].component === 'net' &&
+      !!ev.bankEvidenceId && attempt?.bankLineId === ev.bankEvidenceId && attempt.tenantId === scope.tenantId &&
+      attempt.appType === scope.appType && attempt.branchId === scope.branchId && attempt.status === 'SETTLED' &&
+      attempt.taxAmount.isZero() && attempt.obligation.accountId === accountId && attempt.obligation.sourceType === 'DEPOSIT_PERIOD' &&
+      attempt.obligation.status === 'SETTLED';
     for (const item of alloc) {
       if (item.amount && (item.component === 'net' || item.component === 'withholding' || item.component === 'interest')) {
         interestAlreadyPaid = interestAlreadyPaid.plus(item.amount);
@@ -142,6 +158,7 @@ export async function getNidhiDepositPositionInTx(
     fundedPrincipal: fundedPrincipal.toFixed(2),
     recognizedGrossAccrual: recognizedGrossAccrual.toFixed(2),
     interestAlreadyPaid: interestAlreadyPaid.toFixed(2),
+    priorPayoutRecoverable,
     paidEventIds: [...new Set([...paidEvents.map(({ id }) => id), ...splitPayments.flatMap(({ splitSettlementEventId }) =>
       splitSettlementEventId ? [splitSettlementEventId] : [])])].sort(),
     accrualEventIds: cutoffs.map(({ latestEventId }) => latestEventId),
@@ -163,17 +180,34 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
   const pos = await getNidhiDepositPositionInTx(tx, actor, input.accountId, reqDate);
   if (!pos.account.productVersion.approvedAt || reqDate < pos.account.openedOn) throw new Error('NIDHI_SETTLEMENT_CONTRACT_REQUIRED');
   if (pos.account.status !== 'active') throw new Error('NIDHI_SETTLEMENT_ACCOUNT_STATE');
+  const isV2Preclosure = pos.terms.calculation === 'DEPOSIT_V2' && input.settlementType === 'PREMATURE_CLOSURE';
+  const isV2DeathClaim = pos.terms.calculation === 'DEPOSIT_V2' && input.settlementType === 'DECEASED_CLAIM';
+  const isV2MaturityClaim = isV2DeathClaim && reqDate >= pos.account.maturityDate;
+  const isV2RepricedClosure = isV2Preclosure || (isV2DeathClaim && !isV2MaturityClaim);
+  if (pos.terms.calculation === 'DEPOSIT_V2' && !isV2DeathClaim && await hasV2DeathClaimHold(tx, scope, pos.account.id)) throw new Error('NIDHI_V2_DEATH_CLAIM_APPROVAL_REQUIRED');
+  if (input.deathClaimId && (!isV2DeathClaim || input.claimantName || input.claimantRelation ||
+      input.legalApprovalRef || input.specialInterestRule || input.payoutDestinationAccount || input.payoutDestinationReviewRef)) {
+    throw new Error('NIDHI_V2_DEATH_CLAIM_APPROVAL_REQUIRED');
+  }
+  if ((isV2Preclosure || isV2DeathClaim) && input.businessDate !== input.requestedDate) throw new Error('NIDHI_V2_CLOSURE_VALUE_DATE_REVIEW_REQUIRED');
+  if ((isV2Preclosure || isV2DeathClaim) && await tx.nidhiFinancialEvent.findFirst({
+    where: { ...scope, subjectRef: input.accountId, businessDate: { gt: reqDate }, reversal: { is: null } },
+    select: { id: true },
+  })) throw new Error('NIDHI_V2_CLOSURE_VALUE_DATE_REVIEW_REQUIRED');
   const fundedPrincipal = new DepositDecimal(pos.fundedPrincipal);
   if (!fundedPrincipal.gt(0)) throw new Error('NIDHI_SETTLEMENT_UNFUNDED');
 
   const elapsedDays = Math.max(0, Math.round((reqDate.getTime() - pos.account.openedOn.getTime()) / dayMs));
-  const elapsedMonths = wholeElapsedMonths(pos.account.openedOn, reqDate);
+  const elapsedMonths = isV2RepricedClosure
+    ? v2ClosureElapsedMonths(pos.quote.openedOn, input.requestedDate, pos.terms.monthEnd)
+    : wholeElapsedMonths(pos.account.openedOn, reqDate);
   const dbClosurePolicy = pos.terms.closurePolicyRef
     ? await tx.nidhiClosurePolicyRevision.findFirst({
         where: {
           tenantId: actor.tenantId,
           appType: actor.appType,
-          ...(pos.terms.calculation === 'DEPOSIT_V2' ? { id: pos.terms.closurePolicyRef, branchId: actor.branchId } : { policyCode: pos.terms.closurePolicyRef }),
+          ...(pos.terms.calculation === 'DEPOSIT_V2' ? { id: pos.terms.closurePolicyRef, branchId: actor.branchId }
+            : { policyCode: pos.terms.closurePolicyRef, proposalChartJson: { equals: Prisma.DbNull } }),
           depositKind: pos.account.kind,
           approvedAt: { not: null },
           effectiveFrom: { lte: pos.account.openedOn },
@@ -195,14 +229,17 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
     : pos.terms.settlementPolicy?.prematureClosure;
   const policy = pos.terms.settlementPolicy;
   let taxWithheld = new DepositDecimal(0);
+  let taxBooking: Awaited<ReturnType<typeof resolveV2SettlementWithholding>> = null;
+  let splitTaxBookings: NonNullable<Awaited<ReturnType<typeof resolveV2SettlementWithholding>>>[] = [];
   const interestAlreadyPaid = new DepositDecimal(pos.interestAlreadyPaid);
 
   let status: 'QUOTED' | 'REVIEW_REQUIRED' = 'QUOTED';
   let reviewReason: string | null = null;
   let eligibleRate = new DepositDecimal(pos.quote.annualRate);
   let grossEarned = new DepositDecimal(0);
+  let closureEvidence: Awaited<ReturnType<typeof resolveV2ClosureRule>> = null;
 
-  if (input.settlementType === 'MATURITY' || input.settlementType === 'RENEWAL') {
+  if (input.settlementType === 'MATURITY' || input.settlementType === 'RENEWAL' || isV2MaturityClaim) {
     if (reqDate < pos.account.maturityDate || (pos.terms.calculation === 'DEPOSIT_V2' && input.requestedDate < pos.quote.maturityPayoutDate)) throw new Error('NIDHI_SETTLEMENT_NOT_MATURED');
     grossEarned = pos.terms.calculation === 'DEPOSIT_V2'
       ? cumulativeDepositInterest(pos.terms, pos.quote, pos.quote.maturityDate, pos.contributions)
@@ -226,7 +263,37 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
   } else if (input.settlementType === 'PREMATURE_CLOSURE') {
     if (reqDate >= pos.account.maturityDate) throw new Error('NIDHI_SETTLEMENT_ALREADY_MATURED');
     const closure = resolvedClosure;
-    if (!closure) {
+    if (pos.terms.calculation === 'DEPOSIT_V2') {
+      const contractedClosure = pos.terms.settlementPolicy?.prematureClosure;
+      const chart = pos.terms.closureChartDraft;
+      const usesCustomChart = contractedClosure?.policyMode === 'CLIENT_CUSTOM_SLAB';
+      if (dbClosurePolicy && contractedClosure && matchesCompanyClosureChart(chart, dbClosurePolicy.proposalChartJson) &&
+          usesCustomChart === Boolean(chart) &&
+          dbClosurePolicy.monthConvention === 'EXACT_CALENDAR_MONTH' && matchesV2ClosureRevision(pos.terms, dbClosurePolicy)) {
+        closureEvidence = await resolveV2ClosureRule(tx, actor, input.requestedDate, governance.id, dbClosurePolicy.sourceClauseRef);
+        if (closureEvidence) {
+          const comparison = chart
+            ? compareV2ClosureWithReviewedRule(dbClosurePolicy, closureEvidence.parameters, elapsedMonths)
+            : compareOrdinaryV2Closure(contractedClosure, closureEvidence.parameters, elapsedMonths);
+          if (comparison.status === 'LOCKED') throw new Error('NIDHI_SETTLEMENT_LOCKIN_BLOCKED');
+          // Recheck the applicable slab at settlement. A changed rule can hold an
+          // existing contract, but it cannot replace the agreed rate.
+          const slab = chart ? findConfirmedClosureChartSlab(chart, elapsedMonths) : null;
+          if (comparison.status === 'MATCH' && (!chart ||
+              (slab && new DepositDecimal(slab.ratePct).eq(comparison.annualRatePct)))) {
+            eligibleRate = new DepositDecimal(comparison.annualRatePct);
+            grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, comparison.annualRatePct, pos.terms.rounding);
+          } else {
+            status = 'REVIEW_REQUIRED';
+            reviewReason = comparison.status === 'MISSING_RATE' ? 'SIGNED_ELAPSED_RATE_REQUIRED' : 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED';
+          }
+        }
+      }
+      if (!closureEvidence) {
+        status = 'REVIEW_REQUIRED';
+        reviewReason = 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED';
+      }
+    } else if (!closure) {
       status = 'REVIEW_REQUIRED';
       reviewReason = 'SIGNED_CLOSURE_POLICY_REQUIRED';
     } else if (elapsedMonths < closure.minLockInMonths) {
@@ -255,7 +322,7 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
         grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
       }
     }
-  } else if (input.settlementType === 'DECEASED_CLAIM') {
+  } else if (input.settlementType === 'DECEASED_CLAIM' && !isV2DeathClaim) {
     if (!input.claimantName || !input.claimantRelation || !input.legalApprovalRef) {
       status = 'REVIEW_REQUIRED';
       reviewReason = 'VERIFIED_CLAIMANT_REQUIRED';
@@ -278,14 +345,36 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
       reviewReason = `LEGAL_APPROVED:${input.legalApprovalRef}:${rule}`;
     }
   }
-  if (pos.terms.calculation === 'DEPOSIT_V2') {
-    // V2 preliminary settlement has no authority for non-maturity closure
-    // pending an explicit effective legal/elapsed-rate comparator and claimant
-    // evidence. Preserve quote and let compliance resolve; do not move money.
-    if (input.settlementType === 'PREMATURE_CLOSURE' || input.settlementType === 'DECEASED_CLAIM') {
+  const deathClaim = isV2DeathClaim && input.deathClaimId
+    ? await readApprovedV2DeathClaim(tx, actor, pos.account, input.deathClaimId, input.requestedDate)
+    : null;
+  const taxPayee = deathClaim?.taxPayee;
+  if (isV2DeathClaim && pos.terms.calculation === 'DEPOSIT_V2') {
+    const instructions = dbClosurePolicy?.deceasedClaimPolicyJson as {
+      exemptFromLockIn?: boolean; requireDeathCertificate?: boolean; requireMatchedClaimant?: boolean; defaultInterestBasis?: string;
+    } | null;
+    if (isV2MaturityClaim && deathClaim?.postMaturity && !deathClaim.postMaturity.settlementId) {
+      // Approved case evidence limits this liability to the signed contractual maturity value.
+    } else if (!isV2MaturityClaim && !deathClaim?.postMaturity && deathClaim && dbClosurePolicy && matchesV2ClosureRevision(pos.terms, dbClosurePolicy) &&
+        instructions?.exemptFromLockIn === true && instructions.requireDeathCertificate === true &&
+        instructions.requireMatchedClaimant === true && instructions.defaultInterestBasis === 'ELAPSED_RATE_NO_PENALTY' &&
+        reqDate < pos.account.maturityDate) {
+      closureEvidence = await resolveV2ClosureRule(tx, actor, input.requestedDate, governance.id, dbClosurePolicy.sourceClauseRef);
+      const matchingRates = resolvedClosure?.elapsedRates.filter(({ fromMonths, toMonths }) =>
+        fromMonths <= elapsedMonths && elapsedMonths <= toMonths);
+      if (closureEvidence && matchingRates?.length === 1) {
+        eligibleRate = new DepositDecimal(matchingRates[0].annualRate);
+        grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
+      } else {
+        status = 'REVIEW_REQUIRED';
+        reviewReason = closureEvidence ? 'SIGNED_ELAPSED_RATE_REQUIRED' : 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED';
+      }
+    } else {
       status = 'REVIEW_REQUIRED';
-      reviewReason = 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED';
+      reviewReason = deathClaim ? 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED' : 'VERIFIED_CLAIMANT_REQUIRED';
     }
+  }
+  if (pos.terms.calculation === 'DEPOSIT_V2') {
     const unsettled = await tx.nidhiPayoutObligation.count({
       where: { ...scope, accountId: pos.account.id, sourceType: 'DEPOSIT_PERIOD',
         status: { notIn: ['SETTLED', 'CANCELLED', 'REVERSED'] } },
@@ -297,9 +386,9 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
   if (
     status === 'QUOTED' &&
     input.payoutDestinationAccount &&
-    recordedDest &&
-    input.payoutDestinationAccount !== recordedDest &&
-    !input.payoutDestinationReviewRef
+    (pos.terms.calculation === 'DEPOSIT_V2'
+      ? input.payoutDestinationAccount !== recordedDest
+      : Boolean(recordedDest) && input.payoutDestinationAccount !== recordedDest && !input.payoutDestinationReviewRef)
   ) {
     status = 'REVIEW_REQUIRED';
     reviewReason = 'PAYOUT_DESTINATION_CHANGED_REQUIRES_REVIEW';
@@ -308,20 +397,32 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
     status = 'REVIEW_REQUIRED';
     reviewReason = 'SIGNED_SETTLEMENT_TAX_REQUIRED';
   }
+  if (status === 'QUOTED' && isV2DeathClaim && !pos.terms.taxPolicyRef) {
+    status = 'REVIEW_REQUIRED';
+    reviewReason = 'SIGNED_SETTLEMENT_TAX_REQUIRED';
+  }
 
   let excessInterestRecovery = new DepositDecimal(0);
   let unpaidInterest = new DepositDecimal(0);
+  let accrualAdjustment = isV2RepricedClosure ? grossEarned.minus(pos.recognizedGrossAccrual) : new DepositDecimal(0);
   if (status === 'QUOTED') {
     if (interestAlreadyPaid.gt(grossEarned)) {
       excessInterestRecovery = interestAlreadyPaid.minus(grossEarned);
-      status = 'REVIEW_REQUIRED';
-      reviewReason = 'SIGNED_EXCESS_INTEREST_RECOVERY_REQUIRED';
+      if (isV2Preclosure && closureEvidence && dbClosurePolicy?.priorInterestRecoveryMode === 'OFFSET_FROM_PRINCIPAL_WITH_APPROVAL' &&
+          pos.priorPayoutRecoverable && interestAlreadyPaid.lte(pos.recognizedGrossAccrual) && excessInterestRecovery.lt(fundedPrincipal)) {
+        // The interest payable balance can only absorb the excess of recognized accrual over prior settled receipts.
+        accrualAdjustment = interestAlreadyPaid.minus(pos.recognizedGrossAccrual);
+      } else {
+        status = 'REVIEW_REQUIRED';
+        reviewReason = 'SIGNED_EXCESS_INTEREST_RECOVERY_REQUIRED';
+      }
     } else {
       unpaidInterest = grossEarned.minus(interestAlreadyPaid);
-      if (!grossEarned.eq(pos.recognizedGrossAccrual)) {
+      if (!isV2RepricedClosure && !grossEarned.eq(pos.recognizedGrossAccrual)) {
         status = 'REVIEW_REQUIRED';
         reviewReason = 'SETTLEMENT_ACCRUAL_RECONCILIATION_REQUIRED';
-      } else if (unpaidInterest.gt(0) && pos.terms.taxPolicyRef && pos.terms.settlementPolicy?.taxTreatment === 'APPROVED_WITHHOLDING_POLICY') {
+      } else if ((unpaidInterest.gt(0) || deathClaim?.payees) && pos.terms.taxPolicyRef &&
+          (pos.terms.calculation === 'DEPOSIT_V2' || pos.terms.settlementPolicy?.taxTreatment === 'APPROVED_WITHHOLDING_POLICY')) {
         const dbTaxPolicy = await tx.nidhiWithholdingPolicy.findFirst({
           where: {
             tenantId: actor.tenantId,
@@ -335,6 +436,38 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
         if (!dbTaxPolicy) {
           status = 'REVIEW_REQUIRED';
           reviewReason = 'APPROVED_TAX_POLICY_REQUIRED_AT_SETTLEMENT';
+        } else if (pos.terms.calculation === 'DEPOSIT_V2') {
+          const checked = dbTaxPolicy.checkerId && dbTaxPolicy.checkerId !== dbTaxPolicy.makerId;
+          const syntheticNoTax = dbTaxPolicy.isSyntheticNoWithholding && dbTaxPolicy.taxRegime === 'SANDBOX_NO_WITHHOLDING';
+          const reviewedBeneficiary = taxPayee && taxPayee.withholdingPolicyId === dbTaxPolicy.id &&
+            interestAlreadyPaid.isZero() && deathClaim;
+          if (checked && deathClaim?.splitTax && deathClaim.payees && deathClaim.splitTax.policyId === dbTaxPolicy.id &&
+              interestAlreadyPaid.isZero() && reqDate.getTime() === bDate.getTime() &&
+              unpaidInterest.eq(claimPayeeTotal(deathClaim.payees.map(payee => ({ amount: payee.interest! }))))) {
+            const beneficiaries = deathClaim.splitTax.members;
+            const bookings = await Promise.all(deathClaim.payees.map(payee => resolveV2SettlementWithholding(tx, actor, {
+              accountId: pos.account.id, memberId: payee.memberId,
+              beneficiaryClaim: { id: deathClaim.id, panDigest: beneficiaries.find(member => member.memberId === payee.memberId)!.panDigest },
+              kind: pos.account.kind, triggerDate: reqDate, grossInterest: payee.interest!, policy: dbTaxPolicy,
+            })));
+            if (bookings.every(booking => booking && new DepositDecimal(booking.calculation.netInterest).gte(0))) {
+              splitTaxBookings = bookings.filter(booking => booking !== null);
+              taxWithheld = claimPayeeTotal(splitTaxBookings.map(booking => ({ amount: booking.calculation.taxDeducted })));
+            }
+          } else if (checked && !deathClaim?.payees && !syntheticNoTax && !dbTaxPolicy.isSyntheticNoWithholding && reqDate.getTime() === bDate.getTime() &&
+              (isV2Preclosure || input.settlementType === 'MATURITY' || reviewedBeneficiary)) {
+            taxBooking = await resolveV2SettlementWithholding(tx, actor, {
+              accountId: pos.account.id, memberId: reviewedBeneficiary ? taxPayee.memberId : pos.account.memberProfileId,
+              ...(reviewedBeneficiary ? { beneficiaryClaim: { id: deathClaim.id, panDigest: taxPayee.panDigest } } : {}),
+              kind: pos.account.kind, triggerDate: reqDate,
+              grossInterest: unpaidInterest.toFixed(2), policy: dbTaxPolicy,
+            });
+          }
+          if (!checked || (deathClaim?.splitTax ? !splitTaxBookings.length : !syntheticNoTax && !taxBooking)) {
+            status = 'REVIEW_REQUIRED';
+            reviewReason = 'SIGNED_SETTLEMENT_TAX_REQUIRED';
+          }
+          if (taxBooking) taxWithheld = new DepositDecimal(taxBooking.calculation.taxDeducted);
         } else if (!dbTaxPolicy.isSyntheticNoWithholding && dbTaxPolicy.taxRegime !== 'SANDBOX_NO_WITHHOLDING') {
           const cif = await tx.customer.findFirst({
             where: { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId, nidhiMembership: { id: pos.account.memberProfileId } },
@@ -362,9 +495,11 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
     }
   }
 
-  const netPayable = status === 'QUOTED'
-    ? fundedPrincipal.plus(unpaidInterest).minus(excessInterestRecovery).minus(taxWithheld)
-    : new DepositDecimal(0);
+  const payable = fundedPrincipal.plus(unpaidInterest).minus(excessInterestRecovery).minus(taxWithheld);
+  if (status === 'QUOTED' && deathClaim?.payees && !payable.plus(deathClaim.splitTax ? taxWithheld : 0).eq(claimPayeeTotal(deathClaim.payees))) {
+    throw new Error('NIDHI_V2_DEATH_CLAIM_ENTITLEMENT_REVIEW_REQUIRED');
+  }
+  const netPayable = status === 'QUOTED' ? payable : new DepositDecimal(0);
   if (netPayable.lt(0)) throw new Error('NIDHI_SETTLEMENT_NEGATIVE_PAYABLE');
 
   const quoteHash = createHash('sha256')
@@ -379,6 +514,11 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
       governance: governance.id,
       productVersionId: pos.account.productVersionId,
       settlementPolicyEvidence: policy?.evidenceHash,
+      ...(closureEvidence ? { regulatoryClosureEvidence: closureEvidence.evidence } : {}),
+      ...(isV2RepricedClosure ? { recognizedGrossAccrual: pos.recognizedGrossAccrual, accrualAdjustment: accrualAdjustment.toFixed(2) } : {}),
+      ...(deathClaim ? { deathClaim } : {}),
+      ...(taxBooking ? { taxEvidence: taxBooking.quoteEvidence } : {}),
+      ...(splitTaxBookings.length ? { beneficiaryTaxEvidence: splitTaxBookings.map(booking => booking.quoteEvidence) } : {}),
       contributions: pos.contributions.map(({ id }) => id).sort(),
       accrualEvents: pos.accrualEventIds,
       paidEvents: pos.paidEventIds,
@@ -422,7 +562,47 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
     elapsedDays,
     elapsedMonths,
     quoteHash,
+    isV2RepricedClosure,
+    accrualAdjustment: accrualAdjustment.toFixed(2),
+    taxBooking,
+    splitTaxBookings,
   };
+}
+
+function v2DepositSettlementDraft(settlementId: string, businessDate: string, computed: Awaited<ReturnType<typeof computeSettlementQuote>>) {
+  const delta = new DepositDecimal(computed.accrualAdjustment);
+  const prefix = computed.account.kind === 'FD' ? 'fd' : 'rd';
+  const kind = computed.isV2RepricedClosure ? `${prefix}_v2_preclosed` as const : `${prefix}_v2_taxed_maturity` as const;
+  return {
+    kind,
+    subjectRef: computed.account.id, sourceRef: `settle-liab-${settlementId}`.slice(0, 128), sequence: 1, businessDate,
+    components: { principal: new DepositDecimal(computed.fundedPrincipal).minus(computed.excessInterestRecovery).toFixed(2),
+      ...(new DepositDecimal(computed.excessInterestRecovery).gt(0) ? { recovery: computed.excessInterestRecovery } : {}),
+      interest: new DepositDecimal(computed.unpaidInterest).minus(computed.taxWithheld).toFixed(2), withholding: computed.taxWithheld,
+      ...(delta.gt(0) ? { accrualIncrease: delta.toFixed(2) } : delta.lt(0) ? { accrualReduction: delta.abs().toFixed(2) } : {}) },
+  };
+}
+
+export function quoteV2DepositSettlementPosting(actor: Actor, settlementId: string, businessDate: string) {
+  return runNidhiLedgerTransaction(async tx => {
+    await lockSandboxLedger(tx, actor, 'evaluate');
+    const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
+    const row = await tx.nidhiDepositSettlement.findFirst({
+      where: { ...scope, id: settlementId, status: 'QUOTED', settlementType: { in: ['PREMATURE_CLOSURE', 'DECEASED_CLAIM', 'MATURITY'] } },
+    });
+    if (!row || row.businessDate.getTime() !== sandboxLedgerBusinessDay(businessDate).getTime()) {
+      throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+    }
+    const computed = await computeSettlementQuote(tx, actor, {
+      accountId: row.accountId, requestKey: row.requestKey, settlementType: settlementTypeSchema.parse(row.settlementType),
+      requestedDate: row.requestedDate.toISOString().slice(0, 10), businessDate, evidenceHash: row.evidenceHash, policyVersionId: row.policyVersionId,
+      deathClaimId: row.deathClaimId ?? undefined,
+    });
+    if (computed.status !== 'QUOTED' || computed.quoteHash !== row.quoteHash) {
+      throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+    }
+    return computed.isV2RepricedClosure || computed.taxBooking || computed.splitTaxBookings.length ? v2DepositSettlementDraft(row.id, businessDate, computed) : null;
+  });
 }
 
 export function quoteNidhiSettlement(actor: Actor, input: QuoteNidhiSettlementInput) {
@@ -469,6 +649,7 @@ export function quoteNidhiSettlement(actor: Actor, input: QuoteNidhiSettlementIn
         claimantName: parsed.claimantName ?? null,
         claimantRelation: parsed.claimantRelation ?? null,
         nomineeRevision: computed.account.nomineeRevision,
+        deathClaimId: parsed.deathClaimId,
         makerId: actor.userId,
       },
     });
@@ -565,6 +746,7 @@ export async function executeNidhiSettlementInTx(
     businessDate: settlement.businessDate.toISOString().slice(0, 10),
     evidenceHash: settlement.evidenceHash,
     policyVersionId: settlement.policyVersionId,
+    deathClaimId: settlement.deathClaimId ?? undefined,
     ...deceasedClaimMeta,
   });
   if (recomputed.quoteHash !== settlement.quoteHash) throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
@@ -592,15 +774,33 @@ export async function executeNidhiSettlementInTx(
     components.interest = unpaidInterest.toFixed(2);
   }
 
-  const { event: liabilityEvent } = await postNidhiSandboxEventInTx(tx, actor, matrix, {
+  const v2Ledger = recomputed.isV2RepricedClosure || Boolean(recomputed.taxBooking) || recomputed.splitTaxBookings.length > 0;
+  const liabilityDraft = v2Ledger ? v2DepositSettlementDraft(settlement.id, parsed.businessDate, recomputed) : {
     kind: maturedKind,
     subjectRef: settlement.accountId,
     sourceRef: `settle-liab-${settlement.id}`.slice(0, 128),
     sequence: 1,
     businessDate: parsed.businessDate,
-    decisionId: parsed.decisionId,
     components,
-  });
+  } as const;
+  const { event: liabilityEvent } = await postNidhiSandboxEventInTx(tx, actor, matrix, {
+    ...liabilityDraft, decisionId: parsed.decisionId,
+  }, { allowV2DepositSettlement: v2Ledger });
+
+  const split = recomputed.splitTaxBookings.length > 0;
+  for (const tax of recomputed.taxBooking ? [recomputed.taxBooking] : recomputed.splitTaxBookings) {
+    await tx.nidhiTaxEventLedger.create({ data: {
+      ...scope, memberProfileId: tax.memberId, panDigest: tax.panDigest, accountId: settlement.accountId,
+      sourceEventType: split ? 'CLAIM_BENEFICIARY' : settlement.settlementType === 'DECEASED_CLAIM' || recomputed.isV2RepricedClosure ? 'CLOSURE_PAYOUT' : 'MATURITY_PAYOUT',
+      sourceEventId: split ? createHash('sha256').update(JSON.stringify([settlement.id, tax.memberId])).digest('hex') : settlement.id,
+      ...(split ? { claimSettlementId: settlement.id } : {}),
+      triggerDate: recomputed.reqDate, taxYearCode: tax.taxYearCode, taxRegime: tax.regime, statutorySectionRef: tax.statutorySectionRef,
+      withholdingPolicyId: tax.quoteEvidence.policyId, priorCumulativeGross: tax.calculation.priorCumulativeGross,
+      priorCumulativeTax: tax.calculation.priorCumulativeTax, grossInterest: tax.grossInterest,
+      applicableRatePct: tax.calculation.effectiveRatePct, taxDeducted: tax.calculation.taxDeducted, netInterest: tax.calculation.netInterest,
+      financialEventId: liabilityEvent.id, eventStatus: 'BOOKED', traceJson: tax.quoteEvidence,
+    } });
+  }
 
   if (parsed.unclaimed) {
     if (!parsed.unclaimedDecisionId) throw new Error('NIDHI_LEDGER_POLICY_REQUIRED');
@@ -643,6 +843,7 @@ export async function executeNidhiSettlementInTx(
           claimantName: settlement.claimantName,
           claimantRelation: settlement.claimantRelation,
           legalApproval: settlement.reviewReason,
+          deathClaimId: settlement.deathClaimId,
           netPayable: settlement.netPayable.toFixed(2),
           liabilityEventId: liabilityEvent.id,
         }),
@@ -687,6 +888,93 @@ export function nidhiUnclaimedClaimSourceRef(settlementId: string, claimantEvide
   return `settle-claim-${createHash('sha256').update(JSON.stringify([settlementId, nidhiEvidenceHash.parse(claimantEvidenceHash)])).digest('hex')}`;
 }
 
+type ClaimSettlement = Pick<Prisma.NidhiDepositSettlementGetPayload<object>,
+  'id' | 'deathClaimId' | 'accountId' | 'status' | 'businessDate' | 'netPayable' | 'settlementType' | 'taxWithheld' | 'interestAlreadyPaid' | 'payoutEventId' | 'liabilityEventId'>;
+
+function claimPayeeTotal(payees: { amount: string }[]) {
+  return payees.reduce((sum, payee) => sum.plus(payee.amount), new DepositDecimal(0));
+}
+
+export async function findV2DeathClaimForSettlement(tx: Pick<Tx, 'nidhiDepositDeathClaim'>, actor: Actor, settlement: ClaimSettlement) {
+  if (settlement.deathClaimId) return settlement.deathClaimId;
+  if (settlement.settlementType !== 'MATURITY') return null;
+  const claim = await tx.nidhiDepositDeathClaim.findFirst({ where: {
+    tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId, accountId: settlement.accountId,
+    status: 'APPROVED', proof: { path: '$.postMaturity.settlementId', equals: settlement.id },
+  }, select: { id: true } });
+  return claim?.id ?? null;
+}
+
+function payeePayoutSource(settlementId: string, bankReference: string) {
+  return `claim-pay-${createHash('sha256').update(JSON.stringify([settlementId, bankReference])).digest('hex')}`;
+}
+
+export async function buildV2DeathClaimPayoutDraft(tx: Tx, actor: Actor,
+  settlement: ClaimSettlement, businessDate: string, settlementLineId: string | undefined) {
+  const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
+  const date = sandboxLedgerBusinessDay(businessDate);
+  const claimId = await findV2DeathClaimForSettlement(tx, actor, settlement);
+  if (!claimId || !settlementLineId || date < settlement.businessDate ||
+      !['PAYMENT_PENDING', 'UNCLAIMED'].includes(settlement.status)) {
+    throw new Error('NIDHI_V2_DEATH_CLAIM_BANK_EVIDENCE_REQUIRED');
+  }
+  const account = await scopedDepositAccount(tx, actor, settlement.accountId);
+  const claim = await readApprovedV2DeathClaim(tx, actor, account, claimId, businessDate, true);
+  const booked = claim.postMaturity?.settlementId === settlement.id;
+  if ((!booked && (settlement.status !== 'PAYMENT_PENDING' ||
+      date.getTime() !== settlement.businessDate.getTime())) ||
+      (booked && (date < account.maturityDate || !settlement.interestAlreadyPaid.isZero()))) {
+    throw new Error('NIDHI_V2_DEATH_CLAIM_BANK_EVIDENCE_REQUIRED');
+  }
+  const reallocation = booked && settlement.taxWithheld.gt(0)
+    ? await readBookedMaturityTaxReallocation(tx, scope, settlement.id, settlement.liabilityEventId, claim.id, claim.proofHash, settlement.taxWithheld)
+    : null;
+  if (booked && settlement.taxWithheld.gt(0) && !reallocation) throw new Error('NIDHI_CLAIM_TAX_REALLOCATION_REQUIRED');
+  if (booked && !reallocation) {
+    const { terms } = contractedDepositQuote(account);
+    const policy = terms.taxPolicyRef ? await tx.nidhiWithholdingPolicy.findFirst({ where: {
+      tenantId: scope.tenantId, appType: scope.appType, OR: [{ branchId: scope.branchId }, { branchId: null }],
+      id: terms.taxPolicyRef, status: 'APPROVED', approvedAt: { not: null }, isSyntheticNoWithholding: true,
+      taxRegime: 'SANDBOX_NO_WITHHOLDING', appliesFrom: { lte: settlement.businessDate }, appliesUntil: { gt: settlement.businessDate },
+    }, select: { makerId: true, checkerId: true } }) : null;
+    if (!policy?.checkerId || policy.checkerId === policy.makerId) throw new Error('SIGNED_SETTLEMENT_TAX_REQUIRED');
+  }
+  const line = await tx.bankStatementLine.findFirst({
+    where: { id: settlementLineId, status: 'unmatched', matchedJournalLineId: null, credit: 0,
+      ...(claim.payees || booked ? { OR: [{ valueDate: date }, { valueDate: null, postingDate: date }] } : { postingDate: date }),
+      statement: { bankAccount: { ...scope, isActive: true } } },
+    select: { reference: true, debit: true },
+  });
+  const payee = claim.payees?.find(entry => entry.bankReference === line?.reference);
+  let amount = payee?.amount ?? settlement.netPayable.toFixed(2);
+  if (claim.splitTax && claim.payees && payee) {
+    const taxes = await tx.nidhiTaxEventLedger.findMany({
+      where: { ...scope, claimSettlementId: settlement.id, accountId: account.id, financialEventId: settlement.liabilityEventId,
+        sourceEventType: 'CLAIM_BENEFICIARY', eventStatus: 'BOOKED', parentTaxableEventId: null },
+      select: { memberProfileId: true, grossInterest: true, taxDeducted: true, panDigest: true },
+    });
+    const selectedTax = taxes.find(row => row.memberProfileId === payee.memberId);
+    if (!selectedTax || taxes.length !== claim.payees.length ||
+        !taxes.every(row => claim.payees!.some(entry => entry.memberId === row.memberProfileId && row.grossInterest.eq(entry.interest!) &&
+          claim.splitTax!.members.some(member => member.memberId === entry.memberId && member.panDigest === row.panDigest))) ||
+        !settlement.taxWithheld.eq(claimPayeeTotal(taxes.map(row => ({ amount: row.taxDeducted.toFixed(2) }))))) {
+      throw new Error('NIDHI_V2_DEATH_CLAIM_BANK_EVIDENCE_REQUIRED');
+    }
+    amount = new DepositDecimal(payee.amount).minus(selectedTax.taxDeducted).toFixed(2);
+  }
+  if (!line || !line.debit.eq(amount) || (claim.payees ? !payee || !settlement.netPayable.plus(claim.splitTax ? settlement.taxWithheld : 0).eq(claimPayeeTotal(claim.payees))
+    : line.reference !== claim.bankReference)) throw new Error('NIDHI_V2_DEATH_CLAIM_BANK_EVIDENCE_REQUIRED');
+
+  const sources = claim.payees?.map(entry => payeePayoutSource(settlement.id, entry.bankReference)) ?? [];
+  const sourceRef = claim.payees || booked ? payeePayoutSource(settlement.id, line.reference!) : claim.bankReference!;
+  const kind = settlement.status === 'UNCLAIMED' ? 'unclaimed_maturity_paid' as const : 'maturity_paid' as const;
+  return { draft: { kind, subjectRef: account.id, sourceRef, sequence: 1, businessDate, settlementLineId,
+    deathClaimProofHash: reallocation
+      ? createHash('sha256').update(JSON.stringify([claim.proofHash, reallocation])).digest('hex') : claim.proofHash,
+    ...(claim.payees || booked ? { deathClaimBankReference: line.reference! } : {}),
+    components: { amount } }, sources };
+}
+
 export async function settleNidhiMaturityPayoutInTx(
   tx: Tx,
   actor: Actor,
@@ -706,28 +994,47 @@ async function settleNidhiDepositPayableInTx(
   const settlement = await tx.nidhiDepositSettlement.findFirstOrThrow({
     where: { id: parsed.settlementId, ...scope },
   });
-  const unclaimed = 'claimantDecisionId' in parsed;
+  const originalDepositor = 'claimantDecisionId' in parsed;
+  const claimId = await findV2DeathClaimForSettlement(tx, actor, settlement);
+  if (originalDepositor && claimId) throw new Error('NIDHI_SETTLEMENT_STATE');
   const date = sandboxLedgerBusinessDay(parsed.businessDate);
+  const unclaimed = originalDepositor || (Boolean(claimId) && settlement.status === 'UNCLAIMED');
   const kind = unclaimed ? 'unclaimed_maturity_paid' : 'maturity_paid';
-  const sourceRef = unclaimed ? nidhiUnclaimedClaimSourceRef(settlement.id, parsed.claimantEvidenceHash) : `settle-pay-${settlement.id}`;
-  if (unclaimed) {
+  const sourceRef = originalDepositor
+    ? nidhiUnclaimedClaimSourceRef(settlement.id, parsed.claimantEvidenceHash) : `settle-pay-${settlement.id}`;
+  if (originalDepositor) {
     const account = await scopedDepositAccount(tx, actor, settlement.accountId);
     const member = await requireNidhiMember(tx, actor, account.memberProfileId);
     const claimIntent = nidhiUnclaimedClaimIntentRef(actor, account.id, member.customerId, settlement.netPayable.toFixed(2), parsed);
     await requireNidhiSandboxDecision(tx, actor, parsed.claimantDecisionId, account.id, 'closeDeposit', claimIntent);
   }
-  if (settlement.status === 'PAID' || settlement.status === 'CLOSED') {
+  const finished = settlement.status === 'PAID' || settlement.status === 'CLOSED';
+  if (finished || claimId) {
+    const line = claimId ? await tx.bankStatementLine.findFirst({
+      where: { id: parsed.settlementLineId, statement: { bankAccount: scope } }, select: { reference: true },
+    }) : null;
     const prior = await tx.nidhiFinancialEvent.findFirst({ where: {
-      ...scope, id: settlement.payoutEventId ?? '', kind, ...(unclaimed ? { sourceRef } : {}),
+      ...scope, subjectRef: settlement.accountId,
+      ...(claimId ? {
+        kind: { in: ['maturity_paid', 'unclaimed_maturity_paid'] },
+        OR: [
+          ...(finished && settlement.payoutEventId ? [{ id: settlement.payoutEventId }] : []),
+          ...(line?.reference ? [{ sourceRef: payeePayoutSource(settlement.id, line.reference) }] : []),
+        ],
+      } : { id: settlement.payoutEventId ?? '', kind, ...(originalDepositor ? { sourceRef } : {}) }),
       policyDecisionId: parsed.decisionId, bankEvidenceId: parsed.settlementLineId,
-      businessDate: date,
+      businessDate: date, reversal: { is: null },
     }, select: { id: true } });
-    if (!prior) throw new Error('NIDHI_SETTLEMENT_PAYOUT_REPLAY_CONFLICT');
-    return { settlement, replayed: true };
+    if (prior) return { settlement, payoutEventId: prior.id, replayed: true };
+    if (finished) throw new Error('NIDHI_SETTLEMENT_PAYOUT_REPLAY_CONFLICT');
   }
   if (settlement.status !== (unclaimed ? 'UNCLAIMED' : 'PAYMENT_PENDING')) throw new Error('NIDHI_SETTLEMENT_STATE');
 
-  await lockNidhiMemberAndDeposits(tx, scope, (await scopedDepositAccount(tx, actor, settlement.accountId)).memberProfileId, [settlement.accountId]);
+  const account = await scopedDepositAccount(tx, actor, settlement.accountId);
+  await lockNidhiMemberAndDeposits(tx, scope, account.memberProfileId, [settlement.accountId]);
+  const deathPayout = claimId
+    ? await buildV2DeathClaimPayoutDraft(tx, actor, settlement, parsed.businessDate, parsed.settlementLineId)
+    : null;
   const reservation = await getActiveDepositReservation(tx, scope, settlement.accountId);
   const liability = await tx.nidhiFinancialEvent.findFirst({ where: {
     ...scope, id: settlement.liabilityEventId ?? '', subjectRef: settlement.accountId, reversal: { is: null },
@@ -743,13 +1050,22 @@ async function settleNidhiDepositPayableInTx(
   const { event: payoutEvent } = await postNidhiSandboxEventInTx(tx, actor, matrix, {
     kind,
     subjectRef: settlement.accountId,
-    sourceRef: sourceRef.slice(0, 128),
+    sourceRef: deathPayout?.draft.sourceRef ?? sourceRef.slice(0, 128),
     sequence: 1,
     businessDate: parsed.businessDate,
     decisionId: parsed.decisionId,
     settlementLineId: parsed.settlementLineId,
-    components: { amount: settlement.netPayable.toFixed(2) },
-  }, { allowUnclaimedMaturityPayment: unclaimed });
+    deathClaimProofHash: deathPayout?.draft.deathClaimProofHash,
+    deathClaimBankReference: deathPayout?.draft.deathClaimBankReference,
+    components: { amount: deathPayout?.draft.components.amount ?? settlement.netPayable.toFixed(2) },
+  }, { allowUnclaimedMaturityPayment: unclaimed, allowV2DeathClaimPayout: Boolean(deathPayout) });
+
+  if (deathPayout?.sources.length) {
+    const paid = await tx.nidhiFinancialEvent.count({ where: {
+      ...scope, subjectRef: account.id, kind, sourceRef: { in: deathPayout.sources }, reversal: { is: null },
+    } });
+    if (paid < deathPayout.sources.length) return { settlement, payoutEventId: payoutEvent.id, replayed: false };
+  }
 
   await releaseNidhiDepositReservationInTx(tx, actor, {
     accountId: settlement.accountId,
@@ -769,7 +1085,7 @@ async function settleNidhiDepositPayableInTx(
     data: { status: 'PAID', payoutEventId: payoutEvent.id },
   });
 
-  return { settlement: updated, replayed: false };
+  return { settlement: updated, payoutEventId: payoutEvent.id, replayed: false };
 }
 
 export function settleNidhiUnclaimedMaturity(actor: Actor, matrix: NidhiPostingMatrix, input: z.input<typeof unclaimedPayoutSchema>) {
@@ -862,6 +1178,9 @@ export async function executeNidhiDepositRenewalInTx(
       tenantId: actor.tenantId,
       appType: actor.appType,
       depositKind: oldAccount.kind,
+      ...(contractedDepositQuote(oldAccount).terms.calculation === 'DEPOSIT_V2'
+        ? { branchId: actor.branchId, id: contractedDepositQuote(oldAccount).terms.closurePolicyRef }
+        : { proposalChartJson: { equals: Prisma.DbNull } }),
       approvedAt: { not: null },
       effectiveFrom: { lte: bDate },
       effectiveTo: { gt: bDate },

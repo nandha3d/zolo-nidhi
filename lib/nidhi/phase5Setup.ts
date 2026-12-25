@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db';
-import { formatBusinessDate } from '@/lib/businessTime';
+import { formatBusinessDate, parseBusinessDayUtc } from '@/lib/businessTime';
+import { hasCurrentNidhiLedgerReconciliation } from '@/lib/accounting/nidhiLedgerControls';
+import { hasApprovedBankReconciliation } from './banking/bankGovernance';
 import { NIDHI_APP_TYPE } from './edition';
 import { resolveNidhiAuthorityRole } from './authority';
 import { getPhase1SetupOverview } from './phase1Setup';
@@ -1146,7 +1148,19 @@ export async function getPhase5SetupOverview(
     }),
   ]);
 
+  const branchActor = { ...actor, branchId };
+  const { sec06 } = evalOut.upstream.phase2;
+  const [ledgerReconciled, bankReconciled] = await Promise.all([
+    hasCurrentNidhiLedgerReconciliation(branchActor, parseBusinessDayUtc(evalOut.businessDate)),
+    hasApprovedBankReconciliation(branchActor, evalOut.businessDate, {
+      bankAccounts: sec06.proposedBanks,
+      reconciliations: sec06.reconciliations,
+    }),
+  ]);
   const prodReadiness = evaluateProductionReadinessReport({
+    reconciliationReady: ledgerReconciled && bankReconciled &&
+      sec06.trialBalance.totalDebit === sec06.trialBalance.totalCredit &&
+      evalOut.metrics.pendingIntentsCount === 0,
     productReady: evalOut.gates.find((g) => g.gateKey === 'PRODUCT_FD_RD_SAVINGS_LENDING')?.state === 'EFFECTIVE',
     policiesApproved: evalOut.gates.find((g) => g.gateKey === 'DEPOSIT_LIMITS_CAPACITY')?.state === 'EFFECTIVE',
     accountingConfigured: evalOut.gates.find((g) => g.gateKey === 'BANK_COA_PERIOD_TELLER')?.state === 'EFFECTIVE',

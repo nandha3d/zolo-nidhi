@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import type { DepositCommandOptions } from './depositTypes';
 import {
   ActionButton,
   DataTable,
@@ -70,6 +71,7 @@ export default function CustomerDepositsClient({
 }) {
   const d = copy.dep;
   const router = useRouter();
+  const hydrated = useSyncExternalStore(() => () => {}, () => true, () => false);
 
   const resolvedInitialTab: DepositTabId = initialAccountId
     ? 'accounts'
@@ -101,7 +103,7 @@ export default function CustomerDepositsClient({
 
   async function runCommand(
     payload: Record<string, unknown>,
-    options?: { successMessage?: string; silent?: boolean },
+    options?: DepositCommandOptions,
   ): Promise<Record<string, unknown> | null> {
     setBusy(true);
     if (!options?.silent) setNotice(undefined);
@@ -122,7 +124,12 @@ export default function CustomerDepositsClient({
       if (!options?.silent) router.refresh();
       return (json?.data as Record<string, unknown>) ?? null;
     } catch (err) {
-      setNotice({ error: true, message: err instanceof Error ? err.message : copy.readError });
+      const message = err instanceof Error ? err.message : copy.readError;
+      const localized = message === 'NIDHI_CLAIM_TAX_REALLOCATION_TOTALS' ? copy.uiClaimTaxTotalsMismatch
+        : message === 'NIDHI_CLAIM_TAX_REALLOCATION_REQUIRED' ? copy.uiClaimTaxApprovalRequired
+          : message.startsWith('NIDHI_CLAIM_TAX_REALLOCATION_') ? copy.uiClaimTaxReviewError : message;
+      if (options?.onError) options.onError(localized);
+      else setNotice({ error: true, message: localized });
       return null;
     } finally {
       setBusy(false);
@@ -245,7 +252,7 @@ export default function CustomerDepositsClient({
   );
 
   return (
-    <div className="workspace-stack">
+    <div className="workspace-stack" data-deposits-hydrated={hydrated ? '1' : undefined}>
       <h1 className="sr-only">{copy.customerNavDeposits}</h1>
 
       {notice && (
@@ -381,6 +388,7 @@ export default function CustomerDepositsClient({
             <DepositMaturityClosurePanel
               copy={copy}
               language={language}
+              activeBranchId={activeBranchId}
               businessDate={businessDate}
               reviewerRole={reviewerRole}
               data={data}
