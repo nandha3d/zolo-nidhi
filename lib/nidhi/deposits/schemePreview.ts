@@ -6,7 +6,7 @@ import { actualDepositInterest, calculateDepositPreview, depositCalendarDay } fr
 import { inspectClosureChartDraft, simulateClosureChartDraft } from './closureChartDraft';
 import { currentNidhiDepositLimits } from './products';
 import { DepositDecimal, depositKind, depositMonths, depositTerms, validateDepositTerms } from './terms';
-import { compareV2ClosureWithReviewedRule, resolveV2ClosureRule, v2ClosureElapsedMonths } from './closureEvidence';
+import { compareV2ClosureWithReviewedRule, inspectOrdinaryClosureCoverage, resolveV2ClosureRule, v2ClosureElapsedMonths } from './closureEvidence';
 
 export const depositSchemePreviewInput = z.object({
   kind: depositKind, terms: depositTerms,
@@ -23,6 +23,22 @@ export function illustrateDepositScheme(input: z.input<typeof depositSchemePrevi
   try { validateDepositTerms(kind, terms, limits); }
   catch (error) { diagnostics.push(error instanceof Error ? error.message : 'NIDHI_POLICY_REVIEW_REQUIRED'); }
   const chart = terms.calculation === 'DEPOSIT_V2' ? terms.closureChartDraft : undefined;
+  let ordinaryClosureCoverage: ReturnType<typeof inspectOrdinaryClosureCoverage> | null = null;
+  if (terms.calculation === 'DEPOSIT_V2' && !chart && terms.settlementPolicy?.prematureClosure) {
+    const permittedTenures = terms.allowedTenures && terms.allowedTenures.length > 0
+      ? terms.allowedTenures
+      : [terms.maximumMonths];
+    ordinaryClosureCoverage = inspectOrdinaryClosureCoverage(
+      terms.settlementPolicy.prematureClosure,
+      permittedTenures,
+      limits.maximumRate.toFixed(6),
+    );
+    if (!ordinaryClosureCoverage.valid) {
+      for (const issue of ordinaryClosureCoverage.issues) {
+        if (!diagnostics.includes(issue)) diagnostics.push(issue);
+      }
+    }
+  }
   const closure = chart ? closureDate ? simulateClosureChartDraft(chart, {
     openedOn, requestedDate: closureDate, maturityDate: quote.maturityDate,
     contributions: quote.contributions, monthEnd: terms.monthEnd, rounding: terms.rounding,
@@ -31,7 +47,7 @@ export function illustrateDepositScheme(input: z.input<typeof depositSchemePrevi
     calculation: quote.calculation, principal: quote.plannedPrincipal, grossInterest: quote.grossInterest,
     lifetimeGross: new DepositDecimal(quote.plannedPrincipal).plus(quote.grossInterest).toFixed(2),
     annualRate: quote.annualRate, maturityDate: quote.maturityDate, payouts: quote.payouts,
-    closure, diagnostics, liveExecutionAllowed: false as const, quoteOnly: true as const,
+    closure, ordinaryClosureCoverage, diagnostics, liveExecutionAllowed: false as const, quoteOnly: true as const,
   };
 }
 

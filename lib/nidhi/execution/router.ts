@@ -4,6 +4,8 @@ import {
 } from './adapters';
 import type {
   ExecutionMode,
+  ExecutionOperationType,
+  ExternalCapabilityReadinessMap,
   FinancialAdapterBundle,
   ProductionPrerequisiteStatus,
   ProductionReadinessReport,
@@ -120,10 +122,40 @@ export function evaluateProductionReadinessReport(options?: {
   mandatoryCriteriaPassed?: boolean;
   openCriticalDefects?: number;
   reconciliationReady?: boolean;
+  providerCertified?: boolean;
+  certifiedOperations?: readonly ExecutionOperationType[];
+  requiredOperations?: readonly ExecutionOperationType[];
+  exactBuildAccepted?: boolean;
+  externalCapabilities?: ExternalCapabilityReadinessMap;
 }): ProductionReadinessReport {
   const env = options?.env ?? process.env;
   const prodFlag = isProductionFinancialExecutionEnabled(env);
   const emergencyStopActive = env.NIDHI_EMERGENCY_FINANCIAL_STOP === 'true';
+  const releaseAuthorized =
+    Boolean(env.NIDHI_RELEASE_AUTHORIZATION_TOKEN?.trim()) && env.NIDHI_RELEASE_APPROVED === 'true';
+  const providerCredsPresent =
+    Boolean(env.NIDHI_LIVE_PAYMENT_GATEWAY_KEY?.trim()) &&
+    Boolean(env.NIDHI_LIVE_BANK_ADAPTER_SECRET?.trim());
+  const webhookSecretIsolated =
+    Boolean(env.NIDHI_LIVE_WEBHOOK_SIGNING_SECRET?.trim()) &&
+    env.NIDHI_LIVE_WEBHOOK_SIGNING_SECRET !== env.NIDHI_SANDBOX_WEBHOOK_SECRET;
+  const criticalDefectCountVerified =
+    typeof options?.openCriticalDefects === 'number' &&
+    Number.isInteger(options.openCriticalDefects) &&
+    options.openCriticalDefects >= 0;
+  const zeroCriticalDefects = criticalDefectCountVerified && options.openCriticalDefects === 0;
+  const requiredOps = options?.requiredOperations ?? [];
+  const certifiedOps = new Set(options?.certifiedOperations ?? []);
+  const allOpsCertified =
+    requiredOps.length === 0 || requiredOps.every((op) => certifiedOps.has(op));
+  const providerCapabilitiesCertified = Boolean(options?.providerCertified) && allOpsCertified;
+  const capMap = options?.externalCapabilities;
+  const missingCapabilities = (['externalCustody', 'notification', 'externalEvidence'] as const)
+    .filter((key) => {
+      const status = capMap?.[key];
+      return status !== 'VERIFIED' && status !== 'EXCLUDED_BY_OWNER';
+    });
+  const externalCapabilitiesReady = missingCapabilities.length === 0;
 
   const prerequisites: ProductionPrerequisiteStatus[] = [
     {
@@ -141,24 +173,38 @@ export function evaluateProductionReadinessReport(options?: {
     {
       key: 'release_authorization',
       label: 'Authorized release approval token present',
-      satisfied: Boolean(env.NIDHI_RELEASE_AUTHORIZATION_TOKEN?.trim()) && env.NIDHI_RELEASE_APPROVED === 'true',
-      blockingReason: 'NIDHI_RELEASE_AUTHORIZATION_TOKEN / NIDHI_RELEASE_APPROVED missing',
+      satisfied: releaseAuthorized,
+      blockingReason: releaseAuthorized ? null : 'NIDHI_RELEASE_AUTHORIZATION_TOKEN / NIDHI_RELEASE_APPROVED missing',
     },
     {
       key: 'provider_credentials',
       label: 'Live payment gateway & bank settlement credentials',
-      satisfied:
-        Boolean(env.NIDHI_LIVE_PAYMENT_GATEWAY_KEY?.trim()) &&
-        Boolean(env.NIDHI_LIVE_BANK_ADAPTER_SECRET?.trim()),
-      blockingReason: 'Live payment/bank provider integration not provisioned',
+      satisfied: providerCredsPresent,
+      blockingReason: providerCredsPresent ? null : 'Live payment/bank provider integration not provisioned',
+    },
+    {
+      key: 'provider_capabilities_certified',
+      label: 'Provider adapter & bank settlement independently certified',
+      satisfied: providerCapabilitiesCertified,
+      blockingReason: providerCapabilitiesCertified
+        ? null
+        : options?.providerCertified
+          ? `Uncertified operations: ${requiredOps.filter((op) => !certifiedOps.has(op)).join(', ')}`
+          : 'BLOCKED_EXTERNAL: Provider sandbox settlement certification evidence missing (credentials alone are insufficient)',
     },
     {
       key: 'webhook_signing',
       label: 'Isolated live webhook signing secret',
-      satisfied:
-        Boolean(env.NIDHI_LIVE_WEBHOOK_SIGNING_SECRET?.trim()) &&
-        env.NIDHI_LIVE_WEBHOOK_SIGNING_SECRET !== env.NIDHI_SANDBOX_WEBHOOK_SECRET,
-      blockingReason: 'NIDHI_LIVE_WEBHOOK_SIGNING_SECRET missing or shares sandbox key',
+      satisfied: webhookSecretIsolated,
+      blockingReason: webhookSecretIsolated ? null : 'NIDHI_LIVE_WEBHOOK_SIGNING_SECRET missing or shares sandbox key',
+    },
+    {
+      key: 'external_capabilities_verified',
+      label: 'External custody, notification & evidence capabilities verified or explicitly excluded',
+      satisfied: externalCapabilitiesReady,
+      blockingReason: externalCapabilitiesReady
+        ? null
+        : `BLOCKED_EXTERNAL: Unprovisioned required capabilities: ${missingCapabilities.join(', ')}`,
     },
     {
       key: 'product_readiness',
@@ -179,6 +225,12 @@ export function evaluateProductionReadinessReport(options?: {
       blockingReason: options?.accountingConfigured ? null : 'Accounting & Section 06 bank config required',
     },
     {
+      key: 'exact_build_accepted',
+      label: 'Exact build SHA independently accepted',
+      satisfied: Boolean(options?.exactBuildAccepted),
+      blockingReason: options?.exactBuildAccepted ? null : 'Exact-build independent acceptance evidence missing',
+    },
+    {
       key: 'mandatory_acceptance',
       label: 'All mandatory Phase 4 P0 acceptance criteria passed',
       satisfied: Boolean(options?.mandatoryCriteriaPassed),
@@ -187,8 +239,12 @@ export function evaluateProductionReadinessReport(options?: {
     {
       key: 'critical_defects',
       label: 'Zero unresolved critical defects',
-      satisfied: (options?.openCriticalDefects ?? 0) === 0,
-      blockingReason: (options?.openCriticalDefects ?? 0) === 0 ? null : 'Critical defects remain open',
+      satisfied: zeroCriticalDefects,
+      blockingReason: zeroCriticalDefects
+        ? null
+        : criticalDefectCountVerified
+          ? 'Critical defects remain open'
+          : 'Open critical defect count unverified (fail-closed)',
     },
     {
       key: 'reconciliation_capability',
@@ -216,4 +272,18 @@ export function evaluateProductionReadinessReport(options?: {
     prerequisites,
     missingPrerequisites,
   };
+}
+
+export function assertOperationExecutionReady(
+  operation: ExecutionOperationType,
+  options: Parameters<typeof evaluateProductionReadinessReport>[0],
+): ProductionReadinessReport {
+  const report = evaluateProductionReadinessReport({
+    ...options,
+    requiredOperations: [...new Set([...(options?.requiredOperations ?? []), operation])],
+  });
+  if (!report.authorized) {
+    throw new Error(`NIDHI_OPERATION_NOT_AUTHORIZED:${operation}:${report.missingPrerequisites.join(',')}`);
+  }
+  return report;
 }

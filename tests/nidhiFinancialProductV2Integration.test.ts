@@ -135,8 +135,31 @@ test('V2 approved rate/reference evidence gate fails closed on missing or mismat
   let closure: Record<string, unknown> | null = null;
   let tax: Record<string, unknown> | null = null;
   let disclosure: Record<string, unknown> | null = null;
+  const from = new Date('2026-01-01T00:00:00Z');
+  const until = new Date('2027-01-01T00:00:00Z');
+  const policy = { id: 'policy', versionCode: 'NIDHI-POLICY-1', legalEntityRef: 'CIN-REVIEWED', legalRegime: 'NIDHI',
+    appliesFrom: from, appliesUntil: until, approval: { approvedAt: from, evidenceHash },
+    sourceRegister: [{ ruleId: 'N08', url: 'https://www.mca.gov.in/Ministry/pdf/NidhiRules_01072019.pdf', reviewStatus: 'PROFESSIONALLY_REVIEWED' }] };
+  const bundle = { id: 'bundle', bundleCode: 'RULES-1', bundleDigest: evidenceHash, reviewStatus: 'PUBLISHED_PROFESSIONAL',
+    clauseRevisionIdsJson: ['clause'], effectiveFrom: from, effectiveTo: until };
+  const clause = { id: 'clause', sourceArtifactId: 'artifact', curatorId: 'curator', reviewerId: 'professional',
+    applicableCohortsJson: ['COHORT'], commandsJson: ['closeDeposit'], parameterDigest: evidenceHash,
+    parametersJson: { lockInMonths: 3, zeroInterestUntilMonths: 6, earlyClosureRatePenaltyPct: '2.00' } };
+  const artifact = { id: 'artifact', checksumSha256: evidenceHash, curatorId: 'curator', reviewerId: 'reviewer' };
   const tx = {
-    nidhiCompanyApplicabilityProfile: { findMany: async () => profiles },
+    nidhiPolicyVersion: { findMany: async () => [policy] },
+    auditLog: { findMany: async () => [] },
+    appSetting: { findUnique: async () => null },
+    nidhiCompanyApplicabilityProfile: {
+      findMany: async () => profiles,
+      findFirst: async () => profiles[0] ? {
+        id: 'profile', cohort: 'COHORT', revision: 1, operatingStatus: 'OPERATING', approvedAt: from,
+        effectiveFrom: from, effectiveTo: until, ...profiles[0],
+      } : null,
+    },
+    nidhiRegulatoryBundle: { findMany: async () => [bundle] },
+    nidhiStatutoryClauseRevision: { findMany: async () => [clause] },
+    nidhiRegulatorySourceArtifact: { findFirst: async () => artifact },
     nidhiClosurePolicyRevision: { findFirst: async (args: { where: Record<string, unknown> }) => {
       assert.equal(args.where.branchId, actor.branchId); assert.equal(args.where.id, terms.closurePolicyRef); return closure;
     } },
@@ -147,10 +170,64 @@ test('V2 approved rate/reference evidence gate fails closed on missing or mismat
   profiles = [{ checkerId: 'check', makerId: 'make', externalDepositRateCapPct: new Prisma.Decimal('12.5'),
     externalRateSourceRef: 'verified-source', externalRateEffectiveFrom: date, externalRateEffectiveTo: new Date('2027-01-01T00:00:00Z') }];
   await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, terms, date), /APPROVED_POLICY_REFERENCES_REQUIRED/);
-  closure = { makerId: 'make', checkerId: 'check', evidenceHash, minLockInMonths: 3, noInterestBeforeMonths: 6,
-    penaltyRateReductionPct: new Prisma.Decimal(2), elapsedRateScheduleJson: [{ fromMonths: 6, toMonths: 12, annualRate: '8.000000' }] };
+  closure = { id: 'closure-rev-1', makerId: 'make', checkerId: 'check', evidenceHash, minLockInMonths: 3, noInterestBeforeMonths: 6,
+    penaltyRateReductionPct: new Prisma.Decimal(2), elapsedRateScheduleJson: [{ fromMonths: 6, toMonths: 12, annualRate: '8.000000' }],
+    monthConvention: 'EXACT_CALENDAR_MONTH', sourceClauseRef: 'WP29-CLAUSE-D-10' };
   tax = disclosure = { makerId: 'make', checkerId: 'check' };
-  await requireV2DepositPublicationEvidence(tx, actor, terms, date);
+  const approvedEvidence = await requireV2DepositPublicationEvidence(tx, actor, terms, date);
+  assert.equal(approvedEvidence?.closureRevisionId, 'closure-rev-1');
+  assert.equal(approvedEvidence?.rule.sourceDigest, evidenceHash);
+  // WP2 regression: 12-month ordinary FD with only month 6 covered must reject at publication, validation, and preview diagnostics.
+  const gappedTerms = depositProductTermsV2.parse({
+    ...base, settlementPolicy: { ...base.settlementPolicy, prematureClosure: {
+      ...base.settlementPolicy.prematureClosure, elapsedRates: [{ fromMonths: 6, toMonths: 6, annualRate: '8' }],
+    } },
+  });
+  const draftGapPreview = illustrateDepositScheme({ kind: 'FD', terms: gappedTerms, ...input }, limit);
+  assert.equal(draftGapPreview.liveExecutionAllowed, false);
+  assert.equal(draftGapPreview.quoteOnly, true);
+  assert.deepEqual(draftGapPreview.ordinaryClosureCoverage?.missingMonths, [7, 8, 9, 10, 11]);
+  assert.throws(() => validateDepositTerms('FD', gappedTerms, limit), /NIDHI_DEPOSIT_CLOSURE_COVERAGE_GAP:7,8,9,10,11/);
+  closure = { ...closure, elapsedRateScheduleJson: [{ fromMonths: 6, toMonths: 6, annualRate: '8.000000' }] };
+  await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, gappedTerms, date), /NIDHI_V2_ORDINARY_CLOSURE_COVERAGE_INVALID/);
+  // Contiguous [6..11] excluding maturity month 12 passes ordinary coverage.
+  const exactPreMaturity = depositProductTermsV2.parse({
+    ...base, settlementPolicy: { ...base.settlementPolicy, prematureClosure: {
+      ...base.settlementPolicy.prematureClosure, elapsedRates: [{ fromMonths: 6, toMonths: 11, annualRate: '8' }],
+    } },
+  });
+  closure = { ...closure, elapsedRateScheduleJson: [{ fromMonths: 6, toMonths: 11, annualRate: '8.000000' }] };
+  assert.doesNotThrow(() => validateDepositTerms('FD', exactPreMaturity, limit));
+  await requireV2DepositPublicationEvidence(tx, actor, exactPreMaturity, date);
+  // Minimum 6m FD with zero-interest window [0..5] has no eligible premature month requiring an interest rate.
+  const minTenure = depositProductTermsV2.parse({
+    ...base, minimumMonths: 6, maximumMonths: 6,
+    rateBands: [{ ...base.rateBands[0], minMonths: 6, maxMonths: 6 }],
+    settlementPolicy: { ...base.settlementPolicy, prematureClosure: {
+      ...base.settlementPolicy.prematureClosure, elapsedRates: [],
+    } },
+  });
+  assert.doesNotThrow(() => validateDepositTerms('FD', minTenure, limit));
+  // Sparse allowed tenures [12, 36] must cover all premature months 6..35.
+  const sparseGap = depositProductTermsV2.parse({
+    ...base, minimumMonths: 12, maximumMonths: 36, allowedTenures: [12, 36],
+    rateBands: [
+      { ...base.rateBands[0], minMonths: 12, maxMonths: 12 },
+      { ...base.rateBands[0], minMonths: 36, maxMonths: 36 },
+    ],
+    settlementPolicy: { ...base.settlementPolicy, prematureClosure: {
+      ...base.settlementPolicy.prematureClosure,
+      elapsedRates: [
+        { fromMonths: 6, toMonths: 23, annualRate: '8' },
+        { fromMonths: 25, toMonths: 35, annualRate: '8' },
+      ],
+    } },
+  });
+  assert.throws(() => validateDepositTerms('FD', sparseGap, limit), /NIDHI_DEPOSIT_CLOSURE_COVERAGE_GAP:24/);
+  // Missing reviewed monthConvention fails closed for ordinary schemes too.
+  closure = { ...closure, monthConvention: '30_DAY_MONTH', elapsedRateScheduleJson: [{ fromMonths: 6, toMonths: 12, annualRate: '8.000000' }] };
+  await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, terms, date), /APPROVED_CLOSURE_EVIDENCE_REQUIRED/);
+  closure = { ...closure, monthConvention: 'EXACT_CALENDAR_MONTH' };
   await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, depositProductTermsV2.parse({
     ...base, settlementPolicy: { ...base.settlementPolicy, prematureClosure: {
       ...base.settlementPolicy.prematureClosure, elapsedRates: [{ fromMonths: 6, toMonths: 12, annualRate: '9' }],

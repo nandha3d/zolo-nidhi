@@ -1157,6 +1157,9 @@ export async function getPhase5SetupOverview(
       reconciliations: sec06.reconciliations,
     }),
   ]);
+  const openCriticalDefects = blockers.filter(
+    (b) => b.status !== 'RESOLVED' && (b.severity === 'CRITICAL' || b.severity === 'BLOCKER'),
+  ).length;
   const prodReadiness = evaluateProductionReadinessReport({
     reconciliationReady: ledgerReconciled && bankReconciled &&
       sec06.trialBalance.totalDebit === sec06.trialBalance.totalCredit &&
@@ -1165,6 +1168,9 @@ export async function getPhase5SetupOverview(
     policiesApproved: evalOut.gates.find((g) => g.gateKey === 'DEPOSIT_LIMITS_CAPACITY')?.state === 'EFFECTIVE',
     accountingConfigured: evalOut.gates.find((g) => g.gateKey === 'BANK_COA_PERIOD_TELLER')?.state === 'EFFECTIVE',
     mandatoryCriteriaPassed: uatRecords.some((u) => u.status === 'PASS'),
+    openCriticalDefects,
+    providerCertified: false,
+    exactBuildAccepted: false,
   });
 
   return {

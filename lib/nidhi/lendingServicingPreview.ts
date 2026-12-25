@@ -5,18 +5,38 @@ import { anchoredCalendarMonth } from './deposits/calculationV2';
 import { DepositDecimal, depositRate } from './deposits/terms';
 import { calculateNidhiLoanV2Schedule, nidhiLoanV2AllocationOrder } from './lendingCalculationV2';
 
+const receiptItemSchema = z.object({
+  reference: nidhiReference,
+  valueDate: z.iso.date(),
+  amount: nidhiMoney,
+}).strict();
+
 export const loanServicingPreviewInput = z.object({
   accrualConvention: z.literal('PRORATE_ANCHORED_EQUAL_MONTH_PERIOD'),
   through: z.iso.date(),
-  receipts: z.array(z.object({
-    reference: nidhiReference,
-    valueDate: z.iso.date(),
-    amount: nidhiMoney,
-  }).strict()).max(2049),
+  receipts: z.array(receiptItemSchema).max(2049),
 }).strict();
 
 type LoanSchedule = ReturnType<typeof calculateNidhiLoanV2Schedule>;
 type AllocationOrder = z.output<typeof nidhiLoanV2AllocationOrder>;
+type ServicingReceipt = z.output<typeof receiptItemSchema>;
+
+/**
+ * Internal authoritative servicing reducer supporting arbitrarily long
+ * keyset-paged receipt histories without dropping HTTP preview payload limits.
+ */
+export function simulateNidhiLoanServicingFromEvents(
+  quote: LoanSchedule,
+  rawOrder: AllocationOrder,
+  input: {
+    accrualConvention: 'PRORATE_ANCHORED_EQUAL_MONTH_PERIOD';
+    through: string;
+    receipts: readonly ServicingReceipt[];
+  },
+  openingUnpaidInterest?: string,
+) {
+  return runLoanServicingReducer(quote, rawOrder, input, openingUnpaidInterest);
+}
 
 /** Simulate ordinary earned interest and actual principal changes. No fee, tax or payment authority. */
 export function simulateNidhiLoanServicing(
@@ -26,6 +46,19 @@ export function simulateNidhiLoanServicing(
   openingUnpaidInterest?: string,
 ) {
   const input = loanServicingPreviewInput.parse(raw);
+  return runLoanServicingReducer(quote, rawOrder, input, openingUnpaidInterest);
+}
+
+function runLoanServicingReducer(
+  quote: LoanSchedule,
+  rawOrder: AllocationOrder,
+  input: {
+    accrualConvention: 'PRORATE_ANCHORED_EQUAL_MONTH_PERIOD';
+    through: string;
+    receipts: readonly ServicingReceipt[];
+  },
+  openingUnpaidInterest?: string,
+) {
   const allocationOrder = nidhiLoanV2AllocationOrder.parse(rawOrder);
   const anchor = depositCalendarDay(quote.startDate).getTime();
   const through = depositCalendarDay(input.through).getTime();

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import { inspectOrdinaryClosureCoverage } from './deposits/closureCoverage';
 
 const Dec = Prisma.Decimal.clone({ precision: 40 });
 
@@ -340,6 +341,8 @@ export function validateClosureRuleSchedule(input: {
   penaltyRateReductionPct: string;
   maximumCompanyRatePct: string;
   elapsedRateSchedule: Array<{ fromMonths: number; toMonths: number; annualRate: string }>;
+  maximumTenureMonths?: number;
+  permittedTenures?: number[];
 }): { valid: true } | { valid: false; code: string; reason: string } {
   if (input.monthConvention !== ALLOWED_CLOSURE_MONTH_CONVENTION) {
     return {
@@ -389,6 +392,30 @@ export function validateClosureRuleSchedule(input: {
         valid: false,
         code: 'NIDHI_DEPOSIT_CLOSURE_RATE_OVERLAP',
         reason: `Overlapping elapsed-rate bands (${sorted[i - 1].toMonths}m vs ${band.fromMonths}m).`,
+      };
+    }
+  }
+  const tenuresToCheck = input.permittedTenures && input.permittedTenures.length > 0
+    ? input.permittedTenures
+    : input.maximumTenureMonths !== undefined
+      ? [input.maximumTenureMonths]
+      : null;
+  if (tenuresToCheck) {
+    const coverage = inspectOrdinaryClosureCoverage(
+      {
+        minLockInMonths: input.minLockInMonths,
+        noInterestBeforeMonths: input.noInterestBeforeMonths,
+        penaltyRateReductionPct: input.penaltyRateReductionPct,
+        elapsedRates: input.elapsedRateSchedule,
+      },
+      tenuresToCheck,
+      input.maximumCompanyRatePct,
+    );
+    if (!coverage.valid) {
+      return {
+        valid: false,
+        code: coverage.missingMonths.length > 0 ? 'NIDHI_DEPOSIT_CLOSURE_COVERAGE_GAP' : 'NIDHI_DEPOSIT_CLOSURE_RATE_INVALID',
+        reason: coverage.issues.join('; '),
       };
     }
   }

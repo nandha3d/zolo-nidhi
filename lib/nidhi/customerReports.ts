@@ -5,6 +5,8 @@ import prisma from '@/lib/db';
 import { formatBusinessDate, startOfBusinessTomorrow } from '@/lib/businessTime';
 import { getNidhiCustomerProfile, getNidhiEdition, NIDHI_APP_TYPE } from '@/lib/nidhi/edition';
 import { classifyNidhiLoanNpa } from '@/lib/nidhi/lending';
+import { readV2LoanContract } from '@/lib/nidhi/loanV2Contract';
+import { readV2LoanEconomics } from '@/lib/nidhi/loanV2Servicing';
 import {
   buildAuthoritativeEntityComplianceSnapshot,
   buildNdh3Workpaper,
@@ -457,28 +459,78 @@ async function buildNidhiCustomerReportCsvBody(
       };
     }
     case 'NPA_AND_PROVISIONING': {
-      const loans = await prisma.loan.findMany({
-        where: { ...tenantScope, startDate: { lte: asOfDay }, status: { in: ['active', 'overdue', 'npa'] }, deletedAt: null },
-        select: { id: true, loanCode: true, branchId: true, principal: true, outstandingPrincipal: true, npaDaysOverdue: true, npaStatus: true },
-      });
-      const securedMap = new Set(
-        (await prisma.nidhiSecuredLoan.findMany({ where: tenantScope, select: { loanId: true } })).map((s) => s.loanId),
-      );
-      return {
-        filename: `nidhi-current-npa-provisioning-${asOf}.csv`,
-        csv: formatCsvRows(
-          ['loanCode', 'branchId', 'outstandingPrincipal', 'overdueDays', 'npaBucket', 'provisionPct', 'provisionAmount'],
-          loans.filter((loan) => securedMap.has(loan.id)).map((l) => {
-            const out = (l.outstandingPrincipal ?? l.principal).toFixed(2);
-            const cls = classifyNidhiLoanNpa({
-              outstandingPrincipal: out,
-              daysOverdue: l.npaDaysOverdue,
-              isSecured: true,
-            });
-            return [l.loanCode, l.branchId, out, l.npaDaysOverdue, cls.bucket, cls.ratePct, cls.provisionAmount];
+      return prisma.$transaction(async (tx) => {
+        const [loans, securedRows] = await Promise.all([
+          tx.loan.findMany({
+            where: { ...tenantScope, startDate: { lte: asOfDay }, status: { in: ['active', 'overdue', 'npa'] }, deletedAt: null },
+            select: { id: true, loanCode: true, branchId: true, principal: true, outstandingPrincipal: true, npaDaysOverdue: true, npaStatus: true },
           }),
-        ),
-      };
+          tx.nidhiSecuredLoan.findMany({
+            where: tenantScope,
+            select: { loanId: true, tenantId: true, appType: true, branchId: true, schemeVersionId: true, quoteHash: true, v2Contract: true, fundingEventId: true },
+          }),
+        ]);
+        const securedByLoan = new Map(securedRows.map((s) => [s.loanId, s]));
+        const v2Loans = loans.filter((l) => Boolean(securedByLoan.get(l.id)?.schemeVersionId));
+        const v2Events = v2Loans.length > 0
+          ? await tx.nidhiFinancialEvent.findMany({
+              where: {
+                ...tenantScope,
+                subjectRef: { in: v2Loans.map((l) => l.id) },
+                businessDate: { lte: asOfDay },
+                kind: { in: ['loan_funded', 'loan_v2_bank_receipt'] },
+                OR: [{ reversal: { is: null } }, { reversal: { is: { ...tenantScope, businessDate: { gt: asOfDay } } } }],
+              },
+              orderBy: [{ sequence: 'asc' }, { id: 'asc' }],
+              select: { id: true, subjectRef: true, kind: true, businessDate: true, allocation: true },
+            })
+          : [];
+        const eventsByLoan = new Map<string, typeof v2Events>();
+        for (const ev of v2Events) {
+          const list = eventsByLoan.get(ev.subjectRef) ?? [];
+          list.push(ev);
+          eventsByLoan.set(ev.subjectRef, list);
+        }
+        const reportRows: Array<Array<string | number | null>> = [];
+        for (const l of loans) {
+          const secured = securedByLoan.get(l.id);
+          if (!secured) continue;
+          let out = (l.outstandingPrincipal ?? l.principal).toFixed(2);
+          let daysOverdue = l.npaDaysOverdue;
+          let basis = 'CURRENT_SNAPSHOT_UNAVAILABLE_HISTORICAL';
+          if (secured.schemeVersionId && secured.v2Contract) {
+            const signed = readV2LoanContract(secured, secured);
+            const evs = eventsByLoan.get(l.id) ?? [];
+            const funded = Boolean(secured.fundingEventId && evs.some((e) => e.id === secured.fundingEventId));
+            if (!funded || asOf < signed.contract.startDate) {
+              out = '0.00';
+              daysOverdue = 0;
+              basis = 'PRE_FUNDING_AS_OF';
+            } else {
+              const receipts = evs
+                .filter((e) => e.kind === 'loan_v2_bank_receipt')
+                .map((e) => ({ id: e.id, valueDate: e.businessDate.toISOString().slice(0, 10), allocation: e.allocation }));
+              const econ = await readV2LoanEconomics(tx, secured, l.id, secured.quoteHash, signed, asOf, receipts);
+              out = econ.position.outstandingPrincipal;
+              daysOverdue = econ.daysPastDue;
+              basis = econ.revision ? 'DERIVED_V2_AS_OF_RESTRUCTURE_HOLD' : 'DERIVED_V2_AS_OF';
+            }
+          }
+          const cls = classifyNidhiLoanNpa({
+            outstandingPrincipal: out,
+            daysOverdue,
+            isSecured: true,
+          });
+          reportRows.push([l.loanCode, l.branchId, out, daysOverdue, cls.bucket, cls.ratePct, cls.provisionAmount, basis]);
+        }
+        return {
+          filename: `nidhi-npa-provisioning-${asOf}.csv`,
+          csv: formatCsvRows(
+            ['loanCode', 'branchId', 'outstandingPrincipal', 'overdueDays', 'npaBucket', 'provisionPct', 'provisionAmount', 'classificationBasis'],
+            reportRows,
+          ),
+        };
+      }, { isolationLevel: 'RepeatableRead' });
     }
     case 'TELLER_DAYBOOK_AND_HANDOVER': {
       const sessions = await prisma.nidhiTellerSession.findMany({

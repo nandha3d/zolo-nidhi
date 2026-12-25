@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Prisma } from '@prisma/client';
 import {
   assertExecutionModeImmutable,
+  assertOperationExecutionReady,
   assertSandboxOnlyFeatureAllowed,
   evaluateProductionReadinessReport,
   resolveFinancialExecutionContext,
 } from '../lib/nidhi/execution/router';
 import { advanceDateBySpec } from '../lib/nidhi/execution/businessClock';
-import { createSandboxWebhookVerifier } from '../lib/nidhi/execution/adapters';
+import {
+  assertExecutionIntentReplayMatches,
+  computeExecutionRequestFingerprint,
+  createSandboxWebhookVerifier,
+  redactSensitiveExecutionPayload,
+  validateExecutionIntentInput,
+} from '../lib/nidhi/execution/adapters';
 
 const BASE_SBX_ENV: NodeJS.ProcessEnv = {
   NODE_ENV: 'test',
@@ -193,5 +201,152 @@ test('Sandbox webhook signature verification remains enforced (never disabled) &
   assert.throws(
     () => advanceDateBySpec('2026-05-15', { preset: 'CUSTOM', customDate: '2026-05-10' }),
     /NIDHI_CLOCK_BACKWARD_FORBIDDEN/,
+  );
+});
+
+test('WP1: Readiness report fails closed on missing defects, uncertified provider, missing build acceptance & unprovisioned capabilities', () => {
+  const missingData = evaluateProductionReadinessReport({
+    env: VALID_PROD_ENV,
+    productReady: true,
+    policiesApproved: true,
+    accountingConfigured: true,
+    mandatoryCriteriaPassed: true,
+    reconciliationReady: true,
+  });
+  assert.equal(missingData.status, 'NO-GO');
+  assert.equal(missingData.authorized, false);
+  assert.ok(missingData.missingPrerequisites.includes('critical_defects'));
+  assert.ok(missingData.missingPrerequisites.includes('provider_capabilities_certified'));
+  assert.ok(missingData.missingPrerequisites.includes('exact_build_accepted'));
+  assert.ok(missingData.missingPrerequisites.includes('external_capabilities_verified'));
+  // Satisfied prerequisites must clear blockingReason.
+  assert.equal(missingData.prerequisites.find((p) => p.key === 'release_authorization')?.blockingReason, null);
+  assert.equal(missingData.prerequisites.find((p) => p.key === 'provider_credentials')?.blockingReason, null);
+  assert.equal(missingData.prerequisites.find((p) => p.key === 'webhook_signing')?.blockingReason, null);
+
+  assert.throws(
+    () => assertOperationExecutionReady('LOAN_DISBURSEMENT', {
+      env: VALID_PROD_ENV,
+      productReady: true,
+      policiesApproved: true,
+      accountingConfigured: true,
+      mandatoryCriteriaPassed: true,
+      reconciliationReady: true,
+      openCriticalDefects: 0,
+      providerCertified: true,
+      certifiedOperations: ['DEPOSIT_FUNDING'],
+      exactBuildAccepted: true,
+      externalCapabilities: {
+        externalCustody: 'VERIFIED',
+        notification: 'EXCLUDED_BY_OWNER',
+        externalEvidence: 'VERIFIED',
+      },
+    }),
+    /NIDHI_OPERATION_NOT_AUTHORIZED:LOAN_DISBURSEMENT:provider_capabilities_certified/,
+  );
+
+  const readyMockOnly = evaluateProductionReadinessReport({
+    env: VALID_PROD_ENV,
+    productReady: true,
+    policiesApproved: true,
+    accountingConfigured: true,
+    mandatoryCriteriaPassed: true,
+    reconciliationReady: true,
+    openCriticalDefects: 0,
+    providerCertified: true,
+    certifiedOperations: ['DEPOSIT_FUNDING'],
+    requiredOperations: ['DEPOSIT_FUNDING'],
+    exactBuildAccepted: true,
+    externalCapabilities: {
+      externalCustody: 'VERIFIED',
+      notification: 'EXCLUDED_BY_OWNER',
+      externalEvidence: 'VERIFIED',
+    },
+  });
+  assert.equal(readyMockOnly.status, 'GO');
+  assert.equal(readyMockOnly.missingPrerequisites.length, 0);
+});
+
+test('WP1: Full execution request fingerprint rejects replay conflict on any business field and redacts secrets', () => {
+  const actor = { tenantId: 't1', appType: 'microlending', branchId: 'b1' };
+  const baseInput = {
+    idempotencyKey: 'idem-001',
+    productKind: 'FD' as const,
+    operationType: 'DEPOSIT_FUNDING' as const,
+    accountRef: 'acct-1',
+    amount: '10000.00',
+    currency: 'INR',
+    businessDate: '2026-12-25',
+    approvalDigest: 'a'.repeat(64),
+    bankAccountRef: 'bank-1',
+  };
+  const fp = computeExecutionRequestFingerprint(actor, 'SANDBOX', baseInput);
+  const existing = {
+    executionMode: 'SANDBOX',
+    branchId: 'b1',
+    productKind: 'FD',
+    operationType: 'DEPOSIT_FUNDING',
+    accountRef: 'acct-1',
+    amount: new Prisma.Decimal('10000.00'),
+    currency: 'INR',
+    businessDate: new Date('2026-12-25T00:00:00.000Z'),
+    metadataJson: { requestFingerprint: fp },
+  };
+  // Exact replay passes (including decimal formatting equivalence).
+  assert.doesNotThrow(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, amount: '10000' }));
+  // Any business field mismatch rejects.
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, amount: '10000.01' }), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, currency: 'USD' }), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, businessDate: '2026-12-26' }), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, accountRef: 'acct-2' }), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, productKind: 'RD' }), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, operationType: 'RD_INSTALMENT' }), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, approvalDigest: 'b'.repeat(64) }), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', { ...baseInput, bankAccountRef: 'bank-2' }), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, { ...actor, branchId: 'b2' }, 'SANDBOX', baseInput), /NIDHI_IDEMPOTENCY_CONFLICT/);
+  assert.throws(() => assertExecutionIntentReplayMatches(existing, actor, 'PRODUCTION', baseInput), /NIDHI_EXECUTION_MODE_MISMATCH/);
+
+  assert.throws(() => validateExecutionIntentInput({ ...baseInput, amount: '0.00' }), /NIDHI_EXECUTION_AMOUNT_INVALID/);
+  assert.throws(() => validateExecutionIntentInput({ ...baseInput, amount: '-10.00' }), /NIDHI_EXECUTION_AMOUNT_INVALID/);
+  assert.throws(() => validateExecutionIntentInput({ ...baseInput, amount: '10.123' }), /NIDHI_EXECUTION_AMOUNT_INVALID/);
+  assert.throws(() => validateExecutionIntentInput({ ...baseInput, currency: 'IN' }), /NIDHI_EXECUTION_CURRENCY_INVALID/);
+  assert.throws(() => validateExecutionIntentInput({ ...baseInput, businessDate: '2026-02-30' }), /NIDHI_EXECUTION_DATE_INVALID/);
+
+  const redacted = redactSensitiveExecutionPayload({
+    amount: '100.00',
+    apiKey: 'secret-1',
+    webhookSignature: 'sig-2',
+    nested: { pan: 'ABCDE1234F', aadhaar: '123456789012', ok: true },
+  }) as Record<string, unknown>;
+  assert.equal(redacted.amount, '100.00');
+  assert.equal(redacted.apiKey, '[REDACTED]');
+  assert.equal(redacted.webhookSignature, '[REDACTED]');
+  assert.deepEqual(redacted.nested, { pan: '[REDACTED]', aadhaar: '[REDACTED]', ok: true });
+});
+
+test('WP1: Verified bank statement ingress is separate from synthetic banking and fails closed in both modes', async () => {
+  const actor = { userId: 'u1', tenantId: 't1', appType: 'microlending', branchId: 'b1', role: 'admin' };
+  const verifiedLine = {
+    sourceIdentity: 'bank-feed-1',
+    direction: 'INCOMING' as const,
+    houseBankAccountId: 'house-bank-1',
+    providerRef: 'prov-1',
+    settlementRef: 'stl-1',
+    utr: 'UTR000123456789',
+    amount: '1000.00',
+    currency: 'INR',
+    valueDate: '2026-12-25',
+    bookingDate: '2026-12-25',
+    status: 'CONFIRMED' as const,
+  };
+  const prodBundle = resolveFinancialExecutionContext({ env: VALID_PROD_ENV });
+  await assert.rejects(
+    () => prodBundle.bankSettlement.ingestVerifiedBankStatementLine(actor, verifiedLine),
+    /NIDHI_PROD_ADAPTER_UNAVAILABLE:VERIFIED_BANK_INGRESS/,
+  );
+  const sbxBundle = resolveFinancialExecutionContext({ env: BASE_SBX_ENV });
+  await assert.rejects(
+    () => sbxBundle.bankSettlement.ingestVerifiedBankStatementLine(actor, verifiedLine),
+    /NIDHI_SANDBOX_USE_SYNTHETIC_BANK_LINE/,
   );
 });

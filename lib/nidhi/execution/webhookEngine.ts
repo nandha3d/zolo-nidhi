@@ -1,9 +1,25 @@
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import { z } from 'zod';
 import prisma from '@/lib/db';
 import { NIDHI_APP_TYPE } from '../edition';
+import { redactSensitiveExecutionPayload } from './adapters';
 import { resolveFinancialExecutionContext } from './router';
 import type { ExecutionMode } from './types';
+
+export const MAX_WEBHOOK_PAYLOAD_BYTES = 65_536;
+
+const webhookPayloadSchema = z.object({
+  providerEventId: z.string().trim().min(1).max(160),
+  providerIntentRef: z.string().trim().min(1).max(160),
+  eventStatus: z.enum(['CONFIRMED', 'FAILED', 'PARTIAL', 'REVERSED']),
+  amount: z.string().regex(/^(?:0|[1-9]\d{0,13})(?:\.\d{1,2})?$/),
+  currency: z.string().trim().regex(/^[A-Za-z]{3}$/).optional(),
+  accountRef: z.string().trim().min(1).max(160).optional(),
+  tenantId: z.string().trim().min(1).max(128).optional(),
+  branchId: z.string().trim().min(1).max(128).optional(),
+  settlementRef: z.string().trim().min(1).max(160).optional(),
+}).strict();
 
 export type PaymentWebhookPayload = {
   providerEventId: string;
@@ -72,9 +88,18 @@ export async function processPaymentWebhookEvent(input: {
     };
   }
 
-  let parsed: PaymentWebhookPayload;
+  if (Buffer.byteLength(input.rawPayload, 'utf8') > MAX_WEBHOOK_PAYLOAD_BYTES) {
+    return {
+      accepted: false,
+      httpStatus: 413,
+      processingStatus: 'REJECTED',
+      reason: 'NIDHI_WEBHOOK_PAYLOAD_TOO_LARGE',
+    };
+  }
+
+  let parsedRaw: unknown;
   try {
-    parsed = JSON.parse(input.rawPayload) as PaymentWebhookPayload;
+    parsedRaw = JSON.parse(input.rawPayload);
   } catch {
     return {
       accepted: false,
@@ -84,7 +109,8 @@ export async function processPaymentWebhookEvent(input: {
     };
   }
 
-  if (!parsed.providerEventId || !parsed.providerIntentRef || !parsed.eventStatus || !parsed.amount) {
+  const validated = webhookPayloadSchema.safeParse(parsedRaw);
+  if (!validated.success) {
     return {
       accepted: false,
       httpStatus: 400,
@@ -92,6 +118,11 @@ export async function processPaymentWebhookEvent(input: {
       reason: 'NIDHI_WEBHOOK_MISSING_FIELDS',
     };
   }
+  const parsed: PaymentWebhookPayload = {
+    ...validated.data,
+    currency: validated.data.currency?.toUpperCase(),
+  };
+  const redactedPayload = redactSensitiveExecutionPayload(parsed) as Prisma.InputJsonValue;
 
   const intentLookup = await prisma.nidhiExecutionIntent.findUnique({
     where: { providerIntentRef: parsed.providerIntentRef },
@@ -156,7 +187,7 @@ export async function processPaymentWebhookEvent(input: {
         currency: parsed.currency ?? 'INR',
         signatureValid: false,
         payloadHash,
-        payloadJson: parsed as unknown as Prisma.InputJsonValue,
+        payloadJson: redactedPayload,
         processingStatus: 'REJECTED',
         rejectionReason: reason,
         processedAt: new Date(),
@@ -199,7 +230,7 @@ export async function processPaymentWebhookEvent(input: {
         currency: parsed.currency ?? 'INR',
         signatureValid: true,
         payloadHash,
-        payloadJson: parsed as unknown as Prisma.InputJsonValue,
+        payloadJson: redactedPayload,
         processingStatus: 'REJECTED',
         rejectionReason: 'NIDHI_WEBHOOK_SCOPE_MISMATCH',
         processedAt: new Date(),
@@ -240,6 +271,46 @@ export async function processPaymentWebhookEvent(input: {
       },
     });
     if (dupEvent) {
+      if (dupEvent.payloadHash !== payloadHash) {
+        const conflictEventId = `${parsed.providerEventId}:conflict:${payloadHash.slice(0, 8)}`;
+        const conflictEv = await tx.nidhiPaymentWebhookEvent.upsert({
+          where: {
+            tenantId_appType_providerEventId: {
+              tenantId: intentLookup.tenantId,
+              appType: NIDHI_APP_TYPE,
+              providerEventId: conflictEventId,
+            },
+          },
+          create: {
+            tenantId: intentLookup.tenantId,
+            appType: NIDHI_APP_TYPE,
+            branchId: intentLookup.branchId,
+            executionMode: intentMode,
+            providerEventId: conflictEventId,
+            providerIntentRef: parsed.providerIntentRef,
+            intentId: locked.id,
+            eventStatus: parsed.eventStatus,
+            amount: parsed.amount,
+            currency: parsed.currency ?? 'INR',
+            signatureValid: true,
+            payloadHash,
+            payloadJson: redactedPayload,
+            processingStatus: 'CONFLICT_HELD',
+            rejectionReason: 'NIDHI_WEBHOOK_EVENT_DIGEST_CONFLICT',
+            processedAt: new Date(),
+          },
+          update: {},
+        });
+        return {
+          accepted: true,
+          httpStatus: 202,
+          processingStatus: 'CONFLICT_HELD',
+          intentStatus: locked.status,
+          settlementRef: locked.settlement_ref,
+          reason: 'NIDHI_WEBHOOK_EVENT_DIGEST_CONFLICT',
+          eventId: conflictEv.id,
+        };
+      }
       return {
         accepted: true,
         httpStatus: 200,
@@ -252,10 +323,11 @@ export async function processPaymentWebhookEvent(input: {
 
     const incomingAmt = new Prisma.Decimal(parsed.amount);
     const expectedAmt = new Prisma.Decimal(locked.amount);
-    const amountMismatch = !incomingAmt.eq(expectedAmt) || (parsed.currency && parsed.currency !== intentLookup.currency);
+    const amountMismatch = !incomingAmt.eq(expectedAmt) || (parsed.currency !== undefined && parsed.currency !== intentLookup.currency.toUpperCase());
     const conflictingTransition =
       (locked.status === 'CONFIRMED' && parsed.eventStatus !== 'CONFIRMED') ||
-      (locked.status === 'FAILED' && parsed.eventStatus === 'CONFIRMED');
+      (locked.status === 'FAILED' && parsed.eventStatus === 'CONFIRMED') ||
+      (locked.status === 'SUBMITTED' && parsed.eventStatus === 'REVERSED');
 
     if (amountMismatch || conflictingTransition || parsed.eventStatus === 'PARTIAL') {
       const updated = await tx.nidhiExecutionIntent.update({
@@ -281,7 +353,7 @@ export async function processPaymentWebhookEvent(input: {
           currency: parsed.currency ?? 'INR',
           signatureValid: true,
           payloadHash,
-          payloadJson: parsed as unknown as Prisma.InputJsonValue,
+          payloadJson: redactedPayload,
           processingStatus: 'CONFLICT_HELD',
           rejectionReason: reason,
           processedAt: new Date(),
@@ -314,7 +386,7 @@ export async function processPaymentWebhookEvent(input: {
           currency: parsed.currency ?? 'INR',
           signatureValid: true,
           payloadHash,
-          payloadJson: parsed as unknown as Prisma.InputJsonValue,
+          payloadJson: redactedPayload,
           processingStatus: 'DUPLICATE_IGNORED',
           processedAt: new Date(),
         },
@@ -392,7 +464,7 @@ export async function processPaymentWebhookEvent(input: {
         currency: parsed.currency ?? 'INR',
         signatureValid: true,
         payloadHash,
-        payloadJson: parsed as unknown as Prisma.InputJsonValue,
+        payloadJson: redactedPayload,
         processingStatus: 'PROCESSED',
         processedAt: new Date(),
       },
