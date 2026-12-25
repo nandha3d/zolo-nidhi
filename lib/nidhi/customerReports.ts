@@ -491,7 +491,7 @@ async function buildNidhiCustomerReportCsvBody(
           list.push(ev);
           eventsByLoan.set(ev.subjectRef, list);
         }
-        const reportRows: Array<Array<string | number>> = [];
+        const reportRows: Array<Array<string | number | null>> = [];
         for (const l of loans) {
           const secured = securedByLoan.get(l.id);
           if (!secured) continue;
