@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { closureChartDraftSchema } from './closureChartSchema';
+import { inspectOrdinaryClosureCoverage } from './closureCoverage';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from '../approvalIntent';
 
 export const DepositDecimal = Prisma.Decimal.clone({ precision: 40 });
@@ -246,6 +247,25 @@ export function validateDepositTerms(
           (rate.fromMonths < closure.noInterestBeforeMonths && new DepositDecimal(rate.annualRate).gt(0)) ||
           new DepositDecimal(rate.annualRate).gt(limits.maximumRate) || (index > 0 && elapsed[index - 1].toMonths >= rate.fromMonths))) {
         throw new Error('NIDHI_DEPOSIT_CLOSURE_RATE_INVALID');
+      }
+      if (isDepositV2(terms)) {
+        const permittedTenures = terms.allowedTenures && terms.allowedTenures.length > 0
+          ? terms.allowedTenures
+          : [terms.maximumMonths];
+        const coverage = inspectOrdinaryClosureCoverage(
+          closure,
+          permittedTenures,
+          limits.maximumRate.toFixed(6),
+        );
+        if (!coverage.valid) {
+          throw new Error(
+            coverage.missingMonths.length > 0
+              ? `NIDHI_DEPOSIT_CLOSURE_COVERAGE_GAP:${coverage.missingMonths.join(',')}`
+              : coverage.overlappingMonths.length > 0
+                ? 'NIDHI_DEPOSIT_CLOSURE_RATE_OVERLAP'
+                : 'NIDHI_DEPOSIT_CLOSURE_RATE_INVALID',
+          );
+        }
       }
     }
   }

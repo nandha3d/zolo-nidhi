@@ -6,6 +6,7 @@ import { wholeCalendarMonthsBetween } from '../phase3Calculators';
 import { anchoredCalendarMonth } from './calculationV2';
 import { DepositDecimal, depositRate, type NidhiDepositTermsV2 } from './terms';
 import { closureChartDraftSchema, type ClosureChartDraft } from './closureChartSchema';
+export { inspectOrdinaryClosureCoverage, type OrdinaryClosureCoverageReport } from './closureCoverage';
 
 const elapsedRateSchedule = z.array(z.object({
   fromMonths: z.number().int().nonnegative(),

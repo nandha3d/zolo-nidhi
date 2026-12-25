@@ -1,8 +1,8 @@
 import type { Prisma } from '@prisma/client';
 import type { NidhiPolicyActor } from '../policyStore';
 import { DepositDecimal, type NidhiDepositTerms } from './terms';
-import { checkEquivalentClosureChart, closureTermsMatchReviewedRule, matchesCompanyClosureChart,
-  matchesV2ClosureRevision, resolveV2ClosureRule } from './closureEvidence';
+import { checkEquivalentClosureChart, closureTermsMatchReviewedRule, inspectOrdinaryClosureCoverage,
+  matchesCompanyClosureChart, matchesV2ClosureRevision, resolveV2ClosureRule } from './closureEvidence';
 
 /**
  * New-version evidence gate only. No legal conclusion is implied by a
@@ -47,13 +47,30 @@ export async function requireV2DepositPublicationEvidence(
   if (custom !== Boolean(terms.closureChartDraft) || !matchesCompanyClosureChart(terms.closureChartDraft, closure.proposalChartJson)) {
     throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
   }
+  const rule = closure.monthConvention === 'EXACT_CALENDAR_MONTH'
+    ? await resolveV2ClosureRule(tx, actor, date.toISOString().slice(0, 10), null, closure.sourceClauseRef) : null;
   if (custom) {
-    const rule = closure.monthConvention === 'EXACT_CALENDAR_MONTH'
-      ? await resolveV2ClosureRule(tx, actor, date.toISOString().slice(0, 10), null, closure.sourceClauseRef) : null;
     if (!rule || !closureTermsMatchReviewedRule(closure, rule.parameters) ||
         !checkEquivalentClosureChart(terms.closureChartDraft, closure.elapsedRateScheduleJson, rule.parameters, terms.maximumMonths)) {
       throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
     }
     return { closureRevisionId: closure.id, closureEvidenceHash: closure.evidenceHash, rule: rule.evidence };
   }
+  const ordinaryClosure = terms.settlementPolicy?.prematureClosure;
+  if (!ordinaryClosure || !rule || !closureTermsMatchReviewedRule(closure, rule.parameters)) {
+    throw new Error('NIDHI_V2_APPROVED_CLOSURE_EVIDENCE_REQUIRED');
+  }
+  const permittedTenures = terms.allowedTenures && terms.allowedTenures.length > 0
+    ? terms.allowedTenures
+    : [terms.maximumMonths];
+  const coverage = inspectOrdinaryClosureCoverage(
+    ordinaryClosure,
+    permittedTenures,
+    profile.externalDepositRateCapPct.toFixed(6),
+    rule.parameters,
+  );
+  if (!coverage.valid) {
+    throw new Error(`NIDHI_V2_ORDINARY_CLOSURE_COVERAGE_INVALID:${coverage.issues.join(';')}`);
+  }
+  return { closureRevisionId: closure.id, closureEvidenceHash: closure.evidenceHash, rule: rule.evidence };
 }
