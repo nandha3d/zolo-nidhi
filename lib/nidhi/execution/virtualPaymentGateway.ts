@@ -2,7 +2,8 @@ import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db';
 import { NIDHI_APP_TYPE } from '../edition';
 import type { NidhiPolicyActor } from '../policyStore';
-import { assertExecutionModeImmutable, resolveFinancialExecutionContext } from './router';
+import { assertExecutionIntentReplayMatches, validateExecutionIntentInput } from './adapters';
+import { resolveFinancialExecutionContext } from './router';
 import type {
   ExecutionMode,
   PaymentGatewayInitiateInput,
@@ -18,6 +19,7 @@ export async function submitVirtualPaymentIntent(
     tx?: Prisma.TransactionClient;
   },
 ): Promise<PaymentGatewayInitiateResult> {
+  validateExecutionIntentInput(input);
   const bundle = resolveFinancialExecutionContext({
     env: options?.env,
     preferredAdapterMode: options?.preferredAdapterMode,
@@ -35,10 +37,7 @@ export async function submitVirtualPaymentIntent(
   });
 
   if (existing) {
-    assertExecutionModeImmutable(existing.executionMode, bundle.executionMode);
-    if (existing.accountRef !== input.accountRef || existing.operationType !== input.operationType) {
-      throw new Error('NIDHI_IDEMPOTENCY_CONFLICT');
-    }
+    assertExecutionIntentReplayMatches(existing, actor, bundle.executionMode, input);
     return {
       intentId: existing.id,
       executionMode: existing.executionMode === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX',
@@ -65,6 +64,7 @@ export async function getVirtualPaymentIntent(
     where: {
       tenantId: actor.tenantId,
       appType: NIDHI_APP_TYPE,
+      branchId: actor.branchId,
       OR: [
         { idempotencyKey: idempotencyKeyOrRef },
         { providerIntentRef: idempotencyKeyOrRef },

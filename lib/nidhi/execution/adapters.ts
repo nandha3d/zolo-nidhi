@@ -8,6 +8,7 @@ import { createProductionBusinessClock, createSandboxBusinessClock } from './bus
 import type {
   BankSettlementAdapter,
   BankStatementLineInput,
+  ExecutionMode,
   ExternalCustodyAdapter,
   ExternalEvidenceAdapter,
   FinancialAdapterBundle,
@@ -16,6 +17,131 @@ import type {
   PaymentGatewayInitiateInput,
   WebhookVerificationAdapter,
 } from './types';
+
+const SENSITIVE_KEY_PATTERN = /(secret|token|signature|authorization|password|apikey|api_key|privatekey|private_key|pan|aadhaar|cvv|cardnumber|card_number)/i;
+const ISO_CURRENCY_PATTERN = /^[A-Z]{3}$/;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const EXACT_MONEY_PATTERN = /^(?:0|[1-9]\d{0,13})(?:\.\d{1,2})?$/;
+
+export function redactSensitiveExecutionPayload(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSensitiveExecutionPayload(item));
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      out[k] = SENSITIVE_KEY_PATTERN.test(k) ? '[REDACTED]' : redactSensitiveExecutionPayload(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function normalizeExecutionCurrency(currency?: string): string {
+  const normalized = (currency ?? 'INR').trim().toUpperCase();
+  if (!ISO_CURRENCY_PATTERN.test(normalized)) {
+    throw new Error('NIDHI_EXECUTION_CURRENCY_INVALID');
+  }
+  return normalized;
+}
+
+export function validateExecutionIntentInput(input: PaymentGatewayInitiateInput): {
+  amount: Prisma.Decimal;
+  currency: string;
+} {
+  if (!input.idempotencyKey?.trim() || input.idempotencyKey.trim().length > 128) {
+    throw new Error('NIDHI_IDEMPOTENCY_KEY_INVALID');
+  }
+  if (!input.accountRef?.trim()) {
+    throw new Error('NIDHI_EXECUTION_ACCOUNT_REF_REQUIRED');
+  }
+  if (!EXACT_MONEY_PATTERN.test(String(input.amount ?? '').trim())) {
+    throw new Error('NIDHI_EXECUTION_AMOUNT_INVALID');
+  }
+  const amount = new Prisma.Decimal(input.amount.trim());
+  if (!amount.gt(0)) {
+    throw new Error('NIDHI_EXECUTION_AMOUNT_INVALID');
+  }
+  const currency = normalizeExecutionCurrency(input.currency);
+  if (!ISO_DATE_PATTERN.test(input.businessDate)) {
+    throw new Error('NIDHI_EXECUTION_DATE_INVALID');
+  }
+  const parsedDate = new Date(`${input.businessDate}T00:00:00.000Z`);
+  if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== input.businessDate) {
+    throw new Error('NIDHI_EXECUTION_DATE_INVALID');
+  }
+  return { amount, currency };
+}
+
+export function computeExecutionRequestFingerprint(
+  actor: Pick<NidhiPolicyActor, 'tenantId' | 'appType' | 'branchId'>,
+  executionMode: ExecutionMode,
+  input: PaymentGatewayInitiateInput,
+): string {
+  const { amount, currency } = validateExecutionIntentInput(input);
+  return createHash('sha256')
+    .update(JSON.stringify({
+      v: 1,
+      tenantId: actor.tenantId,
+      appType: actor.appType,
+      branchId: actor.branchId,
+      executionMode,
+      productKind: input.productKind,
+      operationType: input.operationType,
+      accountRef: input.accountRef.trim(),
+      amount: amount.toFixed(2),
+      currency,
+      businessDate: input.businessDate,
+      approvalDigest: input.approvalDigest?.trim() ?? null,
+      bankAccountRef: input.bankAccountRef?.trim() ?? null,
+    }))
+    .digest('hex');
+}
+
+export function assertExecutionIntentReplayMatches(
+  existing: {
+    executionMode: string;
+    branchId: string;
+    productKind: string;
+    operationType: string;
+    accountRef: string;
+    amount: Prisma.Decimal;
+    currency: string;
+    businessDate: Date;
+    metadataJson?: Prisma.JsonValue | null;
+  },
+  actor: Pick<NidhiPolicyActor, 'tenantId' | 'appType' | 'branchId'>,
+  executionMode: ExecutionMode,
+  input: PaymentGatewayInitiateInput,
+): void {
+  const { amount, currency } = validateExecutionIntentInput(input);
+  const existingMode = existing.executionMode === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
+  if (existingMode !== executionMode) {
+    throw new Error('NIDHI_EXECUTION_MODE_MISMATCH');
+  }
+  const existingDate = existing.businessDate.toISOString().slice(0, 10);
+  if (
+    existing.branchId !== actor.branchId ||
+    existing.productKind !== input.productKind ||
+    existing.operationType !== input.operationType ||
+    existing.accountRef !== input.accountRef.trim() ||
+    !new Prisma.Decimal(existing.amount).eq(amount) ||
+    existing.currency.toUpperCase() !== currency ||
+    existingDate !== input.businessDate
+  ) {
+    throw new Error('NIDHI_IDEMPOTENCY_CONFLICT');
+  }
+  const meta = existing.metadataJson && typeof existing.metadataJson === 'object' && !Array.isArray(existing.metadataJson)
+    ? (existing.metadataJson as Record<string, unknown>)
+    : null;
+  if (typeof meta?.requestFingerprint === 'string') {
+    const expectedFingerprint = computeExecutionRequestFingerprint(actor, executionMode, input);
+    if (meta.requestFingerprint !== expectedFingerprint) {
+      throw new Error('NIDHI_IDEMPOTENCY_CONFLICT');
+    }
+  }
+}
 
 function deterministicRef(prefix: string, seed: string, idempotencyKey: string): string {
   const digest = createHash('sha256')
@@ -68,6 +194,8 @@ function createSandboxPaymentGateway(): PaymentGatewayAdapter {
       tx?: Prisma.TransactionClient,
     ) {
       const db = tx ?? prisma;
+      const { amount, currency } = validateExecutionIntentInput(input);
+      const requestFingerprint = computeExecutionRequestFingerprint(actor, 'SANDBOX', input);
       const existing = await db.nidhiExecutionIntent.findUnique({
         where: {
           tenantId_appType_idempotencyKey: {
@@ -78,9 +206,7 @@ function createSandboxPaymentGateway(): PaymentGatewayAdapter {
         },
       });
       if (existing) {
-        if (existing.executionMode !== 'SANDBOX') {
-          throw new Error('NIDHI_EXECUTION_MODE_MISMATCH');
-        }
+        assertExecutionIntentReplayMatches(existing, actor, 'SANDBOX', input);
         return {
           intentId: existing.id,
           executionMode: 'SANDBOX',
@@ -121,33 +247,69 @@ function createSandboxPaymentGateway(): PaymentGatewayAdapter {
         status = 'FAILED';
       }
 
-      const created = await db.nidhiExecutionIntent.create({
-        data: {
-          tenantId: actor.tenantId,
-          appType: NIDHI_APP_TYPE,
-          branchId: actor.branchId,
-          idempotencyKey: input.idempotencyKey,
-          executionMode: 'SANDBOX',
-          productKind: input.productKind,
-          operationType: input.operationType,
-          accountRef: input.accountRef,
-          amount: input.amount,
-          currency: input.currency ?? 'INR',
-          providerName: 'NIDHI_VIRTUAL_GATEWAY_SBX',
-          providerIntentRef,
-          settlementRef,
-          status,
-          simulatedOutcome: outcome,
-          scenarioSeed: seed,
-          makerId: actor.userId,
-          businessDate: new Date(`${input.businessDate}T00:00:00.000Z`),
-          metadataJson: {
-            watermarked: 'SANDBOX_SIMULATION_ONLY',
-            ...(input.metadata ?? {}),
-            partialAmount: input.partialAmount ?? null,
-          } as Prisma.InputJsonValue,
-        },
-      });
+      const safeMetadata = input.metadata
+        ? (redactSensitiveExecutionPayload(input.metadata) as Record<string, unknown>)
+        : {};
+      let created;
+      try {
+        created = await db.nidhiExecutionIntent.create({
+          data: {
+            tenantId: actor.tenantId,
+            appType: NIDHI_APP_TYPE,
+            branchId: actor.branchId,
+            idempotencyKey: input.idempotencyKey,
+            executionMode: 'SANDBOX',
+            productKind: input.productKind,
+            operationType: input.operationType,
+            accountRef: input.accountRef.trim(),
+            amount: amount.toFixed(2),
+            currency,
+            providerName: 'NIDHI_VIRTUAL_GATEWAY_SBX',
+            providerIntentRef,
+            settlementRef,
+            status,
+            simulatedOutcome: outcome,
+            scenarioSeed: seed,
+            makerId: actor.userId,
+            businessDate: new Date(`${input.businessDate}T00:00:00.000Z`),
+            metadataJson: {
+              watermarked: 'SANDBOX_SIMULATION_ONLY',
+              ...safeMetadata,
+              requestFingerprint,
+              approvalDigest: input.approvalDigest?.trim() ?? null,
+              bankAccountRef: input.bankAccountRef?.trim() ?? null,
+              partialAmount: input.partialAmount ?? null,
+            } as Prisma.InputJsonValue,
+          },
+        });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          const raced = await db.nidhiExecutionIntent.findUnique({
+            where: {
+              tenantId_appType_idempotencyKey: {
+                tenantId: actor.tenantId,
+                appType: NIDHI_APP_TYPE,
+                idempotencyKey: input.idempotencyKey,
+              },
+            },
+          });
+          if (raced) {
+            assertExecutionIntentReplayMatches(raced, actor, 'SANDBOX', input);
+            return {
+              intentId: raced.id,
+              executionMode: 'SANDBOX',
+              providerName: raced.providerName,
+              providerIntentRef: raced.providerIntentRef,
+              settlementRef: raced.settlementRef,
+              status: raced.status,
+              idempotentReplay: true,
+              requiresReconciliation: raced.status === 'PENDING_RECONCILIATION',
+              watermarked: true,
+            };
+          }
+        }
+        throw error;
+      }
 
       return {
         intentId: created.id,
@@ -297,6 +459,10 @@ function createSandboxBankAdapter(): BankSettlementAdapter {
       return run(tx ?? prisma);
     },
 
+    async ingestVerifiedBankStatementLine() {
+      throw new Error('NIDHI_SANDBOX_USE_SYNTHETIC_BANK_LINE');
+    },
+
     async verifyUniqueSettlementConsumption(
       actor: NidhiPolicyActor,
       settlementRef: string,
@@ -412,6 +578,9 @@ export function createProductionAdapterBundle(
       adapterName: 'NIDHI_LIVE_BANK_UNPROVISIONED',
       async recordSyntheticBankLine() {
         return failClosedProdUnavailable('BANK_SETTLEMENT');
+      },
+      async ingestVerifiedBankStatementLine() {
+        return failClosedProdUnavailable('VERIFIED_BANK_INGRESS');
       },
       async verifyUniqueSettlementConsumption() {
         return failClosedProdUnavailable('BANK_SETTLEMENT');

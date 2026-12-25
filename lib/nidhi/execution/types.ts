@@ -52,6 +52,8 @@ export type PaymentGatewayInitiateInput = {
   amount: string;
   currency?: string;
   businessDate: string;
+  approvalDigest?: string;
+  bankAccountRef?: string;
   simulatedOutcome?: PaymentOutcomeType;
   scenarioSeed?: string;
   partialAmount?: string;
@@ -115,6 +117,24 @@ export type BankStatementLineInput = {
     | 'PROVIDER_BANK_MISMATCH';
 };
 
+export type VerifiedBankStatementLineInput = {
+  sourceIdentity: string;
+  direction: 'INCOMING' | 'OUTGOING';
+  houseBankAccountId: string;
+  providerRef: string;
+  settlementRef: string;
+  utr: string;
+  amount: string;
+  grossAmount?: string;
+  feeAmount?: string;
+  taxAmount?: string;
+  netAmount?: string;
+  currency: string;
+  valueDate: string;
+  bookingDate: string;
+  status: 'CONFIRMED' | 'PARTIAL' | 'RETURNED' | 'UNKNOWN';
+};
+
 export interface BankSettlementAdapter {
   readonly adapterKind: ExecutionMode;
   readonly adapterName: string;
@@ -123,6 +143,11 @@ export interface BankSettlementAdapter {
     line: BankStatementLineInput,
     tx?: Prisma.TransactionClient,
   ): Promise<{ bankLineId: string; watermark: string; status: string }>;
+  ingestVerifiedBankStatementLine(
+    actor: NidhiPolicyActor,
+    line: VerifiedBankStatementLineInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ bankLineId: string; sourceIdentity: string; status: string; replayed: boolean }>;
   verifyUniqueSettlementConsumption(
     actor: NidhiPolicyActor,
     settlementRef: string,
@@ -202,6 +227,14 @@ export interface ExternalEvidenceAdapter {
     sha256: string;
   }): Promise<{ stampedRef: string; watermark: string; verified: boolean }>;
 }
+
+export type ExternalCapabilityStatus = 'VERIFIED' | 'EXCLUDED_BY_OWNER' | 'UNPROVISIONED';
+
+export type ExternalCapabilityReadinessMap = {
+  externalCustody?: ExternalCapabilityStatus;
+  notification?: ExternalCapabilityStatus;
+  externalEvidence?: ExternalCapabilityStatus;
+};
 
 export type ProductionPrerequisiteStatus = {
   key: string;
