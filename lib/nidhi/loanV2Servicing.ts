@@ -113,6 +113,86 @@ export function deriveV2LoanAging(
   return { position, daysPastDue: deriveSignedLoanDaysPastDue(projection, position, revisedDates) };
 }
 
+export type LoanAsOfAgingView = {
+  asOf: string;
+  fundedAsOf: boolean;
+  daysPastDue: number;
+  outstandingPrincipal: string | null;
+  earnedInterest: string | null;
+  unpaidInterest: string | null;
+  classificationSource:
+    | 'PRE_FUNDING_OR_BEFORE_START'
+    | 'DERIVED_V2_ECONOMICS'
+    | 'DERIVED_WITH_INHERITED_RESTRUCTURE_HOLD'
+    | 'CURRENT_SNAPSHOT_FALLBACK';
+  historicalClassificationAvailable: boolean;
+  curePolicyHold: boolean;
+};
+
+/**
+ * Pure read-model helper separating derived as-of loan aging/economics from
+ * persisted current snapshot columns (STABLE-8, STRUCT-3).
+ * Does not reset inherited DPD on restructured loans until Finance/Compliance
+ * approves a written cure policy (BLOCKED_POLICY).
+ */
+export function buildLoanAsOfAgingView(input: {
+  asOf: string;
+  isV2: boolean;
+  fundedAsOf: boolean;
+  currentSnapshotDaysOverdue: number;
+  currentSnapshotOutstanding: string;
+  economy: {
+    daysPastDue: number;
+    revision: unknown | null;
+    allEarnedInterest: string;
+    position: {
+      outstandingPrincipal: string;
+      unpaidOrdinaryInterest: string;
+    };
+  } | null;
+}): LoanAsOfAgingView {
+  if (!input.isV2) {
+    return {
+      asOf: input.asOf,
+      fundedAsOf: input.fundedAsOf,
+      daysPastDue: input.currentSnapshotDaysOverdue,
+      outstandingPrincipal: input.currentSnapshotOutstanding,
+      earnedInterest: null,
+      unpaidInterest: null,
+      classificationSource: 'CURRENT_SNAPSHOT_FALLBACK',
+      historicalClassificationAvailable: false,
+      curePolicyHold: false,
+    };
+  }
+  if (!input.fundedAsOf || !input.economy) {
+    return {
+      asOf: input.asOf,
+      fundedAsOf: input.fundedAsOf,
+      daysPastDue: 0,
+      outstandingPrincipal: input.fundedAsOf ? null : '0.00',
+      earnedInterest: input.fundedAsOf ? null : '0.00',
+      unpaidInterest: input.fundedAsOf ? null : '0.00',
+      classificationSource: 'PRE_FUNDING_OR_BEFORE_START',
+      historicalClassificationAvailable: true,
+      curePolicyHold: false,
+    };
+  }
+  const hasRestructure = Boolean(input.economy.revision);
+  return {
+    asOf: input.asOf,
+    fundedAsOf: true,
+    daysPastDue: input.economy.daysPastDue,
+    outstandingPrincipal: input.economy.position.outstandingPrincipal,
+    earnedInterest: input.economy.allEarnedInterest,
+    unpaidInterest: input.economy.position.unpaidOrdinaryInterest,
+    classificationSource: hasRestructure
+      ? 'DERIVED_WITH_INHERITED_RESTRUCTURE_HOLD'
+      : 'DERIVED_V2_ECONOMICS',
+    historicalClassificationAvailable: true,
+    curePolicyHold: hasRestructure && input.economy.daysPastDue > 0,
+  };
+}
+
 export async function readV2LoanEconomics(
   tx: Pick<Tx, 'nidhiLoanEconomicRevision' | 'nidhiLoanScheduleRevision'>, scope: ScopedLoan,
   loanId: string, originalHash: string, signed: SignedLoan, through: string, receipts: EffectiveReceipt[],

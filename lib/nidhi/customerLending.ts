@@ -9,7 +9,7 @@ import { listAvailableBankStatementLines, listCustomerPolicyDecisions } from '@/
 import { NIDHI_APP_TYPE } from '@/lib/nidhi/edition';
 import { listAllLoanSchemeRevisions, listApprovedLoanSchemes } from '@/lib/nidhi/loanSchemes';
 import { NIDHI_V2_LOAN_ORIGINATION_FLAG, readV2LoanContract } from '@/lib/nidhi/loanV2Contract';
-import { getV2LoanReceiptAmounts, readV2LoanEconomics } from '@/lib/nidhi/loanV2Servicing';
+import { buildLoanAsOfAgingView, getV2LoanReceiptAmounts, readV2LoanEconomics } from '@/lib/nidhi/loanV2Servicing';
 import { NIDHI_V2_LOAN_RESCHEDULE_FLAG } from '@/lib/nidhi/loanV2Schedule';
 import { economicLoanApprovalSummary, NIDHI_LOAN_RESTRUCTURE_APPROVAL, NIDHI_V2_LOAN_RESTRUCTURE_FLAG, NIDHI_V2_REPEAT_RESTRUCTURE_FLAG } from '@/lib/nidhi/loanV2Restructure';
 import { buildLoanTimelineAndMetrics } from '@/lib/nidhi/timeline';
@@ -533,8 +533,16 @@ export async function getNidhiLoanTimelineDetail(
     };
   });
 
-  const economy = v2 && asOf >= v2.contract.startDate ? await readV2LoanEconomics(prisma, scope, loan.id, secured.quoteHash, v2, asOf,
+  const economy = v2 && disbursements.length > 0 && asOf >= v2.contract.startDate ? await readV2LoanEconomics(prisma, scope, loan.id, secured.quoteHash, v2, asOf,
     receiptEvents.map(event => ({ id: event.id, valueDate: day(event.businessDate), allocation: event.allocation }))) : null;
+  const asOfSummary = buildLoanAsOfAgingView({
+    asOf,
+    isV2: Boolean(v2),
+    fundedAsOf: disbursements.length > 0,
+    currentSnapshotDaysOverdue: loan.npaDaysOverdue,
+    currentSnapshotOutstanding: (loan.outstandingPrincipal ?? loan.principal).toFixed(2),
+    economy,
+  });
   const revised = economy?.dueDates;
   const earnedCheckpoints = economy && disbursements.length ? [
     ...economy.checkpoints.map(receipt => ({ date: receipt.valueDate, totalEarned: receipt.earnedAtReceipt! })),
@@ -599,7 +607,7 @@ export async function getNidhiLoanTimelineDetail(
       loanCode: loan.loanCode,
       status: loan.status,
       npaBucket: loan.npaStatus ?? 'standard',
-      npaDaysOverdue: economy?.revision ? economy.daysPastDue : loan.npaDaysOverdue,
+      npaDaysOverdue: asOfSummary.daysPastDue,
       startDate: loan.startDate.toISOString().slice(0, 10),
       maturityDate: metrics.maturityDate,
       tenureMonths: economy?.revision ? economy.terms.contract.tenureMonths : loan.tenure,
@@ -611,6 +619,18 @@ export async function getNidhiLoanTimelineDetail(
       totalPayable: loan.totalPayable.toFixed(2),
       dbOutstandingPrincipal: (loan.outstandingPrincipal ?? loan.principal).toFixed(2),
       funded: Boolean(secured.fundingEventId),
+    },
+    asOfSummary,
+    currentSnapshot: {
+      status: loan.status,
+      npaBucket: loan.npaStatus ?? 'standard',
+      npaDaysOverdue: loan.npaDaysOverdue,
+      dbOutstandingPrincipal: (loan.outstandingPrincipal ?? loan.principal).toFixed(2),
+      perInstalment: loan.perInstalment.toFixed(2),
+      totalPayable: loan.totalPayable.toFixed(2),
+      funded: Boolean(secured.fundingEventId),
+      collateralReleaseStatus: secured.collateralReleaseStatus,
+      snapshotNote: 'CURRENT_PERSISTED_RECORD' as const,
     },
     member: {
       id: member.id,
