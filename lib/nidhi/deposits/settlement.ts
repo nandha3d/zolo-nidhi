@@ -1353,3 +1353,110 @@ export async function listNidhiSettlements(actor: Actor, accountId?: string) {
     }));
   });
 }
+
+export type ClosureComparisonPreview = {
+  principalOrOutstanding: string;
+  contractedInterestRatePct: string;
+  actualTenureInterestRatePct: string;
+  statutoryCalculation: {
+    interestAmount: string;
+    penaltyReductionPct: string;
+    grossAmount: string;
+  };
+  companyPolicyCalculation: {
+    interestAmount: string;
+    grossAmount: string;
+  };
+  appliedOverride: {
+    overrideCode: string;
+    overrideType: string;
+    complianceStatus: string;
+    liveTransactionEligible: boolean;
+  } | null;
+  overrideAdjustedCalculation: {
+    interestAmount: string;
+    grossAmount: string;
+  } | null;
+  interestAdjustments: string;
+  taxDeductions: string;
+  finalSettlementAmount: string;
+  policyVersionId: string | null;
+  complianceStatus: string;
+  liveTransactionEligible: boolean;
+};
+
+/**
+ * Pure server-side comparison preview separating original statutory Rule 13(6)
+ * calculation, company policy calculation, and any override-adjusted result (STABLE-8).
+ */
+export function buildClosureComparisonPreview(input: {
+  principal: string;
+  contractedRatePct: string;
+  actualTenureRatePct: string;
+  statutoryInterest: string;
+  statutoryPenaltyReductionPct: string;
+  companyPolicyInterest: string;
+  overrideAdjustedInterest?: string | null;
+  appliedOverride?: {
+    overrideCode: string;
+    overrideType: string;
+    complianceStatus: string;
+    liveTransactionEligible: boolean;
+  } | null;
+  interestAdjustments?: string;
+  taxDeductions?: string;
+  policyVersionId?: string | null;
+}): ClosureComparisonPreview {
+  const principal = new DepositDecimal(input.principal);
+  const statInterest = new DepositDecimal(input.statutoryInterest);
+  const compInterest = new DepositDecimal(input.companyPolicyInterest);
+  const overrideInterest =
+    input.overrideAdjustedInterest != null ? new DepositDecimal(input.overrideAdjustedInterest) : null;
+  const adjustments = new DepositDecimal(input.interestAdjustments ?? '0');
+  const tax = new DepositDecimal(input.taxDeductions ?? '0');
+  const effectiveInterest =
+    input.appliedOverride && overrideInterest ? overrideInterest : compInterest;
+  const finalAmount = DepositDecimal.max(0, principal.plus(effectiveInterest).plus(adjustments).minus(tax));
+
+  return {
+    principalOrOutstanding: principal.toFixed(2),
+    contractedInterestRatePct: new DepositDecimal(input.contractedRatePct).toFixed(2),
+    actualTenureInterestRatePct: new DepositDecimal(input.actualTenureRatePct).toFixed(2),
+    statutoryCalculation: {
+      interestAmount: statInterest.toFixed(2),
+      penaltyReductionPct: new DepositDecimal(input.statutoryPenaltyReductionPct).toFixed(2),
+      grossAmount: principal.plus(statInterest).toFixed(2),
+    },
+    companyPolicyCalculation: {
+      interestAmount: compInterest.toFixed(2),
+      grossAmount: principal.plus(compInterest).toFixed(2),
+    },
+    appliedOverride: input.appliedOverride ?? null,
+    overrideAdjustedCalculation:
+      input.appliedOverride && overrideInterest
+        ? {
+            interestAmount: overrideInterest.toFixed(2),
+            grossAmount: principal.plus(overrideInterest).toFixed(2),
+          }
+        : null,
+    interestAdjustments: adjustments.toFixed(2),
+    taxDeductions: tax.toFixed(2),
+    finalSettlementAmount: finalAmount.toFixed(2),
+    policyVersionId: input.policyVersionId ?? null,
+    complianceStatus: input.appliedOverride?.complianceStatus ?? 'COMPLIANT',
+    liveTransactionEligible: input.appliedOverride ? input.appliedOverride.liveTransactionEligible : true,
+  };
+}
+
+/**
+ * Blocks live financial settlement whenever a referenced statutory override is
+ * non-compliant, unverified, expired, or revoked.
+ */
+export function assertSettlementOverrideLiveEligible(
+  override: { liveTransactionEligible: boolean; complianceStatus: string; workflowStatus: string } | null,
+): void {
+  if (!override) return;
+  if (override.workflowStatus !== 'ACTIVE' || !override.liveTransactionEligible) {
+    throw new Error('NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE');
+  }
+}

@@ -239,6 +239,11 @@ export default function DepositSchemeEditorModal({
     policy.effectiveFrom <= schFrom && schFrom < policy.effectiveTo);
 
   function pickApprovedClosurePolicy(id: string) {
+    if (!id) {
+      setSchClosurePolicyRef('');
+      setClosureEvidence('');
+      return;
+    }
     const policy = availableClosurePolicies.find(row => row.id === id);
     if (!policy) return;
     setSchClosurePolicyRef(policy.id);

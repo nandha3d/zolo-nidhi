@@ -6628,3 +6628,61 @@ model NidhiUatEvidenceRecord {
   @@index([tenantId, appType, runId], map: "nidhi_uat_evidence_run_idx")
   @@map("nidhi_uat_evidence_records")
 }
+
+model NidhiStatutoryOverride {
+  id                           String    @id @default(cuid()) @db.VarChar(128)
+  tenantId                     String    @map("tenant_id") @db.VarChar(191)
+  appType                      String    @default("microlending") @map("app_type") @db.VarChar(32)
+  branchId                     String?   @map("branch_id") @db.VarChar(191)
+  overrideCode                 String    @map("override_code") @db.VarChar(96)
+  versionNumber                Int       @default(1) @map("version_number")
+  supersedesOverrideId         String?   @map("supersedes_override_id") @db.VarChar(128)
+  policyCategory               String    @default("STATUTORY_RULE") @map("policy_category") @db.VarChar(48)
+  scopeType                    String    @map("scope_type") @db.VarChar(32)
+  scopeTargetRef               String?   @map("scope_target_ref") @db.VarChar(191)
+  statutoryRuleCode            String    @map("statutory_rule_code") @db.VarChar(64)
+  statutorySourceRef           String    @map("statutory_source_ref") @db.VarChar(191)
+  overrideSubject              String    @map("override_subject") @db.VarChar(64)
+  overrideType                 String    @map("override_type") @db.VarChar(48)
+  originalStatutoryValueJson   Json      @map("original_statutory_value_json")
+  proposedOverrideValueJson    Json      @map("proposed_override_value_json")
+  reason                       String    @db.Text
+  legalRegulatoryBasis         String?   @map("legal_regulatory_basis") @db.Text
+  businessJustification        String    @map("business_justification") @db.Text
+  financialImpact              String?   @map("financial_impact") @db.Text
+  applicableProductTypesJson   Json?     @map("applicable_product_types_json")
+  applicableBranchesJson       Json?     @map("applicable_branches_json")
+  effectiveFrom                DateTime  @map("effective_from") @db.Date
+  effectiveTo                  DateTime? @map("effective_to") @db.Date
+  boardResolutionRef           String?   @map("board_resolution_ref") @db.VarChar(191)
+  delegatedAuthorityRef        String?   @map("delegated_authority_ref") @db.VarChar(191)
+  authorityEvidenceHash        String?   @map("authority_evidence_hash") @db.Char(64)
+  requiredReviewsJson          Json      @map("required_reviews_json")
+  professionalReviewsJson      Json      @map("professional_reviews_json")
+  supportingDocumentsJson      Json?     @map("supporting_documents_json")
+  workflowStatus               String    @default("DRAFT") @map("workflow_status") @db.VarChar(48)
+  complianceStatus             String    @default("PENDING_COMPLIANCE_REVIEW") @map("compliance_status") @db.VarChar(48)
+  simulationEligible           Boolean   @default(false) @map("simulation_eligible")
+  liveTransactionEligible      Boolean   @default(false) @map("live_transaction_eligible")
+  initiatorId                  String    @map("initiator_id") @db.VarChar(191)
+  companyAuthorityApproverId   String?   @map("company_authority_approver_id") @db.VarChar(191)
+  checkerApproverId            String?   @map("checker_approver_id") @db.VarChar(191)
+  activatedById                String?   @map("activated_by_id") @db.VarChar(191)
+  revokedById                  String?   @map("revoked_by_id") @db.VarChar(191)
+  canonicalDigest              String    @map("canonical_digest") @db.Char(64)
+  rejectionReason              String?   @map("rejection_reason") @db.Text
+  revocationReason             String?   @map("revocation_reason") @db.Text
+  submittedAt                  DateTime? @map("submitted_at")
+  authorityApprovedAt          DateTime? @map("authority_approved_at")
+  checkerApprovedAt            DateTime? @map("checker_approved_at")
+  approvedAt                   DateTime? @map("approved_at")
+  activatedAt                  DateTime? @map("activated_at")
+  revokedAt                    DateTime? @map("revoked_at")
+  createdAt                    DateTime  @default(now()) @map("created_at")
+  updatedAt                    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tenantId, appType, overrideCode, versionNumber], map: "nidhi_stat_override_code_ver_key")
+  @@index([tenantId, appType, workflowStatus], map: "nidhi_stat_override_wf_status_idx")
+  @@index([tenantId, appType, statutoryRuleCode, effectiveFrom], map: "nidhi_stat_override_rule_eff_idx")
+  @@map("nidhi_statutory_overrides")
+}

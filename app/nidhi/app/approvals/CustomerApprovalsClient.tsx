@@ -526,7 +526,7 @@ export default function CustomerApprovalsClient({
               <StatusBadge status={selectedDetail.stage} label={`${localizedStage(copy, selectedDetail.stage)} · v${selectedDetail.revision}`} />
               {selectedDetail.remediationPath && (
                 <Link
-                  href={`${selectedDetail.remediationPath}?${new URLSearchParams({ branch: activeBranchId, lang: language, workflowRequestId: selectedDetail.id }).toString()}`}
+                  href={`${selectedDetail.remediationPath}${selectedDetail.remediationPath.includes('?') ? '&' : '?'}${new URLSearchParams({ branch: activeBranchId, lang: language, workflowRequestId: selectedDetail.id }).toString()}`}
                   className="btn btn-secondary btn-sm"
                 >
                   {selectedDetail.stage === 'AUTHORIZED' ? copy.wp28ExecuteApprovedBtn : copy.wp28OpenWorkspaceBtn}
@@ -598,6 +598,9 @@ export default function CustomerApprovalsClient({
 
             {reviewerRole === 'checker' && ['SUBMITTED', 'IN_REVIEW'].includes(selectedDetail.stage) && (
               <div className="workspace-panel nidhi-grid-gap-md">
+                {notice?.error && (
+                  <InlineNotice tone="danger" message={notice.message} />
+                )}
                 <p className="workspace-cell-secondary">{copy.wp28ReturnReasonRequired}</p>
                 <label className="workspace-field">
                   <span>{copy.remarksLabel}</span>

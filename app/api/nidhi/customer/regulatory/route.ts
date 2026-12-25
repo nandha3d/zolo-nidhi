@@ -41,6 +41,28 @@ import {
 } from '@/lib/nidhi/regulatory/sourceWorkflow';
 import { REGULATORY_SOURCE_INVENTORY } from '@/lib/nidhi/regulatorySourceCatalogue';
 import { repairNidhiSyntheticFixtures } from '@/lib/nidhi/syntheticFixtureRepair';
+import {
+  activateStatutoryOverride,
+  approveStatutoryOverrideChecker,
+  approveStatutoryOverrideCompanyAuthority,
+  authorityApprovalInputSchema,
+  cancelStatutoryOverride,
+  createOverrideInputSchema,
+  createStatutoryOverrideDraft,
+  listStatutoryOverrides,
+  OVERRIDE_SCOPE_TYPES,
+  OVERRIDE_SUBJECTS,
+  OVERRIDE_TYPES,
+  recordProfessionalReviewInputSchema,
+  recordStatutoryOverrideProfessionalReview,
+  rejectStatutoryOverride,
+  revokeStatutoryOverride,
+  simulateStatutoryOverrideImpact,
+  submitStatutoryOverride,
+  updateStatutoryOverrideDraft,
+} from '@/lib/nidhi/regulatory/statutoryOverride';
+import { detectClosureStatutoryConflicts } from '@/lib/nidhi/deposits/closureEvidence';
+import { getComplianceGovernanceDashboard } from '@/lib/nidhi/governanceOperationalPolicies';
 
 function withNoStore(res: Response) {
   res.headers.set('Cache-Control', 'no-store');
@@ -238,6 +260,71 @@ const commandSchema = z.discriminatedUnion('command', [
     tenantId: z.string().trim().min(1).max(128).optional(),
     approvalRef: z.string().trim().min(4).max(128),
     backupRef: z.string().trim().min(4).max(128),
+  }).strict(),
+  z.object({
+    command: z.literal('listOverrides'),
+    statutoryRuleCode: z.string().trim().max(64).optional(),
+    workflowStatus: z.string().trim().max(48).optional(),
+    complianceStatus: z.string().trim().max(48).optional(),
+    scopeType: z.enum(OVERRIDE_SCOPE_TYPES).optional(),
+  }).strict(),
+  createOverrideInputSchema.extend({ command: z.literal('createOverride') }),
+  z.object({
+    command: z.literal('updateOverrideDraft'),
+    overrideId: nidhiReference,
+    patch: z.record(z.string(), z.unknown()),
+  }).strict(),
+  z.object({
+    command: z.literal('submitOverride'),
+    overrideId: nidhiReference,
+  }).strict(),
+  recordProfessionalReviewInputSchema.extend({ command: z.literal('recordOverrideProfessionalReview') }),
+  authorityApprovalInputSchema.extend({ command: z.literal('approveOverrideCompanyAuthority') }),
+  z.object({
+    command: z.literal('approveOverrideChecker'),
+    overrideId: nidhiReference,
+    notes: z.string().trim().max(1000).optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('activateOverride'),
+    overrideId: nidhiReference,
+    asOfDate: z.iso.date().optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('rejectOverride'),
+    overrideId: nidhiReference,
+    reason: z.string().trim().min(8).max(1000),
+  }).strict(),
+  z.object({
+    command: z.literal('revokeOverride'),
+    overrideId: nidhiReference,
+    reason: z.string().trim().min(8).max(1000),
+  }).strict(),
+  z.object({
+    command: z.literal('cancelOverride'),
+    overrideId: nidhiReference,
+    reason: z.string().trim().max(1000).optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('checkClosureConflicts'),
+    minLockInMonths: z.number().int().min(0).max(120).optional(),
+    noInterestBeforeMonths: z.number().int().min(0).max(120).optional(),
+    penaltyRateReductionPct: z.union([z.string(), z.number()]).optional(),
+    maxStatutoryDepositRatePct: z.union([z.string(), z.number()]).nullable().optional(),
+    customSlabs: z.array(z.object({
+      fromMonths: z.number().int().min(0),
+      toMonths: z.number().int().min(0),
+      ratePct: z.union([z.string(), z.number()]),
+    })).optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('simulateOverrideImpact'),
+    overrideId: nidhiReference,
+    asOfDate: z.iso.date().optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('getGovernanceDashboard'),
+    asOfDate: z.iso.date().optional(),
   }).strict(),
 ]);
 
@@ -633,10 +720,130 @@ export async function POST(request: Request) {
       } as Parameters<typeof repairNidhiSyntheticFixtures>[0]);
       return withNoStore(ok({ report }));
     }
+    if (input.command === 'listOverrides') {
+      const overrides = await listStatutoryOverrides(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        {
+          statutoryRuleCode: input.statutoryRuleCode,
+          workflowStatus: input.workflowStatus,
+          complianceStatus: input.complianceStatus,
+          scopeType: input.scopeType,
+        },
+      );
+      return withNoStore(ok({
+        overrides,
+        overrideTypes: OVERRIDE_TYPES,
+        overrideSubjects: OVERRIDE_SUBJECTS,
+        scopeTypes: OVERRIDE_SCOPE_TYPES,
+      }));
+    }
+    if (input.command === 'createOverride') {
+      const { command: _cmd, ...payload } = input;
+      const created = await createStatutoryOverrideDraft(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        payload,
+      );
+      return withNoStore(ok({ override: created }));
+    }
+    if (input.command === 'updateOverrideDraft') {
+      const updated = await updateStatutoryOverrideDraft(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.overrideId,
+        input.patch as Parameters<typeof updateStatutoryOverrideDraft>[2],
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'submitOverride') {
+      const updated = await submitStatutoryOverride(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.overrideId,
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'recordOverrideProfessionalReview') {
+      const { command: _cmd, ...payload } = input;
+      const updated = await recordStatutoryOverrideProfessionalReview(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        payload,
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'approveOverrideCompanyAuthority') {
+      const { command: _cmd, ...payload } = input;
+      const updated = await approveStatutoryOverrideCompanyAuthority(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        payload,
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'approveOverrideChecker') {
+      const updated = await approveStatutoryOverrideChecker(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.overrideId,
+        input.notes,
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'activateOverride') {
+      const updated = await activateStatutoryOverride(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.overrideId,
+        input.asOfDate,
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'rejectOverride') {
+      const updated = await rejectStatutoryOverride(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.overrideId,
+        input.reason,
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'revokeOverride') {
+      const updated = await revokeStatutoryOverride(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.overrideId,
+        input.reason,
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'cancelOverride') {
+      const updated = await cancelStatutoryOverride(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.overrideId,
+        input.reason ?? '',
+      );
+      return withNoStore(ok({ override: updated }));
+    }
+    if (input.command === 'checkClosureConflicts') {
+      const { command: _cmd, ...payload } = input;
+      return withNoStore(ok(detectClosureStatutoryConflicts(payload)));
+    }
+    if (input.command === 'simulateOverrideImpact') {
+      const sim = await simulateStatutoryOverrideImpact(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.overrideId,
+        input.asOfDate,
+      );
+      return withNoStore(ok({ simulation: sim }));
+    }
+    if (input.command === 'getGovernanceDashboard') {
+      const dashboard = await getComplianceGovernanceDashboard(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.asOfDate,
+      );
+      return withNoStore(ok({ dashboard }));
+    }
     return withNoStore(fail('NIDHI_REGULATORY_COMMAND_INVALID', 400));
   } catch (err) {
     const code = err instanceof Error ? err.message : 'NIDHI_REGULATORY_COMMAND_FAILED';
     if (
+      code.startsWith('NIDHI_GOVERNANCE_PERMISSION_DENIED:') ||
+      code === 'NIDHI_OVERRIDE_SELF_APPROVAL_FORBIDDEN' ||
+      code === 'NIDHI_OVERRIDE_SELF_REVIEW_FORBIDDEN' ||
+      code === 'NIDHI_OVERRIDE_SEGREGATION_VIOLATION' ||
+      code === 'NIDHI_OVERRIDE_INITIATOR_MISMATCH' ||
       [
         'NIDHI_POLICY_AUTHORITY_DENIED',
         'NIDHI_SELF_REVIEW_PROHIBITED',
@@ -655,7 +862,12 @@ export async function POST(request: Request) {
     ) {
       return withNoStore(fail(code, 403));
     }
-    if (['NIDHI_SOURCE_ARTIFACT_NOT_FOUND', 'NIDHI_CLAUSE_REVISION_NOT_FOUND', 'NIDHI_APPLICABILITY_PROFILE_NOT_FOUND'].includes(code)) {
+    if ([
+      'NIDHI_SOURCE_ARTIFACT_NOT_FOUND',
+      'NIDHI_CLAUSE_REVISION_NOT_FOUND',
+      'NIDHI_APPLICABILITY_PROFILE_NOT_FOUND',
+      'NIDHI_OVERRIDE_NOT_FOUND',
+    ].includes(code)) {
       return withNoStore(fail(code, 404));
     }
     if ([
@@ -665,6 +877,9 @@ export async function POST(request: Request) {
       'NIDHI_SOURCE_CONCURRENT_REVIEW_CONFLICT',
       'NIDHI_SOURCE_ALREADY_REVIEWED',
       'NIDHI_STALE_SOURCE_DIGEST',
+      'NIDHI_OVERRIDE_CONCURRENT_MODIFICATION',
+      'NIDHI_OVERRIDE_IMMUTABLE_STATE',
+      'NIDHI_OVERRIDE_INVALID_TRANSITION',
     ].includes(code)) {
       return withNoStore(fail(code, 409));
     }

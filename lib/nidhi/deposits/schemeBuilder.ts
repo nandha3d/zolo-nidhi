@@ -6,6 +6,11 @@ import prisma from '@/lib/db';
 import { nidhiEvidenceHash, nidhiReference } from '../approvalIntent';
 import { recordSandboxPolicyDecision, type NidhiPolicyActor } from '../policyStore';
 import { validateCompanyPolicyAgainstStatutoryBounds } from '../regulatory/bundleService';
+import {
+  evaluateStatutoryComplianceInTx,
+  mapClauseStatusToWorkflowStatus,
+  persistEvaluationSnapshotInTx,
+} from '../regulatory/evaluator';
 import { depositCalendarDay } from './calculation';
 import { syncEffectivePolicyRevisionToLimitsInTx } from './policyRevisions';
 import { currentNidhiDepositLimits, depositProductIntent, isDepositProductVersionRetiredInTx } from './products';
@@ -292,6 +297,29 @@ export function submitDepositSchemeVersion(actor: Actor, versionId: string) {
       terms: parsedTerms,
     })).digest('hex');
 
+    const statSubmit = await evaluateStatutoryComplianceInTx(tx, actor, {
+      command: 'publishDepositProduct',
+      subjectRef: version.id,
+      stage: 'SUBMIT',
+      businessDate: version.effectiveFrom.toISOString().slice(0, 10),
+      targetKind: 'publishDepositProduct',
+      targetPayload: {
+        versionId: version.id,
+        code: version.product.code,
+        versionCode: version.versionCode,
+        kind: version.product.kind,
+        terms: parsedTerms,
+      },
+    });
+    const workflowChecks = statSubmit.clauseResults.map((clause) => ({
+      ruleId: clause.clauseCode,
+      category: 'STATUTORY',
+      label: clause.title,
+      status: mapClauseStatusToWorkflowStatus(clause.status),
+      detail: clause.observed || clause.formulaTrace || clause.status,
+      sourceRef: clause.citation || null,
+    }));
+
     const workflow = await tx.nidhiWorkflowRequest.create({
       data: {
         tenantId,
@@ -306,18 +334,30 @@ export function submitDepositSchemeVersion(actor: Actor, versionId: string) {
         revision: version.revisionNumber,
         makerId: actor.userId,
         payloadHash,
+        policyVersionId: statSubmit.policyVersionId ?? null,
         payloadJson: {
           kind: 'publishDepositProduct',
           versionId: version.id,
           code: version.product.code,
           versionCode: version.versionCode,
         } as Prisma.InputJsonValue,
-        checksJson: [] as Prisma.InputJsonValue,
+        checksJson: workflowChecks as Prisma.InputJsonValue,
         evidenceArtifactIds: [] as Prisma.InputJsonValue,
         correlationId: randomUUID(),
         remediationPath: `/nidhi/app/deposits?tab=schemes&sub=review&versionId=${encodeURIComponent(version.id)}`,
         submittedAt: new Date(),
       },
+    });
+
+    await persistEvaluationSnapshotInTx(tx, {
+      actor,
+      evaluation: statSubmit,
+      workflowRequestId: workflow.id,
+      payloadHash,
+      stage: 'SUBMIT',
+      subjectRef: version.id,
+      productVersionId: version.id,
+      makerId: actor.userId,
     });
 
     await tx.nidhiWorkflowRevision.create({
@@ -471,12 +511,45 @@ export async function reviewDepositSchemeVersion(
     });
 
     if (version.workflowRequestId) {
+      const statExec = await evaluateStatutoryComplianceInTx(tx, actor, {
+        command: 'publishDepositProduct',
+        subjectRef: version.id,
+        stage: 'EXECUTE',
+        businessDate: input.businessDate,
+        targetKind: 'publishDepositProduct',
+        targetPayload: {
+          versionId: version.id,
+          code: version.product.code,
+          versionCode: version.versionCode,
+          kind: version.product.kind,
+          terms: validatedTerms,
+        },
+      });
+      await persistEvaluationSnapshotInTx(tx, {
+        actor,
+        evaluation: statExec,
+        workflowRequestId: version.workflowRequestId,
+        payloadHash: createHash('sha256').update(JSON.stringify({
+          versionId: version.id,
+          code: version.product.code,
+          versionCode: version.versionCode,
+          effectiveFrom: version.effectiveFrom.toISOString().slice(0, 10),
+          effectiveTo: version.effectiveTo.toISOString().slice(0, 10),
+          terms: validatedTerms,
+        })).digest('hex'),
+        stage: 'EXECUTE',
+        subjectRef: version.id,
+        productVersionId: version.id,
+        makerId: version.makerId,
+        checkerId: actor.userId,
+      });
       await tx.nidhiWorkflowRequest.update({
         where: { id: version.workflowRequestId },
         data: {
           stage: 'EXECUTED',
           executionStatus: 'POSTED',
           checkerId: actor.userId,
+          policyVersionId: statExec.policyVersionId ?? null,
           reviewedAt: now,
           executedAt: now,
         },
