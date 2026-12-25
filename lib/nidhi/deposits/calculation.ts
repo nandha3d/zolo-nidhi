@@ -1,7 +1,8 @@
 import { startOfBusinessDate } from '@/lib/businessTime';
 import { createHash } from 'node:crypto';
 import { nidhiMoney } from '../approvalIntent';
-import { DepositDecimal, depositMonths, type NidhiDepositTerms } from './terms';
+import { calculateDepositV2Position, calculateDepositV2Projection } from './calculationV2';
+import { DepositDecimal, depositMonths, depositV2Config, isDepositV2, type LegacyDepositTerms, type NidhiDepositTerms } from './terms';
 
 const dayMilliseconds = 86_400_000;
 const payoutMonths = { MONTHLY: 1, QUARTERLY: 3, ANNUALLY: 12 };
@@ -86,8 +87,8 @@ export function compoundQuarterlyDepositInterest(
   return base.minus(initialPrincipal);
 }
 
-export function calculateDepositPreview(
-  terms: NidhiDepositTerms, input: { openedOn: string; tenureMonths: number; amount: string },
+function calculateLegacyDepositPreview(
+  terms: LegacyDepositTerms, input: { openedOn: string; tenureMonths: number; amount: string },
 ) {
   const tenure = depositMonths.parse(input.tenureMonths);
   const amount = new DepositDecimal(nidhiMoney.parse(input.amount));
@@ -144,6 +145,64 @@ export function calculateDepositPreview(
   };
 }
 
+/**
+ * Versioned scheme quote. Legacy payload order and shape are immutable.
+ * V2 binds all economic terms (including raw policy proposals) in a new domain.
+ */
+export function calculateDepositPreview(
+  terms: NidhiDepositTerms, input: { openedOn: string; tenureMonths: number; amount: string },
+) {
+  if (!isDepositV2(terms)) return calculateLegacyDepositPreview(terms, input);
+  const tenure = depositMonths.parse(input.tenureMonths);
+  const amount = new DepositDecimal(nidhiMoney.parse(input.amount));
+  if (tenure < terms.minimumMonths || tenure > terms.maximumMonths ||
+      amount.lt(terms.minimumAmount) || amount.gt(terms.maximumAmount) ||
+      (terms.allowedTenures && !terms.allowedTenures.includes(tenure)) ||
+      (terms.amountIncrement && (!new DepositDecimal(terms.amountIncrement).gt(0) ||
+        !amount.minus(terms.minimumAmount).mod(terms.amountIncrement).eq(0)))) {
+    throw new Error('NIDHI_DEPOSIT_QUOTE_OUTSIDE_TERMS');
+  }
+  const bands = terms.rateBands.filter(band => band.minMonths <= tenure && tenure <= band.maxMonths &&
+    amount.gte(band.minAmount) && amount.lte(band.maxAmount));
+  if (bands.length !== 1) throw new Error('NIDHI_DEPOSIT_QUOTE_OUTSIDE_TERMS');
+  const projection = calculateDepositV2Projection(depositV2Config(terms), {
+    openedOn: input.openedOn, tenureMonths: tenure, amount: amount.toFixed(2), annualRate: bands[0].annualRate,
+  });
+  return {
+    ...projection,
+    calculation: 'DEPOSIT_V2' as const,
+    schemeTerms: terms,
+  };
+}
+
+/** Shared actual-earned dispatcher used by servicing, reports, accrual and corrections. */
+export function cumulativeDepositInterest(
+  terms: NidhiDepositTerms, quote: ReturnType<typeof calculateDepositPreview>,
+  through: string, contributions: readonly DatedContribution[],
+) {
+  if (isDepositV2(terms)) {
+    if (quote.calculation !== 'DEPOSIT_V2') throw new Error('NIDHI_DEPOSIT_CONTRACT_MISMATCH');
+    return new DepositDecimal(calculateDepositV2Position(depositV2Config(terms), {
+      openedOn: quote.openedOn, tenureMonths: quote.tenureMonths, annualRate: quote.annualRate,
+      through, contributions: contributions.filter(row => row.valueDate < through).map(({ valueDate, amount }) => ({ valueDate, amount })),
+    }).grossInterest);
+  }
+  if (quote.calculation === 'DEPOSIT_V2') throw new Error('NIDHI_DEPOSIT_CONTRACT_MISMATCH');
+  if (terms.calculation === 'SIMPLE_EQUAL_MONTHS') {
+    const payoutThrough = through === quote.maturityDate ? quote.maturityPayoutDate : through;
+    return quote.payouts.filter(row => row.date <= payoutThrough)
+      .reduce((sum, row) => sum.plus(row.grossInterest), new DepositDecimal(0));
+  }
+  if (terms.calculation === 'COMPOUND_QUARTERLY_ACTUAL_365') {
+    return compoundQuarterlyDepositInterest(quote.openedOn, through,
+      contributions.filter(row => row.valueDate < through).reduce((sum, row) => sum.plus(row.amount), new DepositDecimal(0)).toFixed(2),
+      quote.annualRate, terms.rounding, terms.monthEnd === 'PRESERVE_END');
+  }
+  return actualDepositInterest(contributions, through, quote.annualRate, terms.rounding);
+}
+
 export function depositQuoteHash(versionId: string, preview: ReturnType<typeof calculateDepositPreview>) {
-  return createHash('sha256').update(JSON.stringify({ versionId, preview })).digest('hex');
+  return createHash('sha256').update(JSON.stringify(preview.calculation === 'DEPOSIT_V2'
+    ? { hashVersion: 'DEPOSIT_CONTRACT_V2', versionId, preview }
+    : { versionId, preview })).digest('hex');
 }

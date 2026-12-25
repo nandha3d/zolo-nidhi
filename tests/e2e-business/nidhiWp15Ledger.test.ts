@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import prisma from '../../lib/db';
 import { startOfBusinessDayUtc } from '../../lib/businessTime';
-import { nidhiPostingIntentRef } from '../../lib/accounting/nidhiLedger';
+import { nidhiPostingIntentRef, postNidhiSandboxEventInTx, runNidhiLedgerTransaction } from '../../lib/accounting/nidhiLedger';
 import {
   approveNidhiPeriodChange,
   reconcileNidhiLedgerDay,
@@ -33,6 +33,8 @@ import {
   fundNidhiFixedDeposit,
 } from '../../lib/nidhi/deposits/accounts';
 import { runNidhiDepositAccrualBatch } from '../../lib/nidhi/deposits/accrualBatch';
+import { readNidhiDepositAccrualPage } from '../../lib/nidhi/deposits/accrual';
+import { DepositDecimal } from '../../lib/nidhi/deposits/terms';
 import {
   approveNidhiDepositLimits,
   approveNidhiDepositProduct,
@@ -505,5 +507,99 @@ test('WP15 GL & INT migrated MySQL controls: CoA, manual vouchers, reconciliatio
     assert.equal(retryBatch.posted.length, 0);
     assert.equal(retryBatch.skippedAlreadyPosted.length, 1);
     assert.equal(retryBatch.skippedAlreadyPosted[0]?.accountId, fdAcc.id);
+
+    const scaleCount = 305;
+    const scaleIds = Array.from({ length: scaleCount }, (_, index) => 'wp15-scale-' + String(index + 1).padStart(4, '0'));
+    await prisma.nidhiDepositAccount.createMany({
+      data: scaleIds.map((id) => ({
+        ...scope, id, accountNumber: id, requestKey: id, status: 'active', kind: 'FD',
+        memberProfileId: member.id, productVersionId: fdAcc.productVersionId, shareTermsId: fdAcc.shareTermsId,
+        eligibleShareCount: fdAcc.eligibleShareCount, openedOn: fdAcc.openedOn, maturityDate: fdAcc.maturityDate,
+        tenureMonths: fdAcc.tenureMonths, contractedAmount: fdAcc.contractedAmount, annualRate: fdAcc.annualRate,
+        quoteHash: fdAcc.quoteHash, evidenceHash: fdAcc.evidenceHash, nomineeRevision: fdAcc.nomineeRevision,
+        makerId: maker.id, checkerId: checker.id, approvedAt: openedDate,
+      })),
+    });
+
+    const decisions: Record<string, string> = {};
+    // Independent benchmark, two days of 10.25% actual/365 on INR 50,000, rounded per account.
+    const amount = new DepositDecimal('50000').times('0.1025').times(2).div(365).toFixed(2);
+    assert.equal(amount, '28.08');
+    for (const id of scaleIds) {
+      const funding = fixedDepositFundingDraft({ ...fdAcc, id });
+      const fundingDecision = await authorizeIntent('openDeposit', id, nidhiPostingIntentRef(makerActor, matrix, funding));
+      const line = await prisma.bankStatementLine.create({
+        data: { statementId: stmt.id, postingDate: openedDate, reference: funding.sourceRef,
+          description: 'Synthetic scale funding', debit: '0', credit: '50000.00' },
+      });
+      await runNidhiLedgerTransaction(async (tx) => {
+        const { event } = await postNidhiSandboxEventInTx(tx, checkerActor, matrix, {
+          ...funding, decisionId: fundingDecision.id, settlementLineId: line.id,
+        });
+        await tx.nidhiDepositContribution.create({
+          data: { ...scope, accountId: id, requestKey: 'scale-funding', amount: '50000.00', valueDate: openedDate, eventId: event.id },
+        });
+      });
+      const draft = { kind: 'interest_accrued' as const, subjectRef: id, businessDate: todayIso,
+        sourceRef: ['deposit-accrual', id, todayIso].join('-'), sequence: 1, components: { interest: amount } };
+      decisions[id] = (await authorizeIntent('payInterest', id, nidhiPostingIntentRef(makerActor, matrix, draft))).id;
+    }
+
+    const pageSizes: number[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await readNidhiDepositAccrualPage(checkerActor, todayIso, cursor);
+      pageSizes.push(page.rows.length);
+      cursor = page.next;
+    } while (cursor !== undefined);
+    assert.deepEqual(pageSizes, [100, 100, 100, 7]);
+
+    const expected = new DepositDecimal(amount).times(scaleCount + 1).toFixed(2);
+    const scalePreview = await runNidhiDepositAccrualBatch(checkerActor, matrix, { through: todayIso, dryRun: true });
+    assert.equal(scalePreview.totalActiveChecked, scaleCount + 2);
+    assert.equal(scalePreview.quoted.length, scaleCount);
+    assert.equal(scalePreview.failed.length, 1);
+    assert.equal(scalePreview.reconciledTotalAmount, expected);
+    assert.equal(await prisma.nidhiDepositAccrual.count({ where: { ...scope, through: today } }), 1);
+
+    // Race approved work across the page boundary, then post the remaining approved accounts.
+    const raceDecisions = Object.fromEntries(scaleIds.slice(98, 102).map((id) => [id, decisions[id]]));
+    const [firstRun, secondRun] = await Promise.all([
+      runNidhiDepositAccrualBatch(checkerActor, matrix, { through: todayIso, accountDecisions: raceDecisions }),
+      runNidhiDepositAccrualBatch(checkerActor, matrix, { through: todayIso, accountDecisions: raceDecisions }),
+    ]);
+    assert.equal(firstRun.posted.length + secondRun.posted.length, 4);
+    for (const run of [firstRun, secondRun]) {
+      assert.equal(run.failed.length, 1);
+      assert.equal(run.reconciledTotalAmount, new DepositDecimal(amount).times(5).toFixed(2));
+    }
+
+    const scalePosted = await runNidhiDepositAccrualBatch(checkerActor, matrix, { through: todayIso, accountDecisions: decisions });
+    assert.equal(scalePosted.posted.length, scaleCount - 4);
+    assert.equal(scalePosted.failed.length, 1);
+    assert.equal(scalePosted.reconciledTotalAmount, expected);
+    const scaleRetry = await runNidhiDepositAccrualBatch(checkerActor, matrix, { through: todayIso, accountDecisions: decisions });
+    assert.equal(scaleRetry.posted.length, 0);
+    assert.equal(scaleRetry.skippedAlreadyPosted.length, scaleCount + 1);
+    assert.equal(scaleRetry.reconciledTotalAmount, expected);
+
+    const ledger = await prisma.nidhiDepositAccrual.findMany({
+      where: { ...scope, through: today },
+      select: { accountId: true, eventId: true, amount: true,
+        event: { select: { journalEntryId: true, journal: { select: { totalDebit: true, totalCredit: true } } } } },
+    });
+    assert.equal(ledger.length, scaleCount + 1);
+    assert.equal(new Set(ledger.map((row) => row.accountId)).size, scaleCount + 1);
+    assert.equal(new Set(ledger.map((row) => row.eventId)).size, scaleCount + 1);
+    assert.equal(new Set(ledger.map((row) => row.event.journalEntryId)).size, scaleCount + 1);
+    assert.equal(await prisma.nidhiFinancialEvent.count({ where: { ...scope, businessDate: today, kind: 'interest_accrued' } }), scaleCount + 1);
+    for (const row of ledger) {
+      assert.equal(row.amount.toFixed(2), amount);
+      assert.equal(row.event.journal.totalDebit.toFixed(2), amount);
+      assert.equal(row.event.journal.totalCredit.toFixed(2), amount);
+    }
+    assert.equal(ledger.reduce((sum, row) => sum.plus(row.amount), new DepositDecimal(0)).toFixed(2), expected);
+    t.diagnostic('Accrual scale evidence. ' + pageSizes.join('/') + ' rows per page, ' + ledger.length +
+      ' unique accruals and balanced journals, INR ' + expected + ', and zero retry postings.');
   });
 });

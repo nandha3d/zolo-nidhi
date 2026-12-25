@@ -63,10 +63,42 @@ const rules = {
   }, cash: ['bank_account', 'payment', 'bank'] },
 } as const satisfies Record<string, Rule>;
 
-export type NidhiPostingKind = keyof typeof rules;
+const loanV2ReceiptRule: Rule = {
+  command: 'repayLoan',
+  components: { principal: ['bank_account', 'loan_receivable'], interest: ['bank_account', 'interest_income'] },
+  cash: ['bank_account', 'receipt', 'bank'],
+};
+
+const v2ClosureComponents = {
+  interest: ['interest_payable', 'matured_payable'],
+  withholding: ['interest_payable', 'tds_payable'],
+  accrualIncrease: ['deposit_interest_expense', 'interest_payable'],
+  accrualReduction: ['interest_payable', 'deposit_interest_expense'],
+} as const satisfies Record<string, Leg>;
+const v2SettlementRules = {
+  fd_v2_preclosed: { command: 'closeDeposit', components: {
+    principal: ['fd_liability', 'matured_payable'], recovery: ['fd_liability', 'deposit_interest_expense'], ...v2ClosureComponents,
+  } },
+  rd_v2_preclosed: { command: 'closeDeposit', components: {
+    principal: ['rd_liability', 'matured_payable'], recovery: ['rd_liability', 'deposit_interest_expense'], ...v2ClosureComponents,
+  } },
+  fd_v2_taxed_maturity: { command: 'closeDeposit', components: {
+    principal: ['fd_liability', 'matured_payable'], interest: v2ClosureComponents.interest, withholding: v2ClosureComponents.withholding,
+  } },
+  rd_v2_taxed_maturity: { command: 'closeDeposit', components: {
+    principal: ['rd_liability', 'matured_payable'], interest: v2ClosureComponents.interest, withholding: v2ClosureComponents.withholding,
+  } },
+} as const satisfies Record<string, Rule>;
+
+export function isV2DepositSettlementKind(kind: string): kind is keyof typeof v2SettlementRules {
+  return Object.hasOwn(v2SettlementRules, kind);
+}
+
+export type NidhiPostingKind = keyof typeof rules | keyof typeof v2SettlementRules | 'loan_v2_bank_receipt';
 export type NidhiPostingMatrix = Readonly<{
   version: string;
   accounts: Readonly<Partial<Record<NidhiPostingKey, string>>>;
+  v2LoanInterestIncomeAccount?: string;
 }>;
 
 export function nidhiPostingMatrixHash(matrix: NidhiPostingMatrix) {
@@ -87,9 +119,22 @@ export function requireSandboxMatrix(matrix: NidhiPostingMatrix) {
   return hash;
 }
 
+export function postingMatrixHashForKind(matrix: NidhiPostingMatrix, kind: NidhiPostingKind) {
+  const legacyHash = requireSandboxMatrix(matrix);
+  if (isV2DepositSettlementKind(kind)) {
+    return createHash('sha256').update(JSON.stringify({ legacyHash, kind, rule: v2SettlementRules[kind] })).digest('hex');
+  }
+  if (kind !== 'loan_v2_bank_receipt') return legacyHash;
+  if (!matrix.v2LoanInterestIncomeAccount) throw new Error('NIDHI_LOAN_V2_INTEREST_ACCOUNT_REQUIRED');
+  return createHash('sha256').update(JSON.stringify({
+    legacyHash, kind, rule: loanV2ReceiptRule, incomeAccount: matrix.v2LoanInterestIncomeAccount,
+  })).digest('hex');
+}
+
 export function planNidhiPosting(kind: NidhiPostingKind, components: Record<string, string>) {
-  if (!Object.hasOwn(rules, kind)) throw new Error('NIDHI_LEDGER_KIND_INVALID');
-  const rule: Rule = rules[kind];
+  const rule: Rule | undefined = kind === 'loan_v2_bank_receipt' ? loanV2ReceiptRule :
+    isV2DepositSettlementKind(kind) ? v2SettlementRules[kind] : rules[kind];
+  if (!rule) throw new Error('NIDHI_LEDGER_KIND_INVALID');
   if (Object.keys(components).some((key) => !Object.hasOwn(rule.components, key))) {
     throw new Error('NIDHI_LEDGER_COMPONENT_INVALID');
   }
@@ -100,10 +145,16 @@ export function planNidhiPosting(kind: NidhiPostingKind, components: Record<stri
     const decimal = new Prisma.Decimal(amount);
     return decimal.isZero() ? [] : [{ component, debitKey, creditKey, amount: decimal.toFixed(2) }];
   });
-  const journal = prepareDecimalJournal(allocation.flatMap(({ debitKey, creditKey, amount }) => [
+  const entries = allocation.flatMap(({ debitKey, creditKey, amount }) => [
     { accountId: debitKey, debit: amount, credit: '0' },
     { accountId: creditKey, debit: '0', credit: amount },
-  ]));
+  ]);
+  // Match one bank statement line to one journal line for the full receipt.
+  const journal = prepareDecimalJournal(kind === 'loan_v2_bank_receipt' ? [
+    { accountId: 'bank_account',
+      debit: allocation.reduce((sum, line) => sum.plus(line.amount), new Prisma.Decimal(0)).toFixed(2), credit: '0' },
+    ...entries.filter(entry => entry.accountId !== 'bank_account'),
+  ] : entries);
   const cash = rule.cash;
   const cashLines = cash ? journal.lines.filter((line) => line.accountId === cash[0]) : [];
   const cashAmount = cashLines.reduce((total, line) => total.plus(line.debit).plus(line.credit), new Prisma.Decimal(0));

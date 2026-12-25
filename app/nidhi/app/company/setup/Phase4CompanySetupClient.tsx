@@ -247,7 +247,7 @@ export default function Phase4CompanySetupClient({
       key: 'prod',
       label: copy.ph4ProductCol,
       render: (item) => (
-        <div className="nidhi-p4-card-title-row">
+        <div className="nidhi-p4-card-title-row nidhi-p4-product-cell">
           <span className="nidhi-p4-product-icon" aria-hidden="true">
             <span className="material-icons-outlined">{productIcon(item.product)}</span>
           </span>
@@ -257,7 +257,7 @@ export default function Phase4CompanySetupClient({
     },
     { key: 'code', label: copy.ph4SchemeCodeLabel, render: (item) => <code>{item.schemeCode}</code> },
     { key: 'name', label: copy.ph4SchemeNameLabel, render: (item) => item.name },
-    { key: 'rev', label: 'Rev', render: (item) => <span className="badge badge-neutral">v{item.revisionNumber}</span> },
+    { key: 'rev', label: 'Rev', render: (item) => <span className="badge badge-neutral nidhi-p4-rev-badge">v{item.revisionNumber}</span> },
     {
       key: 'status',
       label: copy.statusLabel,
@@ -280,9 +280,9 @@ export default function Phase4CompanySetupClient({
               {copy.uiReviseAction}
             </button>
           )}
-          <Link className="btn btn-secondary btn-sm" href={appendQuery(normalizeSchemeRoute(item.route, item.product), scopeQuery)}>
+          <ActionLink className="nidhi-p4-workspace-link" variant="outline-pill" size="sm" href={appendQuery(normalizeSchemeRoute(item.route, item.product), scopeQuery)}>
             {copy.ph4OpenWorkspaceBtn}
-          </Link>
+          </ActionLink>
         </div>
       ),
     },
@@ -381,7 +381,7 @@ export default function Phase4CompanySetupClient({
                       <span className="ph1-muted-sm">
                         {prod.blockers.length === 0 ? copy.ph4TabReadiness : `${prod.blockers.length} blocker(s)`}
                       </span>
-                      <ActionLink href={appendQuery(productWorkspaceRoute(prod.product), scopeQuery)} variant="outline-pill" size="sm" icon="arrow_forward">
+                      <ActionLink className="nidhi-p4-workspace-link" href={appendQuery(productWorkspaceRoute(prod.product), scopeQuery)} variant="outline-pill" size="sm" icon="arrow_forward">
                         {copy.ph4OpenWorkspaceBtn}
                       </ActionLink>
                     </div>
@@ -422,7 +422,7 @@ export default function Phase4CompanySetupClient({
                 </div>
               )}
             >
-              <div className="nidhi-table-scroll">
+              <div className="nidhi-p4-catalogue-table">
                 <DataTable
                   copy={copy}
                   columns={catalogueColumns}

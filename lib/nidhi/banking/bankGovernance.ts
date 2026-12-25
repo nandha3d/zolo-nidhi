@@ -395,6 +395,65 @@ export async function approveBankReconciliationClose(
   });
 }
 
+export async function hasApprovedBankReconciliation(
+  actor: Actor,
+  businessDate: string,
+  data: { bankAccounts: RegisteredBankAccount[]; reconciliations: BankReconCloseRecord[] },
+) {
+  const closes = data.reconciliations.filter((close) =>
+    close.branchId === actor.branchId && close.periodEndDate === businessDate &&
+    close.status === 'CLOSED' && close.balanced === true && close.variance === '0.00' &&
+    close.unmatchedLineIds?.length === 0 && close.approvedAt &&
+    close.approvedById && close.approvedById !== close.requestedById
+  );
+  if (!closes.length) return false;
+
+  const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
+  const day = new Date(businessDate);
+  const [unresolvedBankLines, approvals, canonicalBanks] = await Promise.all([
+    prisma.bankStatementLine.count({
+      where: {
+        postingDate: { lte: day },
+        status: { not: 'matched' },
+        statement: { bankAccount: { ...scope, isActive: true } },
+      },
+    }),
+    prisma.accountingApproval.findMany({
+      where: {
+        ...scope,
+        entityType: 'nidhi_bank_recon_close',
+        entityId: { in: closes.map((close) => close.id) },
+        status: 'approved',
+      },
+      select: { entityId: true, requestedById: true, approvedById: true, reviewedAt: true },
+    }),
+    prisma.bankAccount.findMany({
+      where: {
+        ...scope,
+        id: { in: closes.map((close) => close.bankAccountId) },
+        openingAsOf: { lte: day },
+        isActive: true,
+      },
+      select: { id: true },
+    }),
+  ]);
+  if (unresolvedBankLines > 0) return false;
+
+  const eligibleBankIds = new Set(canonicalBanks.map(({ id }) => id));
+  for (const bank of data.bankAccounts) {
+    if (bank.branchId === actor.branchId && bank.ownerType === 'HOUSE_BANK' &&
+        bank.status === 'APPROVED' && (!bank.effectiveFrom || bank.effectiveFrom <= businessDate)) {
+      eligibleBankIds.add(bank.id);
+    }
+  }
+  return closes.some((close) =>
+    eligibleBankIds.has(close.bankAccountId) && approvals.some((approval) =>
+      approval.entityId === close.id && approval.requestedById === close.requestedById &&
+      approval.approvedById === close.approvedById && approval.reviewedAt?.toISOString() === close.approvedAt
+    )
+  );
+}
+
 export async function listBankGovernanceData(tenantId: string, branchId?: string) {
   const [accountRows, reconRows] = await Promise.all([
     prisma.appSetting.findMany({

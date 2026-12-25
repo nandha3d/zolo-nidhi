@@ -1,3 +1,4 @@
+import { claimTaxAttributionDelta } from './deposits/claimTaxReallocation';
 import 'server-only';
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -36,6 +37,8 @@ import {
 import { issueOrReprintFdCertificate } from './deposits/fdLifecycle';
 import { quoteNidhiSettlement } from './deposits/settlement';
 import { DepositDecimal } from './deposits/terms';
+import { closureChartDraftSchema, inspectClosureChartDraft } from './deposits/closureChartDraft';
+import { checkEquivalentClosureChart, closureTermsMatchReviewedRule, resolveV2ClosureRule } from './deposits/closureEvidence';
 import { lockSandboxLedger, runNidhiLedgerTransaction } from '@/lib/accounting/nidhiLedger';
 import { NIDHI_JOURNAL_SOURCE } from '@/lib/accounting/postingKeys';
 
@@ -257,7 +260,7 @@ export async function getPhase3SetupOverview(
       take: 60,
     }),
     prisma.nidhiClosurePolicyRevision.findMany({
-      where: scopeTenant,
+      where: { ...scopeTenant, OR: [{ proposalChartJson: { equals: Prisma.DbNull } }, { branchId: effBranchId }] },
       orderBy: [{ depositKind: 'asc' }, { revisionNumber: 'desc' }],
       take: 60,
     }),
@@ -974,6 +977,7 @@ export async function getPhase3SetupOverview(
         noInterestBeforeMonths: c.noInterestBeforeMonths,
         penaltyRateReductionPct: c.penaltyRateReductionPct.toFixed(6),
         elapsedRateSchedule: Array.isArray(c.elapsedRateScheduleJson) ? c.elapsedRateScheduleJson : [],
+        proposalChart: c.proposalChartJson ? closureChartDraftSchema.parse(c.proposalChartJson) : null,
         priorInterestRecoveryMode: c.priorInterestRecoveryMode,
         deceasedClaimPolicy: c.deceasedClaimPolicyJson,
         maturityPolicy: c.maturityPolicyJson,
@@ -1541,6 +1545,12 @@ export async function recordOrSimulateTaxableEvent(
     const effectiveRegime = parentEv ? parentEv.taxRegime : policy.taxRegime;
     const effectiveSection = parentEv ? parentEv.statutorySectionRef : (policy.statutorySectionRef ?? policy.legislationRef);
 
+    const attribution = await claimTaxAttributionDelta(tx, { tenantId: actor.tenantId, appType: actor.appType },
+      taxYearCode, effectiveRegime, tDate, pDigest || null);
+    const priorGross = new Dec(priorAgg._sum.grossInterest ?? 0).plus(attribution.gross);
+    const priorTax = new Dec(priorAgg._sum.taxDeducted ?? 0).plus(attribution.tax);
+    if (priorGross.lt(0) || priorTax.lt(0)) throw new Error('NIDHI_CLAIM_TAX_REALLOCATION_UNRECONCILED');
+
     const calc = computeCumulativeWithholding({
       triggerDate: input.triggerDate,
       taxYearCode,
@@ -1551,8 +1561,8 @@ export async function recordOrSimulateTaxableEvent(
       missingPanRatePct: policy.missingPanRatePct.toFixed(6),
       surchargeCessPct: policy.surchargeCessPct.toFixed(6),
       panVerified,
-      priorCumulativeGross: new Dec(priorAgg._sum.grossInterest ?? 0).toFixed(2),
-      priorCumulativeTax: new Dec(priorAgg._sum.taxDeducted ?? 0).toFixed(2),
+      priorCumulativeGross: priorGross.toFixed(2),
+      priorCumulativeTax: priorTax.toFixed(2),
       grossInterest: input.grossInterest,
       roundingMode: (policy.roundingMode as 'HALF_UP' | 'HALF_EVEN') ?? 'HALF_UP',
       parentTaxAlreadyBooked: Boolean(parentEv),
@@ -1603,7 +1613,7 @@ export async function recordOrSimulateTaxableEvent(
         netInterest: calc.netInterest,
         parentTaxableEventId: parentEv?.id ?? null,
         eventStatus: parentEv ? 'PRIOR_CREDIT_PAID_NO_DOUBLE_TAX' : 'BOOKED',
-        traceJson: calc as Prisma.InputJsonValue,
+        traceJson: attribution.reviewIds.length ? { ...calc, taxReallocationIds: attribution.reviewIds } : calc,
       },
     });
     if (activeDecl && new Dec(calc.exemptionAppliedAmount).gt(0)) {
@@ -1761,6 +1771,7 @@ const closurePolicyInputSchema = z.object({
     toMonths: z.number().int().min(1).max(120),
     annualRate: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
   }).strict()).min(1).max(60),
+  proposalChart: closureChartDraftSchema.optional(),
   priorInterestRecoveryMode: z.enum(['HOLD_FOR_REVIEW', 'OFFSET_FROM_PRINCIPAL_WITH_APPROVAL']).default('HOLD_FOR_REVIEW'),
   deceasedClaimPolicy: z.object({
     exemptFromLockIn: z.boolean().default(true),
@@ -1818,7 +1829,7 @@ export async function saveOrSubmitClosurePolicy(
       maximumCompanyRatePct: maxCompanyRate,
       elapsedRateSchedule: parsed.elapsedRateSchedule,
     });
-    if (!check.valid) throw new Error(check.code);
+    if (!parsed.proposalChart && !check.valid) throw new Error(check.code);
 
     const nextStatus = submitForReview ? 'SUBMITTED' : 'DRAFT';
     if (parsed.id) {
@@ -1828,6 +1839,10 @@ export async function saveOrSubmitClosurePolicy(
       if (existing.approvedAt || !['DRAFT', 'RETURNED'].includes(existing.status)) {
         throw new Error('NIDHI_CLOSURE_POLICY_IMMUTABLE');
       }
+      if ((existing.proposalChartJson || parsed.proposalChart) && (existing.makerId !== actor.userId || existing.branchId !== actor.branchId || existing.depositKind !== parsed.depositKind || existing.policyCode !== parsed.policyCode)) {
+        throw new Error('NIDHI_CLOSURE_PROPOSAL_SCOPE_MISMATCH');
+      }
+      if (existing.proposalChartJson && !parsed.proposalChart) throw new Error('NIDHI_CLOSURE_PROPOSAL_REQUIRED');
       return tx.nidhiClosurePolicyRevision.update({
         where: { id: existing.id },
         data: {
@@ -1840,6 +1855,7 @@ export async function saveOrSubmitClosurePolicy(
           noInterestBeforeMonths: parsed.noInterestBeforeMonths,
           penaltyRateReductionPct: parsed.penaltyRateReductionPct,
           elapsedRateScheduleJson: parsed.elapsedRateSchedule as Prisma.InputJsonValue,
+          ...(parsed.proposalChart ? { proposalChartJson: parsed.proposalChart as Prisma.InputJsonValue } : {}),
           priorInterestRecoveryMode: parsed.priorInterestRecoveryMode,
           deceasedClaimPolicyJson: parsed.deceasedClaimPolicy as Prisma.InputJsonValue,
           maturityPolicyJson: parsed.maturityPolicy as Prisma.InputJsonValue,
@@ -1873,6 +1889,7 @@ export async function saveOrSubmitClosurePolicy(
         noInterestBeforeMonths: parsed.noInterestBeforeMonths,
         penaltyRateReductionPct: parsed.penaltyRateReductionPct,
         elapsedRateScheduleJson: parsed.elapsedRateSchedule as Prisma.InputJsonValue,
+          ...(parsed.proposalChart ? { proposalChartJson: parsed.proposalChart as Prisma.InputJsonValue } : {}),
         priorInterestRecoveryMode: parsed.priorInterestRecoveryMode,
         deceasedClaimPolicyJson: parsed.deceasedClaimPolicy as Prisma.InputJsonValue,
         maturityPolicyJson: parsed.maturityPolicy as Prisma.InputJsonValue,
@@ -1913,6 +1930,7 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
       where: { id: input.closurePolicyId, tenantId: actor.tenantId, appType: actor.appType },
     });
     if (rev.makerId === actor.userId) throw new Error('NIDHI_SELF_APPROVAL_PROHIBITED');
+    if (rev.proposalChartJson && rev.branchId !== actor.branchId) throw new Error('NIDHI_CLOSURE_PROPOSAL_SCOPE_MISMATCH');
     if (rev.approvedAt || rev.status !== 'SUBMITTED') throw new Error('NIDHI_CLOSURE_POLICY_STATE');
 
     const now = new Date();
@@ -1929,6 +1947,12 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
       });
     }
 
+    const chart = rev.proposalChartJson ? closureChartDraftSchema.parse(rev.proposalChartJson) : null;
+    const rule = chart ? await resolveV2ClosureRule(tx, actor, rev.effectiveFrom.toISOString().slice(0, 10), null, rev.sourceClauseRef) : null;
+    if (chart && (!rule || !closureTermsMatchReviewedRule(rev, rule.parameters) ||
+        !checkEquivalentClosureChart(chart, rev.elapsedRateScheduleJson, rule.parameters, Math.max(...chart.rows.map(row => row.toMonths))))) {
+      throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
+    }
     const isImmediate = rev.effectiveFrom <= bDate && rev.effectiveTo > bDate;
     if (isImmediate) {
       await tx.nidhiClosurePolicyRevision.updateMany({
@@ -1936,6 +1960,7 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
           tenantId: actor.tenantId,
           appType: actor.appType,
           policyCode: rev.policyCode,
+          ...(chart ? { branchId: actor.branchId, proposalChartJson: { not: Prisma.DbNull } } : { proposalChartJson: { equals: Prisma.DbNull } }),
           status: 'ACTIVE',
           id: { not: rev.id },
         },
@@ -1959,7 +1984,8 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
         action: 'nidhi_closure_policy_approved',
         entityType: 'nidhi_closure_policy',
         entityId: rev.id,
-        newValue: JSON.stringify({ policyCode: rev.policyCode, depositKind: rev.depositKind, status: updated.status }),
+        newValue: JSON.stringify({ policyCode: rev.policyCode, depositKind: rev.depositKind, status: updated.status,
+          ...(rule ? { regulatoryClosureEvidence: rule.evidence } : {}) }),
       },
     });
     return updated;
@@ -1984,6 +2010,8 @@ export async function simulateClosureCalculation(actor: NidhiPolicyActor, rawInp
   const policy = await prisma.nidhiClosurePolicyRevision.findFirstOrThrow({
     where: { id: p.closurePolicyId, tenantId: actor.tenantId, appType: actor.appType },
   });
+  if (policy.proposalChartJson && policy.branchId !== actor.branchId) throw new Error('NIDHI_CLOSURE_PROPOSAL_SCOPE_MISMATCH');
+  if (policy.proposalChartJson) return { ...inspectClosureChartDraft(closureChartDraftSchema.parse(policy.proposalChartJson)), allowed: false, quoteOnly: true, outcome: 'NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED', netPayable: null };
   const elapsedMonths = wholeCalendarMonthsBetween(p.openedOn, p.closureDate);
   const days = Math.max(0, Math.round((depositCalendarDay(p.closureDate).getTime() - depositCalendarDay(p.openedOn).getTime()) / 86_400_000));
   const principal = new Dec(p.receivedPrincipal);
@@ -2376,11 +2404,13 @@ export async function runPhase3LegacyPolicyMigration(
         include: { product: true },
       }),
       tx.nidhiClosurePolicyRevision.findFirst({
-        where: { tenantId: actor.tenantId, appType: actor.appType, depositKind: 'FD', approvedAt: { not: null } },
+        where: { tenantId: actor.tenantId, appType: actor.appType, depositKind: 'FD', approvedAt: { not: null },
+          proposalChartJson: { equals: Prisma.DbNull } },
         orderBy: { revisionNumber: 'desc' },
       }),
       tx.nidhiClosurePolicyRevision.findFirst({
-        where: { tenantId: actor.tenantId, appType: actor.appType, depositKind: 'RD', approvedAt: { not: null } },
+        where: { tenantId: actor.tenantId, appType: actor.appType, depositKind: 'RD', approvedAt: { not: null },
+          proposalChartJson: { equals: Prisma.DbNull } },
         orderBy: { revisionNumber: 'desc' },
       }),
       tx.nidhiWithholdingPolicy.findFirst({

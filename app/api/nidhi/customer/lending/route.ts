@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import { canonicalLoanSchemePreviewInput, previewCanonicalLoanScheme } from '@/lib/nidhi/loanSchemePreview';
+import { loanV2Acceptance } from '@/lib/nidhi/loanV2Contract';
+import { executeV2LoanPayment, executeV2LoanReturn, loanV2PaymentExecutionInput, loanV2PaymentInput, loanV2ReturnInput,
+  quoteV2LoanPayment, quoteV2LoanReturn } from '@/lib/nidhi/loanV2Servicing';
+import { approveV2LoanRestructure, loanRestructureInput, loanRestructureReviewInput, proposeV2LoanRestructure } from '@/lib/nidhi/loanV2Restructure';
 import { fail, ok } from '@/lib/api/v1-envelope';
 import prisma from '@/lib/db';
 import { buildSandboxLedgerMatrixSummary } from '@/lib/nidhi/activation';
@@ -55,6 +60,7 @@ import {
   approveNidhiLoanScheme,
   proposeLoanSchemeRetirement,
   proposeNidhiLoanScheme,
+  canonicalLoanSchemeDraftSchema,
   saveCanonicalLoanSchemeDraft,
   reviewCanonicalLoanScheme,
 } from '@/lib/nidhi/loanSchemes';
@@ -66,6 +72,15 @@ import {
 const collateralClassSchema = z.enum(['GOLD', 'PROPERTY', 'FD_LIEN']);
 
 const discriminatedCommandSchema = z.discriminatedUnion('command', [
+  z.object({ command: z.literal('quoteV2LoanPayment'), input: loanV2PaymentInput, settlementLineId: nidhiReference.optional() }).strict(),
+  z.object({ command: z.literal('executeV2LoanPayment'),
+    input: loanV2PaymentExecutionInput.omit({ decisionId: true }),
+    decisionId: nidhiReference.optional(), workflowRequestId: nidhiReference.optional(),
+  }).strict(),
+  z.object({ command: z.literal('quoteV2LoanReturn'), input: loanV2ReturnInput }).strict(),
+  z.object({ command: z.literal('executeV2LoanReturn'), input: loanV2ReturnInput,
+    decisionId: nidhiReference.optional(), workflowRequestId: nidhiReference.optional(),
+  }).strict(),
   z.object({
     command: z.literal('quoteLoan'),
     customerId: nidhiReference,
@@ -73,8 +88,10 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
     collateralId: nidhiReference.optional(),
     requestedPrincipal: nidhiMoney,
     tenureMonths: z.number().int().positive().max(120),
-    annualRatePct: z.number().nonnegative().max(50),
-  }).strict(),
+    annualRatePct: z.number().nonnegative().max(50).optional(),
+    schemeVersionId: nidhiReference.optional(),
+    startDate: z.iso.date().optional(),
+  }).strict().refine(input => input.schemeVersionId ? Boolean(input.collateralId && input.startDate) : input.annualRatePct !== undefined),
   z.object({
     command: z.literal('proposeTerms'),
     policyVersionId: nidhiReference,
@@ -107,6 +124,7 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
     startDate: z.iso.date(),
     lendingTermsId: nidhiReference,
     policyVersionId: nidhiReference,
+    v2: loanV2Acceptance.optional(),
     decisionId: nidhiReference.optional(),
     workflowRequestId: nidhiReference.optional(),
   }).strict(),
@@ -167,6 +185,8 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
     evidenceHash: nidhiEvidenceHash.optional(),
     evidenceArtifactId: nidhiReference.optional(),
   }).strict(),
+  loanRestructureInput.extend({ command: z.literal('proposeV2LoanRestructure') }),
+  loanRestructureReviewInput.extend({ command: z.literal('approveV2LoanRestructure') }),
   z.object({
     command: z.literal('approveLoanReschedule'),
     approvalId: nidhiReference,
@@ -264,8 +284,9 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
   }).strict(),
   z.object({
     command: z.literal('saveCanonicalLoanSchemeDraft'),
-    scheme: z.record(z.string(), z.unknown()),
+    scheme: canonicalLoanSchemeDraftSchema,
   }).strict(),
+  z.object({ command: z.literal('previewCanonicalLoanScheme'), input: canonicalLoanSchemePreviewInput }).strict(),
   z.object({
     command: z.literal('reviewCanonicalLoanScheme'),
     schemeVersionId: nidhiReference,
@@ -276,7 +297,7 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
 
 const commandSchema = z.union([discriminatedCommandSchema, proposeLoanSchemeFlatSchema]);
 
-const READ_COMMANDS = new Set(['quoteLoan', 'quoteForeclosure', 'getClosureCertificate']);
+const READ_COMMANDS = new Set(['previewCanonicalLoanScheme', 'quoteLoan', 'quoteForeclosure', 'quoteV2LoanPayment', 'quoteV2LoanReturn', 'getClosureCertificate']);
 const MAKER_COMMANDS = new Set([
   'quoteLoan',
   'proposeTerms',
@@ -284,6 +305,7 @@ const MAKER_COMMANDS = new Set([
   'intakePropertyCollateral',
   'proposeWriteOff',
   'proposeLoanReschedule',
+  'proposeV2LoanRestructure',
   'proposeCollateralRelease',
   'proposeCollateralDisposal',
   'saveLoanApplicationDraft',
@@ -526,8 +548,47 @@ export async function POST(request: Request) {
 
   try {
     const actor = result.staff;
+    if (input.command === 'quoteV2LoanPayment') {
+      const { matrix } = buildSandboxLedgerMatrixSummary();
+      return withNoStore(ok(await quoteV2LoanPayment(actor, matrix, input.input, input.settlementLineId)));
+    }
+    if (input.command === 'quoteV2LoanReturn') {
+      return withNoStore(ok(await quoteV2LoanReturn(actor, input.input)));
+    }
+    if (input.command === 'executeV2LoanReturn') {
+      const operationKind = 'loanV2BankReturn';
+      const subjectRef = input.input.loanId;
+      const expectedTarget = input.input;
+      const decisionId = await resolveDecisionIdForOperation(actor, {
+        decisionId: input.decisionId, workflowRequestId: input.workflowRequestId, operationKind, subjectRef, expectedTarget,
+      });
+      const reversed = await executeV2LoanReturn(actor, input.input, decisionId);
+      await markWorkflowExecuted(actor, {
+        requestId: input.workflowRequestId, policyDecisionId: decisionId, operationKind, subjectRef, expectedTarget, financialEventId: reversed.eventId,
+      });
+      return withNoStore(ok(reversed));
+    }
+    if (input.command === 'executeV2LoanPayment') {
+      const { matrix } = buildSandboxLedgerMatrixSummary();
+      const subjectRef = input.input.quote.loanId;
+      const operationKind = 'loanV2BankPayment';
+      const decisionId = await resolveDecisionIdForOperation(actor, {
+        decisionId: input.decisionId, workflowRequestId: input.workflowRequestId, operationKind, subjectRef,
+        expectedTarget: { expectedQuoteHash: input.input.expectedQuoteHash, settlementLineId: input.input.settlementLineId },
+      });
+      const result = await executeV2LoanPayment(actor, matrix, { ...input.input, decisionId });
+      await markWorkflowExecuted(actor, {
+        requestId: input.workflowRequestId, policyDecisionId: decisionId, operationKind, subjectRef, financialEventId: result.eventId,
+      });
+      return withNoStore(ok(result));
+    }
+    if (input.command === 'previewCanonicalLoanScheme') {
+      return withNoStore(ok(await previewCanonicalLoanScheme(actor, input.input)));
+    }
     if (input.command === 'quoteLoan') {
-      return withNoStore(ok(await quoteNidhiSecuredLoanFromServer(actor, input)));
+      return withNoStore(ok(await quoteNidhiSecuredLoanFromServer(actor, {
+        ...input, startDate: input.startDate ? new Date(`${input.startDate}T00:00:00.000Z`) : undefined,
+      })));
     }
     if (input.command === 'proposeTerms') {
       const { command: _cmd, evidenceArtifactId, evidenceHash: rawHash, ...rest } = input;
@@ -669,6 +730,13 @@ export async function POST(request: Request) {
       void _cmd;
       const evidenceHash = await resolveServerEvidenceHash(actor, { evidenceHash: rawHash, evidenceArtifactId, fallbackPayload: payload });
       return withNoStore(ok(await proposeNidhiLoanReschedule(actor, { ...payload, evidenceHash })));
+    }
+    if (input.command === 'proposeV2LoanRestructure' || input.command === 'approveV2LoanRestructure') {
+      const { command, ...payload } = input;
+      const result = command === 'proposeV2LoanRestructure'
+        ? await proposeV2LoanRestructure(actor, payload)
+        : await approveV2LoanRestructure(actor, payload);
+      return withNoStore(ok(result));
     }
     if (input.command === 'approveLoanReschedule') {
       let expectedHash = input.expectedHash;
@@ -855,6 +923,6 @@ export async function POST(request: Request) {
     return withNoStore(ok(disposed));
   } catch (err) {
     const code = err instanceof Error ? err.message : 'NIDHI_LOAN_COMMAND_FAILED';
-    return withNoStore(fail(code, code.startsWith('NIDHI_') ? 400 : 500));
+    return withNoStore(code.startsWith('NIDHI_') ? fail(code, 400) : fail('NIDHI_LOAN_COMMAND_FAILED', 500));
   }
 }

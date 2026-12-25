@@ -9,6 +9,7 @@ import { validateCompanyPolicyAgainstStatutoryBounds } from '../regulatory/bundl
 import { depositCalendarDay } from './calculation';
 import { syncEffectivePolicyRevisionToLimitsInTx } from './policyRevisions';
 import { currentNidhiDepositLimits, depositProductIntent, isDepositProductVersionRetiredInTx } from './products';
+import { requireV2DepositPublicationEvidence } from './v2Publication';
 import { DepositDecimal, depositKind, depositTerms, validateDepositTerms } from './terms';
 
 type Actor = NidhiPolicyActor;
@@ -123,7 +124,7 @@ export function saveDepositSchemeDraft(
       maximumDepositMonths: targetLimits.maximumMonths,
     });
     if (!bounds.valid) throw new Error(bounds.code);
-    validateDepositTerms(parsed.kind, parsed.terms, targetLimits);
+    validateDepositTerms(parsed.kind, parsed.terms, targetLimits, { proposalOnly: true });
 
     const product = await tx.nidhiDepositProduct.findUnique({
       where: { tenantId_appType_branchId_code: { tenantId, appType, branchId, code: parsed.code } },
@@ -136,6 +137,7 @@ export function saveDepositSchemeDraft(
       const existing = await tx.nidhiDepositProductVersion.findFirstOrThrow({
         where: { id: parsed.versionId, tenantId, appType, branchId },
       });
+      if (parsed.terms.calculation === 'DEPOSIT_V2' && (existing.makerId !== makerId || existing.productId !== product.id)) throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
       if (existing.approvedAt || !['DRAFT', 'RETURNED'].includes(existing.status)) {
         throw new Error('NIDHI_DEPOSIT_VERSION_IMMUTABLE');
       }
@@ -261,7 +263,7 @@ export function submitDepositSchemeVersion(actor: Actor, versionId: string) {
         })
       : await currentNidhiDepositLimits(tx, actor);
 
-    validateDepositTerms(depositKind.parse(version.product.kind), parsedTerms, limits);
+    validateDepositTerms(depositKind.parse(version.product.kind), parsedTerms, limits, { proposalOnly: true });
 
     const approvedSameProduct = await tx.nidhiDepositProductVersion.findMany({
       where: {
@@ -435,7 +437,9 @@ export async function reviewDepositSchemeVersion(
       maximumDepositMonths: limits.maximumMonths,
     });
     if (!bounds.valid) throw new Error(bounds.code);
-    validateDepositTerms(depositKind.parse(version.product.kind), depositTerms.parse(version.terms), limits);
+    const validatedTerms = depositTerms.parse(version.terms);
+    validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits, { verifyCustomClosureSeparately: true });
+    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
 
     const overlapCandidates = await tx.nidhiDepositProductVersion.findMany({
       where: {
@@ -486,7 +490,8 @@ export async function reviewDepositSchemeVersion(
         action: 'nidhi_deposit_scheme_published',
         entityType: 'nidhi_deposit_product_version',
         entityId: version.id,
-        newValue: JSON.stringify({ code: version.product.code, versionCode: version.versionCode }),
+        newValue: JSON.stringify({ code: version.product.code, versionCode: version.versionCode,
+          ...(closureEvidence ? { closureEvidence } : {}) }),
       },
     });
 

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { assertLegacyLoanServicing } from './loanV2Contract';
 import { Prisma } from '@prisma/client';
 import prisma from '@/lib/db';
 import { NIDHI_APP_TYPE } from '@/lib/nidhi/edition';
@@ -465,6 +466,7 @@ export async function deriveLoanRepaymentAllocationInTx(
   loanId: string,
   paymentAmount: string,
 ): Promise<{ principalAmt: string; interestAmt: string }> {
+  await assertLegacyLoanServicing(tx, scope, loanId);
   const loan = await tx.loan.findFirst({
     where: { id: loanId, ...scope, deletedAt: null },
     include: { instalments: { orderBy: { instalmentNo: 'asc' } } },

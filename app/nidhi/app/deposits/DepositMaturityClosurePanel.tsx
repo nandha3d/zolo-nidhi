@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ActionButton, ModalDialog, PanelCard, StatusBadge } from '@/components/nidhi/ui';
 import { formatMaturityInstruction } from './DepositSchemeEditorModal';
+import { DepositDeathClaims, DepositDeathSettlementModal } from './DepositDeathClaims';
 import {
   formatDepositInr,
   type DepositCommandRunner,
@@ -12,6 +13,7 @@ import {
 
 function formatSettlementType(copy: DepositCopy, value: string): string {
   switch (value) {
+    case 'MATURITY':
     case 'NORMAL_MATURITY': return copy.uiSettleNormal;
     case 'PREMATURE_CLOSURE': return copy.uiSettlePremature;
     case 'DECEASED_CLAIM': return copy.uiSettleDeceased;
@@ -22,6 +24,7 @@ function formatSettlementType(copy: DepositCopy, value: string): string {
 export default function DepositMaturityClosurePanel({
   copy,
   language,
+  activeBranchId,
   businessDate,
   reviewerRole,
   data,
@@ -31,6 +34,7 @@ export default function DepositMaturityClosurePanel({
 }: {
   copy: DepositCopy;
   language: string;
+  activeBranchId: string;
   businessDate: string;
   reviewerRole: 'maker' | 'checker' | null;
   data: DepositsWorkspaceData;
@@ -42,10 +46,12 @@ export default function DepositMaturityClosurePanel({
   const activeOrMaturedAccounts = data.accounts.filter((a) => a.status === 'active' || a.status === 'matured_unpaid');
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [accountId, setAccountId] = useState(initialAccountId ?? activeOrMaturedAccounts[0]?.id ?? '');
-  const [settlementType, setSettlementType] = useState<'NORMAL_MATURITY' | 'PREMATURE_CLOSURE' | 'DECEASED_CLAIM'>('NORMAL_MATURITY');
+  const [settlementType, setSettlementType] = useState<'MATURITY' | 'PREMATURE_CLOSURE' | 'DECEASED_CLAIM'>('MATURITY');
   const [requestedDate, setRequestedDate] = useState(businessDate);
   const [claimantName, setClaimantName] = useState('');
   const [claimantRelation, setClaimantRelation] = useState('');
+  const [deathClaimId, setDeathClaimId] = useState('');
+  const [deathSettlementId, setDeathSettlementId] = useState('');
   const [selectedDebitLineId, setSelectedDebitLineId] = useState(
     data.bankLines.find((l) => l.direction === 'DEBIT')?.id ?? '',
   );
@@ -55,6 +61,22 @@ export default function DepositMaturityClosurePanel({
 
   const selectedAccount = data.accounts.find((a) => a.id === accountId) ?? null;
   const debitLines = data.bankLines.filter((l) => l.direction === 'DEBIT');
+  const approvedDeathClaims = data.deathClaims.claims.filter(claim => claim.accountId === accountId && claim.status === 'APPROVED' && !claim.postMaturity?.settlementId);
+  const verifiedClaim = approvedDeathClaims.find(claim => claim.id === deathClaimId);
+  const v2DeathQuote = selectedAccount?.isV2 && settlementType === 'DECEASED_CLAIM';
+  const deathSettlement = data.settlements.find(row => row.id === deathSettlementId);
+  const payableClaim = data.deathClaims.claims.find(claim => claim.id === deathSettlement?.deathClaimId);
+  const deathLines = debitLines.filter(line => {
+    if (!payableClaim || !deathSettlement) return false;
+    const exceptional = payableClaim.resolvedEntitlement || payableClaim.postMaturity?.settlementId;
+    const date = exceptional ? line.valueDate ?? line.postingDate : line.postingDate;
+    return (payableClaim.postMaturity?.settlementId ? date >= deathSettlement.businessDate : date === deathSettlement.businessDate) &&
+      (payableClaim.resolvedEntitlement
+        ? payableClaim.resolvedEntitlement.payees.some(payee => payee.bankReference === line.reference)
+        : line.reference === payableClaim.bankReference);
+  });
+  const deathLine = deathLines.find(line => line.id === selectedDebitLineId) ?? deathLines[0];
+  const claimUi = { copy, activeBranchId, businessDate, reviewerRole, busy, runCommand };
 
   return (
     <div className="workspace-stack">
@@ -95,7 +117,8 @@ export default function DepositMaturityClosurePanel({
       >
         {lastQuoted && (
           <div className="dep-callout">
-            <span>{copy.opsQuote} #{String(lastQuoted.id ?? '')} · {copy.netPayable}: {formatDepositInr(language, String(lastQuoted.netPayable ?? '0.00'))}</span>
+            <span>{copy.opsQuote} #{String(lastQuoted.id ?? '')} · {lastQuoted.status === 'REVIEW_REQUIRED'
+              ? copy.wp28StageInReview : `${copy.netPayable} · ${formatDepositInr(language, String(lastQuoted.netPayable ?? '0.00'))}`}</span>
           </div>
         )}
 
@@ -124,7 +147,12 @@ export default function DepositMaturityClosurePanel({
                   <td className="nidhi-num">{formatDepositInr(language, s.netPayable)}</td>
                   <td><StatusBadge status={s.status === 'PAID' || s.status === 'RENEWED' ? 'APPROVED' : 'PENDING'} label={s.status} /></td>
                   <td>
-                    {reviewerRole === 'checker' && s.status === 'QUOTED' && (
+                    {s.deathClaimId && reviewerRole && (s.status === 'QUOTED' || s.status === 'PAYMENT_PENDING' || s.status === 'UNCLAIMED') && (
+                      <ActionButton size="sm" variant="secondary" onClick={() => setDeathSettlementId(s.id)}>
+                        {s.status === 'QUOTED' ? copy.uiV2DeathReview : d.approveSettlementBtn}
+                      </ActionButton>
+                    )}
+                    {!s.deathClaimId && reviewerRole === 'checker' && s.status === 'QUOTED' && (
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -139,7 +167,7 @@ export default function DepositMaturityClosurePanel({
                         {copy.approveButton}
                       </button>
                     )}
-                    {reviewerRole === 'checker' && s.status === 'PAYMENT_PENDING' && selectedDebitLineId && (
+                    {!s.deathClaimId && reviewerRole === 'checker' && s.status === 'PAYMENT_PENDING' && selectedDebitLineId && (
                       <div className="workspace-row-actions">
                         <button
                           type="button"
@@ -196,6 +224,10 @@ export default function DepositMaturityClosurePanel({
         )}
       </PanelCard>
 
+      <DepositDeathClaims {...claimUi} data={data} />
+      {deathSettlement && payableClaim && <DepositDeathSettlementModal key={deathSettlement.id} {...claimUi}
+        claim={payableClaim} settlement={deathSettlement} bankLine={deathLine} bankLines={deathLines} selectBankLine={setSelectedDebitLineId} close={() => setDeathSettlementId('')} />}
+
       <ModalDialog
         open={quoteModalOpen}
         onClose={() => setQuoteModalOpen(false)}
@@ -219,7 +251,7 @@ export default function DepositMaturityClosurePanel({
             <label className="workspace-field">
               <span>{copy.customerTraceKindLabel}</span>
               <select className="form-control" value={settlementType} onChange={(e) => setSettlementType(e.target.value as typeof settlementType)}>
-                <option value="NORMAL_MATURITY">{copy.uiSettleNormal}</option>
+                <option value="MATURITY">{copy.uiSettleNormal}</option>
                 <option value="PREMATURE_CLOSURE">{copy.uiSettlePremature}</option>
                 <option value="DECEASED_CLAIM">{copy.uiSettleDeceased}</option>
               </select>
@@ -228,7 +260,15 @@ export default function DepositMaturityClosurePanel({
               <span>{copy.opsValueDate}</span>
               <input type="date" className="form-control" value={requestedDate} onChange={(e) => setRequestedDate(e.target.value)} />
             </label>
-            {settlementType === 'DECEASED_CLAIM' && (
+            {v2DeathQuote && (
+              <label className="workspace-field nidhi-span-2"><span>{copy.uiV2DeathSelectApproved}</span>
+                <select className="form-control" value={verifiedClaim?.id ?? ''} onChange={event => setDeathClaimId(event.target.value)}>
+                  <option value="">{copy.customerNone}</option>
+                  {approvedDeathClaims.map(claim => <option key={claim.id} value={claim.id}>{claim.deathDate} · {claim.bankReference ?? copy.uiClaimResolution}</option>)}
+                </select>
+              </label>
+            )}
+            {settlementType === 'DECEASED_CLAIM' && !v2DeathQuote && (
               <>
                 <label className="workspace-field"><span>{copy.uiClaimantNameLabel}</span>
                   <input className="form-control" value={claimantName} onChange={(e) => setClaimantName(e.target.value)} /></label>
@@ -250,7 +290,8 @@ export default function DepositMaturityClosurePanel({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || !accountId || Boolean(selectedAccount?.encumbered) || !data.activePolicyVersionId}
+              disabled={busy || !accountId || Boolean(selectedAccount?.encumbered) || !data.activePolicyVersionId ||
+                Boolean(v2DeathQuote && (!verifiedClaim || !data.deathClaims.enabled))}
               onClick={async () => {
                 const res = await runCommand({
                   command: 'quoteSettlement',
@@ -260,7 +301,8 @@ export default function DepositMaturityClosurePanel({
                   requestedDate,
                   businessDate,
                   policyVersionId: data.activePolicyVersionId,
-                  ...(claimantName.trim() ? { claimantName: claimantName.trim(), claimantRelation: claimantRelation.trim() || 'Nominee' } : {}),
+                  ...(v2DeathQuote ? { deathClaimId: verifiedClaim?.id } :
+                    settlementType === 'DECEASED_CLAIM' && claimantName.trim() ? { claimantName: claimantName.trim(), claimantRelation: claimantRelation.trim() || 'Nominee' } : {}),
                 }, { successMessage: d.approvalRecordedBadge });
                 if (res) {
                   setLastQuoted(res);

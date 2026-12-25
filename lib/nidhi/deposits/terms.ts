@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { closureChartDraftSchema } from './closureChartSchema';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from '../approvalIntent';
 
 export const DepositDecimal = Prisma.Decimal.clone({ precision: 40 });
@@ -17,7 +18,7 @@ const band = z.object({
   annualRate: depositRate,
 }).strict();
 
-export const depositTerms = z.object({
+const legacyDepositTermsObject = z.object({
   currency: z.literal('INR'),
   minimumMonths: depositMonths,
   maximumMonths: depositMonths,
@@ -63,7 +64,9 @@ export const depositTerms = z.object({
   certificateTemplateRef: nidhiReference.optional(),
   openingFormTemplateRef: nidhiReference.optional(),
   statementTemplateRef: nidhiReference.optional(),
-}).strict().transform((terms) => ({
+}).strict();
+
+export const legacyDepositTerms = legacyDepositTermsObject.transform((terms) => ({
   ...terms,
   allowedTenures: terms.allowedTenures ? [...new Set(terms.allowedTenures)].sort((a, b) => a - b) : undefined,
   rateBands: terms.rateBands.sort((a, b) => a.minMonths - b.minMonths ||
@@ -71,11 +74,115 @@ export const depositTerms = z.object({
   calendar: { ...terms.calendar, holidays: [...new Set(terms.calendar.holidays)].sort(),
     nonWorkingWeekdays: [...new Set(terms.calendar.nonWorkingWeekdays)].sort((a, b) => a - b) },
 }));
+export type LegacyDepositTerms = z.output<typeof legacyDepositTerms>;
+
+/**
+ * Pure V2 calculation foundation. Nothing in this module authorizes a quote,
+ * scheme, ledger entry or payment. V1 serializers and callers remain unchanged.
+ * Only ACTUAL_365 is implemented here; do not publish an unsupported method.
+ */
+const depositCalculationV2Object = z.object({
+  calculationEngineVersion: z.literal('DEPOSIT_V2'),
+  kind: z.enum(['FD', 'RD']),
+  interestMethod: z.enum(['SIMPLE', 'COMPOUND']),
+  dayCountConvention: z.literal('ACTUAL_365'),
+  compoundingFrequency: z.enum(['NONE', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'CUSTOM']),
+  customCompoundingIntervalMonths: depositMonths.optional(),
+  payoutFrequency: z.enum(['MATURITY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'ANNUALLY']),
+  rounding: z.enum(['HALF_UP', 'HALF_EVEN']),
+  monthEnd: z.enum(['CLAMP', 'PRESERVE_END']),
+  contributionFrequency: z.enum(['LUMP_SUM', 'MONTHLY', 'DAILY']),
+  firstContribution: z.enum(['OPENING', 'NEXT_DUE']),
+  calendar: z.object({
+    version: nidhiReference,
+    holidays: z.array(z.iso.date()).max(1500),
+    nonWorkingWeekdays: z.array(z.number().int().min(0).max(6)).max(6),
+    maturityShift: z.enum(['NONE', 'NEXT_WORKING_DAY']),
+    contributionHolidays: z.enum(['INCLUDE', 'SKIP']),
+  }).strict(),
+}).strict();
+
+function validateV2Combination(terms: z.input<typeof depositCalculationV2Object>, ctx: z.RefinementCtx) {
+  const issue = (message: string, path: string[]) => ctx.addIssue({ code: 'custom', message, path });
+  if ((terms.interestMethod === 'SIMPLE') !== (terms.compoundingFrequency === 'NONE')) {
+    issue('NIDHI_DEPOSIT_METHOD_FREQUENCY_UNSUPPORTED', ['compoundingFrequency']);
+  }
+  if ((terms.compoundingFrequency === 'CUSTOM') !== (terms.customCompoundingIntervalMonths !== undefined)) {
+    issue('NIDHI_CUSTOM_INTERVAL_INVALID', ['customCompoundingIntervalMonths']);
+  }
+  if (terms.interestMethod === 'COMPOUND' && terms.payoutFrequency !== 'MATURITY') {
+    // Periodic compounding remains disabled until a separately approved,
+    // implemented within-payout-cycle convention is integrated.
+    issue('NIDHI_PERIODIC_COMPOUNDING_POLICY_REQUIRED', ['payoutFrequency']);
+  }
+  if (terms.kind === 'FD' && (terms.contributionFrequency !== 'LUMP_SUM' || terms.firstContribution !== 'OPENING')) {
+    issue('NIDHI_DEPOSIT_TERMS_UNSUPPORTED', ['contributionFrequency']);
+  }
+  if (terms.kind === 'RD' && (terms.contributionFrequency === 'LUMP_SUM' || terms.payoutFrequency !== 'MATURITY')) {
+    issue('NIDHI_DEPOSIT_TERMS_UNSUPPORTED', ['contributionFrequency']);
+  }
+}
+
+export const depositCalculationV2Schema = depositCalculationV2Object.superRefine(validateV2Combination).transform((terms) => ({
+  ...terms,
+  calendar: {
+    ...terms.calendar,
+    holidays: [...new Set(terms.calendar.holidays)].sort(),
+    nonWorkingWeekdays: [...new Set(terms.calendar.nonWorkingWeekdays)].sort((a, b) => a - b),
+  },
+}));
+
+export type DepositCalculationV2Terms = z.output<typeof depositCalculationV2Schema>;
+export type DepositCalculationV2Input = z.input<typeof depositCalculationV2Schema>;
+
+
+// A strictly tagged new product document. V1's object/transform and serialized
+// key order are left intact; never append defaults to a historical record.
+export const depositProductTermsV2 = legacyDepositTermsObject.omit({
+  calculation: true, payoutFrequency: true, rounding: true, calendar: true,
+  contributionFrequency: true, firstContribution: true, monthEnd: true,
+}).extend({
+  ...depositCalculationV2Object.shape,
+  calculation: z.literal('DEPOSIT_V2'),
+  rateBasis: z.literal('NOMINAL_ANNUAL_PCT'),
+  settlementPolicy: legacyDepositTermsObject.shape.settlementPolicy.unwrap().extend({
+    evidenceHash: nidhiEvidenceHash.optional(),
+  }).optional(),
+  closureChartDraft: closureChartDraftSchema.optional(),
+}).strict().superRefine(validateV2Combination).transform(terms => ({
+  ...terms,
+  allowedTenures: terms.allowedTenures ? [...new Set(terms.allowedTenures)].sort((a, b) => a - b) : undefined,
+  rateBands: terms.rateBands.sort((a, b) => a.minMonths - b.minMonths ||
+    new DepositDecimal(a.minAmount).comparedTo(b.minAmount) || a.maxMonths - b.maxMonths),
+  calendar: { ...terms.calendar, holidays: [...new Set(terms.calendar.holidays)].sort(),
+    nonWorkingWeekdays: [...new Set(terms.calendar.nonWorkingWeekdays)].sort((a, b) => a - b) },
+}));
+export const depositTerms = z.union([legacyDepositTerms, depositProductTermsV2]);
 export type NidhiDepositTerms = z.output<typeof depositTerms>;
+export type NidhiDepositTermsV2 = z.output<typeof depositProductTermsV2>;
+
+/** Select only the engine fields (strict engine schema deliberately rejects extra scheme fields). */
+export function depositV2Config(terms: NidhiDepositTermsV2): DepositCalculationV2Input {
+  return {
+    calculationEngineVersion: terms.calculationEngineVersion, kind: terms.kind,
+    interestMethod: terms.interestMethod, dayCountConvention: terms.dayCountConvention,
+    compoundingFrequency: terms.compoundingFrequency,
+    ...(terms.customCompoundingIntervalMonths === undefined ? {} : { customCompoundingIntervalMonths: terms.customCompoundingIntervalMonths }),
+    payoutFrequency: terms.payoutFrequency, rounding: terms.rounding,
+    monthEnd: terms.monthEnd, contributionFrequency: terms.contributionFrequency,
+    firstContribution: terms.firstContribution, calendar: terms.calendar,
+  };
+}
+
+export function isDepositV2(terms: NidhiDepositTerms): terms is NidhiDepositTermsV2 {
+  return terms.calculation === 'DEPOSIT_V2';
+}
+
 
 export function validateDepositTerms(
   kind: DepositKind, terms: NidhiDepositTerms,
   limits: { minimumFdMonths: number; minimumRdMonths: number; maximumMonths: number; maximumRate: Prisma.Decimal },
+  options?: { proposalOnly?: boolean; verifyCustomClosureSeparately?: boolean },
 ) {
   const minimum = new DepositDecimal(terms.minimumAmount);
   const maximum = new DepositDecimal(terms.maximumAmount);
@@ -85,22 +192,31 @@ export function validateDepositTerms(
   if (terms.amountIncrement !== undefined && !new DepositDecimal(terms.amountIncrement).gt(0)) {
     throw new Error('NIDHI_DEPOSIT_PRODUCT_RANGE');
   }
-  if (terms.minimumMonths < (kind === 'FD' ? limits.minimumFdMonths : limits.minimumRdMonths) ||
-      terms.maximumMonths > limits.maximumMonths) throw new Error('NIDHI_DEPOSIT_TENURE_LIMIT');
+  const proposalOnly = isDepositV2(terms) && options?.proposalOnly === true;
+  if (!proposalOnly && (terms.minimumMonths < (kind === 'FD' ? limits.minimumFdMonths : limits.minimumRdMonths) ||
+      terms.maximumMonths > limits.maximumMonths)) throw new Error('NIDHI_DEPOSIT_TENURE_LIMIT');
   if (terms.allowedTenures) {
     if (terms.allowedTenures.length === 0 ||
         terms.allowedTenures.some((m) => m < terms.minimumMonths || m > terms.maximumMonths)) {
       throw new Error('NIDHI_DEPOSIT_TENURE_LIMIT');
     }
   }
-  if (kind === 'FD' ? (terms.contributionFrequency !== 'LUMP_SUM' || terms.partialContributions ||
+  if (isDepositV2(terms)) {
+    if (terms.kind !== kind || (kind === 'FD' && (terms.partialContributions || terms.earlyContributions || terms.lateContributions))) {
+      throw new Error('NIDHI_DEPOSIT_TERMS_UNSUPPORTED');
+    }
+    if (!proposalOnly && !options?.verifyCustomClosureSeparately &&
+        (terms.closureChartDraft || terms.settlementPolicy?.prematureClosure?.policyMode === 'CLIENT_CUSTOM_SLAB')) {
+      throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
+    }
+  } else if (kind === 'FD' ? (terms.contributionFrequency !== 'LUMP_SUM' || terms.partialContributions ||
       terms.earlyContributions || terms.lateContributions || terms.firstContribution !== 'OPENING' ||
       (terms.calculation === 'COMPOUND_QUARTERLY_ACTUAL_365' && terms.payoutFrequency === 'MONTHLY')) :
     (terms.contributionFrequency === 'LUMP_SUM' || terms.calculation !== 'SIMPLE_ACTUAL_365' || terms.payoutFrequency !== 'MATURITY')) {
     throw new Error('NIDHI_DEPOSIT_TERMS_UNSUPPORTED');
   }
   const closure = terms.settlementPolicy?.prematureClosure;
-  if (closure) {
+  if (closure && !proposalOnly) {
     const mode = closure.policyMode ?? 'STATUTORY_RULE_13_6';
     const isCustomSlab = mode === 'CLIENT_CUSTOM_SLAB';
     if (isCustomSlab) {
@@ -113,7 +229,9 @@ export function validateDepositTerms(
       if (elapsed.length === 0 || elapsed.some((rate, index) => rate.fromMonths > rate.toMonths ||
           new DepositDecimal(rate.annualRate).lt(0) ||
           new DepositDecimal(rate.annualRate).gt(limits.maximumRate) ||
-          (index > 0 && elapsed[index - 1].toMonths >= rate.fromMonths))) {
+          (index > 0 && (isDepositV2(terms) && terms.closureChartDraft
+            ? elapsed[index - 1].toMonths > rate.fromMonths
+            : elapsed[index - 1].toMonths >= rate.fromMonths)))) {
         throw new Error('NIDHI_DEPOSIT_CLOSURE_RATE_INVALID');
       }
     } else {
@@ -135,7 +253,7 @@ export function validateDepositTerms(
     if (band.minMonths < terms.minimumMonths || band.maxMonths > terms.maximumMonths || band.maxMonths < band.minMonths ||
         new DepositDecimal(band.minAmount).lt(minimum) || new DepositDecimal(band.maxAmount).gt(maximum) ||
         new DepositDecimal(band.maxAmount).lt(band.minAmount)) throw new Error('NIDHI_DEPOSIT_RATE_BAND_RANGE');
-    if (new DepositDecimal(band.annualRate).gt(limits.maximumRate)) throw new Error('NIDHI_DEPOSIT_RATE_LIMIT');
+    if (!proposalOnly && new DepositDecimal(band.annualRate).gt(limits.maximumRate)) throw new Error('NIDHI_DEPOSIT_RATE_LIMIT');
   }
   const tenuresToCheck = terms.allowedTenures
     ? terms.allowedTenures

@@ -50,6 +50,7 @@ export async function seedPhase2TenantWithCompletedPhase1(opts?: {
   prefix?: string;
   businessDate?: string;
   password?: string;
+  sourceRegister?: Parameters<typeof seedPhase1MultiBranchBaseline>[0]['sourceRegister'];
 }) {
   const prefix = opts?.prefix ?? 'ph2-db';
   const tenantId = `${prefix}-${Date.now().toString(36)}`;
@@ -161,6 +162,7 @@ export async function seedPhase2TenantWithCompletedPhase1(opts?: {
     checkerId: checker.id,
     businessDate,
     lastWorkingDay,
+    sourceRegister: opts?.sourceRegister,
   });
 
   // Normalize seeded baseline members to canonical approved/verified status for strict WP29 share/deposit workflows

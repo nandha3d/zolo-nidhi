@@ -15,15 +15,16 @@ import { assertSandboxPolicyAuthority, type NidhiPolicyActor } from '@/lib/nidhi
 import { bumpAccountBalance } from './balances';
 import { prepareDecimalJournal, prepareDecimalJournalReversal } from './journalInput';
 import { buildDedupKey, NIDHI_JOURNAL_SOURCE, type NidhiPostingKey } from './postingKeys';
-import { planNidhiPosting, requireSandboxMatrix, type NidhiPostingKind, type NidhiPostingMatrix } from './nidhiPostingPlan';
+import { isV2DepositSettlementKind, planNidhiPosting, postingMatrixHashForKind, type NidhiPostingKind, type NidhiPostingMatrix } from './nidhiPostingPlan';
 
 type Tx = Prisma.TransactionClient;
 type Plan = ReturnType<typeof prepareDecimalJournal>;
 type Cash = { type: string; category: string; amount: Prisma.Decimal };
 type Actor = NidhiPolicyActor;
 type Source = Readonly<{ sourceRef: string; sequence: number; businessDate: string; decisionId: string; settlementLineId?: string }>;
-type Posting = Source & { kind: NidhiPostingKind; subjectRef: string; components: Record<string, string> };
-type Reversal = Source & { originalId: string };
+type Posting = Source & { kind: NidhiPostingKind; subjectRef: string; components: Record<string, string>;
+  loanV2QuoteHash?: string; deathClaimProofHash?: string; deathClaimBankReference?: string };
+type Reversal = Source & { originalId: string; loanV2Return?: true };
 const sourceSchema = z.object({
   sourceRef: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,127}$/),
   sequence: z.number().int().min(1).max(2147483647),
@@ -168,13 +169,18 @@ function intentRef(actor: Actor, { sourceRef, sequence, businessDate }: IntentSo
 /** The maker records this reference in the immutable policy decision before the checker can post. */
 export function nidhiPostingIntentRef(actor: Actor, matrix: NidhiPostingMatrix, draft: Omit<Posting, 'decisionId'>) {
   return intentRef(actor, draft, {
-    kind: draft.kind, subjectRef: draft.subjectRef, matrixHash: requireSandboxMatrix(matrix),
+    kind: draft.kind, subjectRef: draft.subjectRef, matrixHash: postingMatrixHashForKind(matrix, draft.kind),
     allocation: planNidhiPosting(draft.kind, draft.components).allocation,
+    ...(draft.kind === 'loan_v2_bank_receipt'
+      ? { quoteHash: draft.loanV2QuoteHash, bankLineId: draft.settlementLineId } : {}),
+    ...(draft.deathClaimProofHash ? { deathClaimProofHash: draft.deathClaimProofHash, bankLineId: draft.settlementLineId } : {}),
+    ...(draft.deathClaimBankReference ? { deathClaimBankReference: draft.deathClaimBankReference } : {}),
   });
 }
 
 export function nidhiReversalIntentRef(actor: Actor, draft: Omit<Reversal, 'decisionId'>) {
-  return intentRef(actor, draft, { kind: 'reversal', originalId: draft.originalId });
+  return intentRef(actor, draft, { kind: 'reversal', originalId: draft.originalId,
+    ...(draft.loanV2Return ? { loanV2Return: true, bankLineId: draft.settlementLineId } : {}) });
 }
 
 export function sandboxLedgerBusinessDay(value: string) {
@@ -201,6 +207,8 @@ async function persistEvent(
   tx: Tx, actor: Actor, source: Source, journal: Plan, cash: Cash | null, input: {
     kind: string; subjectRef: string; matrixHash: string; hash: string; businessDate: Date; periodKey: string;
     allocation: Prisma.InputJsonValue; makerId: string; reversesEventId?: string; settlementAccountId?: string;
+    loanBankMatch?: 'FUNDING' | 'RECEIPT_OR_RETURN';
+    deathClaimBankReference?: string;
   },
 ) {
   if (cash?.amount.gt(cashMaximum)) throw new Error('NIDHI_LEDGER_CASH_OVERFLOW');
@@ -218,7 +226,13 @@ async function persistEvent(
     if (!bankLine || !cash) throw new Error('NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED');
     const match = await tx.bankStatementLine.updateMany({
       where: { id: source.settlementLineId, matchedJournalLineId: null, status: 'unmatched',
-        reference: source.sourceRef, postingDate: input.businessDate,
+        ...(input.deathClaimBankReference ? {
+          reference: input.deathClaimBankReference,
+          OR: [{ valueDate: input.businessDate }, { valueDate: null, postingDate: input.businessDate }],
+        } : input.loanBankMatch ? {
+          reference: input.loanBankMatch === 'FUNDING' ? source.sourceRef : { not: null, notIn: [''] },
+          OR: [{ valueDate: input.businessDate }, { valueDate: null, postingDate: input.businessDate }],
+        } : { reference: source.sourceRef, postingDate: input.businessDate }),
         debit: cash.type === 'payment' ? cash.amount : 0, credit: cash.type === 'receipt' ? cash.amount : 0,
         statement: { statementFrom: { lte: input.businessDate }, statementTo: { gte: input.businessDate },
           bankAccount: { ...scope(actor), isActive: true, ledgerAccountId: bankLine.accountId } },
@@ -246,22 +260,49 @@ async function persistEvent(
 /** Offline only. The caller may write its product subledger in the same transaction. */
 export async function postNidhiSandboxEventInTx(
   tx: Tx, actor: Actor, matrix: NidhiPostingMatrix, input: Posting,
-  options?: { allowDividendPayment?: boolean; allowUnclaimedMaturityPayment?: boolean },
+  options?: { allowDividendPayment?: boolean; allowUnclaimedMaturityPayment?: boolean; allowV2LoanOperation?: boolean;
+    allowV2DepositSettlement?: boolean; allowV2DeathClaimPayout?: boolean },
 ) {
   await lockSandboxLedger(tx, actor);
   if (input.kind === 'dividend_paid' && !options?.allowDividendPayment) throw new Error('NIDHI_DIVIDEND_OBLIGATION_REQUIRED');
   if (input.kind === 'unclaimed_maturity_paid' && !options?.allowUnclaimedMaturityPayment) {
     throw new Error('NIDHI_UNCLAIMED_APPROVED_CLAIM_REQUIRED');
   }
+  if ((input.kind === 'maturity_paid' || input.kind === 'unclaimed_maturity_paid') && !options?.allowV2DeathClaimPayout && await tx.nidhiDepositDeathClaim.count({
+    where: { ...scope(actor), accountId: input.subjectRef, OR: [
+      { status: 'APPROVED' },
+      { status: 'PENDING', OR: [
+        { proof: { path: '$.resolvedEntitlement.resolutionEvidenceId', not: Prisma.AnyNull } },
+        { proof: { path: '$.postMaturity.evidenceId', not: Prisma.AnyNull } },
+      ] },
+    ] },
+  })) throw new Error('NIDHI_V2_DEATH_CLAIM_APPROVAL_REQUIRED');
+  if (input.kind === 'loan_v2_bank_receipt' && (!options?.allowV2LoanOperation || !input.loanV2QuoteHash)) {
+    throw new Error('NIDHI_LOAN_V2_SERVICING_REQUIRED');
+  }
+  if (isV2DepositSettlementKind(input.kind) && !options?.allowV2DepositSettlement) {
+    throw new Error('NIDHI_SETTLEMENT_LIABILITY_REQUIRED');
+  }
+  if ((input.kind === 'loan_repaid' || (input.kind === 'loan_funded' && !options?.allowV2LoanOperation)) &&
+      await tx.nidhiSecuredLoan.count({ where: { ...scope(actor), loanId: input.subjectRef, schemeVersionId: { not: null } } })) {
+    throw new Error('NIDHI_LOAN_V2_SERVICING_REQUIRED');
+  }
+  if (input.deathClaimBankReference && (!options?.allowV2DeathClaimPayout || !input.deathClaimProofHash ||
+      !input.settlementLineId || !['maturity_paid', 'unclaimed_maturity_paid'].includes(input.kind))) {
+    throw new Error('NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED');
+  }
   const source = sourceSchema.parse(input);
   const subjectRef = subjectSchema.parse(input.subjectRef);
-  const matrixHash = requireSandboxMatrix(matrix);
+  const matrixHash = postingMatrixHashForKind(matrix, input.kind);
   const plan = planNidhiPosting(input.kind, input.components);
-  const hash = requestHash({ ...source, subjectRef, matrixHash, allocation: plan.allocation });
+  const hash = requestHash({ ...source, subjectRef, matrixHash, allocation: plan.allocation,
+    ...(input.kind === 'loan_v2_bank_receipt' ? { quoteHash: input.loanV2QuoteHash } : {}),
+    ...(input.deathClaimProofHash ? { deathClaimProofHash: input.deathClaimProofHash } : {}),
+    ...(input.deathClaimBankReference ? { deathClaimBankReference: input.deathClaimBankReference } : {}) });
   const prior = await prepareEvent(tx, actor, source, input.kind, hash);
   if (prior) return { event: prior, replayed: true };
   const makerId = await requireNidhiSandboxDecision(tx, actor, source.decisionId, subjectRef, plan.command,
-    intentRef(actor, source, { kind: input.kind, subjectRef, matrixHash, allocation: plan.allocation }));
+    nidhiPostingIntentRef(actor, matrix, input));
   if (plan.requiresBankEvidence !== !!source.settlementLineId) throw new Error('NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED');
   const date = sandboxLedgerBusinessDay(source.businessDate);
   const periodKey = await openSandboxLedgerPeriod(tx, actor, date);
@@ -278,7 +319,9 @@ export async function postNidhiSandboxEventInTx(
       if (!sent?.journal.totalDebit.eq(plan.totalDebit)) throw new Error('NIDHI_LEDGER_TRANSFER_UNMATCHED');
     }
   }
-  const journal = await mappedJournal(tx, actor, plan, matrix);
+  const journal = await mappedJournal(tx, actor, plan, input.kind === 'loan_v2_bank_receipt' ? {
+    ...matrix, accounts: { ...matrix.accounts, interest_income: matrix.v2LoanInterestIncomeAccount },
+  } : matrix);
   const cashKeys = new Set(['branch_cash', 'agent_cash']);
   const cashAmount = plan.allocation.reduce((total, { debitKey, creditKey, amount }) =>
     cashKeys.has(debitKey) || cashKeys.has(creditKey) ? total.plus(amount) : total, new Prisma.Decimal(0));
@@ -286,24 +329,28 @@ export async function postNidhiSandboxEventInTx(
     action: input.kind, subject: subjectRef, intent: hash, requesterId: makerId, amount: journal.totalDebit, cash: cashAmount,
   });
   const bankIndex = plan.lines.findIndex((line) => line.accountId === 'bank_account');
+  const accountIds = new Map(plan.lines.map((line, index) => [line.accountId, journal.lines[index].accountId]));
   const event = await persistEvent(tx, actor, source, journal, plan.cash, {
     kind: input.kind, subjectRef, matrixHash, hash, businessDate: date, periodKey, makerId,
-    allocation: plan.allocation.map((line, index) => ({
-      ...line, debitAccountId: journal.lines[2 * index].accountId, creditAccountId: journal.lines[2 * index + 1].accountId,
+    deathClaimBankReference: input.deathClaimBankReference,
+    allocation: plan.allocation.map((line) => ({
+      ...line, debitAccountId: accountIds.get(line.debitKey)!, creditAccountId: accountIds.get(line.creditKey)!,
     })),
     settlementAccountId: journal.lines[bankIndex]?.accountId,
+    loanBankMatch: input.kind === 'loan_v2_bank_receipt' ? 'RECEIPT_OR_RETURN'
+      : input.kind === 'loan_funded' && options?.allowV2LoanOperation ? 'FUNDING' : undefined,
   });
   return { event, replayed: false };
 }
 
 export async function reverseNidhiSandboxEventInTx(
   tx: Tx, actor: Actor, input: Reversal,
-  options?: { allowDepositAccrualCorrection?: boolean; allowPayoutSplitReversal?: boolean; allowDividendReturn?: boolean },
+  options?: { allowDepositAccrualCorrection?: boolean; allowPayoutSplitReversal?: boolean; allowDividendReturn?: boolean; allowV2LoanReceiptReturn?: boolean },
 ) {
   await lockSandboxLedger(tx, actor);
   const source = sourceSchema.parse(input);
   const kind = 'reversal';
-  const hash = requestHash({ ...source, originalId: input.originalId });
+  const hash = requestHash({ ...source, originalId: input.originalId, ...(input.loanV2Return ? { loanV2Return: true } : {}) });
   const prior = await prepareEvent(tx, actor, source, kind, hash);
   if (prior) return { event: prior, replayed: true };
   const original = await tx.nidhiFinancialEvent.findFirst({
@@ -320,11 +367,20 @@ export async function reverseNidhiSandboxEventInTx(
     },
   });
   if (!original || original.reversesEventId || original.reversal) throw new Error('NIDHI_LEDGER_NOT_REVERSIBLE');
+  if ((original.kind === 'loan_v2_bank_receipt' && (!options?.allowV2LoanReceiptReturn || !input.loanV2Return)) ||
+      (input.loanV2Return && original.kind !== 'loan_v2_bank_receipt') ||
+      (original.kind === 'loan_funded' && await tx.nidhiSecuredLoan.count({
+        where: { ...scope(actor), loanId: original.subjectRef, schemeVersionId: { not: null } },
+      }))) throw new Error('NIDHI_LOAN_V2_SERVICING_REQUIRED');
   if (original.kind === 'dividend_declared' || (original.kind === 'dividend_paid' && !options?.allowDividendReturn)) {
     throw new Error('NIDHI_DIVIDEND_REVERSAL_REVIEW_REQUIRED');
   }
   if (original.splitPayoutAttempts.length && !options?.allowPayoutSplitReversal) throw new Error('NIDHI_BANK_SPLIT_RETURN_REQUIRED');
-  if (original.settlementLiability || original.settlementPayout) throw new Error('NIDHI_SETTLEMENT_REVERSAL_REVIEW_REQUIRED');
+  if (original.settlementLiability || original.settlementPayout ||
+      (['maturity_paid', 'unclaimed_maturity_paid'].includes(original.kind) && original.sourceRef.startsWith('claim-pay-')) ||
+      isV2DepositSettlementKind(original.kind)) {
+    throw new Error('NIDHI_SETTLEMENT_REVERSAL_REVIEW_REQUIRED');
+  }
   if (original.kind === 'maturity_unclaimed' && await tx.nidhiDepositSettlement.findFirst({ where: {
     ...scope(actor), accountId: original.subjectRef, status: { in: ['UNCLAIMED', 'PAID'] },
     id: original.sourceRef.slice('settle-unclaimed-'.length),
@@ -364,6 +420,7 @@ export async function reverseNidhiSandboxEventInTx(
     kind, subjectRef: original.subjectRef, matrixHash: original.matrixHash, hash, businessDate: date,
     periodKey, makerId, reversesEventId: original.id, allocation: original.allocation as Prisma.InputJsonValue,
     settlementAccountId: original.bankEvidence?.matchedJournalLine?.accountId,
+    loanBankMatch: input.loanV2Return ? 'RECEIPT_OR_RETURN' : undefined,
   });
   return { event, replayed: false };
 }

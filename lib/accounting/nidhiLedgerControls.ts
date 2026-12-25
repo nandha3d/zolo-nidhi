@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import prisma from '@/lib/db';
 import { assertCurrentNidhiLedgerMaker, sandboxLedgerBusinessDay, lockSandboxLedger, runNidhiLedgerTransaction } from './nidhiLedger';
 import { NIDHI_JOURNAL_SOURCE } from './postingKeys';
 import type { NidhiPolicyActor } from '@/lib/nidhi/policyStore';
@@ -164,6 +165,21 @@ export function reconcileNidhiBranchPair(actor: Actor, counterpartyBranchId: str
     }
     return [...transfers.values()].map(({ net, ...details }) => ({ ...details, clearingNet: net.toFixed(2), matched: net.isZero() }));
   });
+}
+
+/** A previously clear report expires when the scoped financial event set changes. */
+export async function hasCurrentNidhiLedgerReconciliation(actor: Actor, businessDate: Date) {
+  const scope = ledgerScope(actor);
+  const day = { ...scope, businessDate };
+  const [ledgerDay, eventCount, journalCount] = await prisma.$transaction([
+    prisma.nidhiLedgerDay.findUnique({ where: { tenantId_appType_branchId_businessDate: day } }),
+    prisma.nidhiFinancialEvent.count({ where: day }),
+    prisma.journalEntry.count({ where: { ...scope, entryDate: businessDate, sourceType: NIDHI_JOURNAL_SOURCE } }),
+  ]);
+  if (!ledgerDay || ledgerDay.held || journalCount !== eventCount) return false;
+  const report = reportSchema.safeParse(ledgerDay.report);
+  return report.success && report.data.version === reconciliationVersion &&
+    report.data.sourceEvents.length === eventCount;
 }
 
 type PeriodAction = 'close' | 'reopen';

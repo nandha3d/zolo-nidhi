@@ -44,12 +44,18 @@ export function scopedDepositAccount(tx: Tx, { tenantId, appType, branchId }: Ac
   });
 }
 
-export function contractedDepositQuote(account: NidhiDepositAccount & { productVersion: { terms: Prisma.JsonValue } }) {
+export function contractedDepositQuote(
+  account: Pick<NidhiDepositAccount, 'openedOn' | 'tenureMonths' | 'contractedAmount' | 'annualRate' | 'kind' | 'productVersionId' | 'quoteHash'>
+    & { productVersion: { terms: Prisma.JsonValue } },
+) {
   const terms = depositTerms.parse(account.productVersion.terms);
   const quote = calculateDepositPreview(terms, {
     openedOn: account.openedOn.toISOString().slice(0, 10),
     tenureMonths: account.tenureMonths, amount: account.contractedAmount.toFixed(2),
   });
+  if (terms.calculation === 'DEPOSIT_V2' && (account.kind !== terms.kind || !account.annualRate.eq(quote.annualRate))) {
+    throw new Error('NIDHI_DEPOSIT_CONTRACT_MISMATCH');
+  }
   if (depositQuoteHash(account.productVersionId, quote) !== account.quoteHash) throw new Error('NIDHI_DEPOSIT_CONTRACT_MISMATCH');
   return { terms, quote };
 }

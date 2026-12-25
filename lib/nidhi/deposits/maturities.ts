@@ -3,7 +3,7 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { assertSandboxPolicyAuthority, type NidhiPolicyActor } from '../policyStore';
 import { contractedDepositQuote } from './accounts';
-import { actualDepositInterest, compoundQuarterlyDepositInterest, depositCalendarDay } from './calculation';
+import { cumulativeDepositInterest, actualDepositInterest, compoundQuarterlyDepositInterest, depositCalendarDay } from './calculation';
 import { DepositDecimal, depositKind } from './terms';
 
 export const nidhiMaturityFilters = z.object({
@@ -89,7 +89,9 @@ export function listNidhiMaturities(actor: NidhiPolicyActor, input: z.input<type
       if (terms.calculation === 'SIMPLE_EQUAL_MONTHS' && !postedPrincipal.eq(quote.plannedPrincipal)) {
         throw new Error('NIDHI_DEPOSIT_CONTRACT_MISMATCH');
       }
-      const maturityGrossInterest = terms.calculation === 'SIMPLE_EQUAL_MONTHS'
+      const maturityGrossInterest = terms.calculation === 'DEPOSIT_V2'
+        ? cumulativeDepositInterest(terms, quote, quote.maturityDate, account.contributions.map(row => ({ valueDate: calendarLabel(row.valueDate), amount: row.amount.toFixed(2) }))).toFixed(2)
+        : terms.calculation === 'SIMPLE_EQUAL_MONTHS'
         ? quote.grossInterest
         : terms.calculation === 'COMPOUND_QUARTERLY_ACTUAL_365'
           ? compoundQuarterlyDepositInterest(

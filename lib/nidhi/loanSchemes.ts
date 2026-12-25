@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
+import { DepositDecimal } from './deposits/terms';
+import { nidhiLoanCalculationV2Schema, nidhiLoanV2AllocationOrder, type NidhiLoanCalculationV2Terms } from './lendingCalculationV2';
 import { lockSandboxLedger, runNidhiLedgerTransaction } from '@/lib/accounting/nidhiLedger';
 import prisma from '@/lib/db';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
@@ -10,6 +13,7 @@ import {
   loanSchemeInputSchema,
 } from './deposits/productLifecycleRules';
 import { validateCompanyPolicyAgainstStatutoryBounds } from './regulatory/bundleService';
+import { requireV2LoanOrigination, reviewV2LoanSchemeEconomics } from './loanV2Contract';
 
 type Actor = NidhiPolicyActor;
 const LOAN_SCHEME_ENTITY = 'nidhi_loan_scheme';
@@ -39,6 +43,7 @@ export interface CanonicalLoanSchemeRevision {
   maxTenureMonths: number;
   annualRatePct: string;
   pricingMethod: string;
+  calculationTerms?: NidhiLoanCalculationV2Terms | null;
   maxLtvPct: string;
   repaymentFrequency: string;
   allocationOrder: string[];
@@ -76,8 +81,9 @@ export async function listAllLoanSchemeRevisions(
     maxPrincipal: r.maxPrincipal.toFixed(2),
     minTenureMonths: r.minTenureMonths,
     maxTenureMonths: r.maxTenureMonths,
-    annualRatePct: r.annualRatePct.toFixed(2),
+    annualRatePct: r.annualRatePct.toFixed(r.calculationTermsJson ? 6 : 2),
     pricingMethod: r.pricingMethod,
+    calculationTerms: r.calculationTermsJson ? nidhiLoanCalculationV2Schema.parse(r.calculationTermsJson) : null,
     maxLtvPct: r.maxLtvPct.toFixed(2),
     repaymentFrequency: r.repaymentFrequency,
     allocationOrder: Array.isArray(r.allocationOrderJson) ? r.allocationOrderJson.map(String) : ['CHARGES', 'INTEREST', 'PRINCIPAL'],
@@ -115,7 +121,7 @@ export async function listApprovedLoanSchemes(tenantId: string): Promise<StoredL
   return result;
 }
 
-const canonicalLoanSchemeDraftSchema = z
+export const canonicalLoanSchemeDraftSchema = z
   .object({
     schemeCode: nidhiReference,
     name: z.string().trim().min(2).max(160),
@@ -128,14 +134,24 @@ const canonicalLoanSchemeDraftSchema = z
     minTenureMonths: z.number().int().positive().max(120),
     maxTenureMonths: z.number().int().positive().max(120),
     annualRatePct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
-    pricingMethod: z.enum(['REDUCING_BALANCE_EQUAL_MONTH']).default('REDUCING_BALANCE_EQUAL_MONTH'),
+    pricingMethod: z.enum(['REDUCING_BALANCE_EQUAL_MONTH', 'REDUCING_BALANCE_V2']).default('REDUCING_BALANCE_EQUAL_MONTH'),
+    calculationTerms: nidhiLoanCalculationV2Schema.optional(),
     maxLtvPct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
-    repaymentFrequency: z.enum(['MONTHLY']).default('MONTHLY'),
+    repaymentFrequency: z.enum(['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'ANNUALLY']).default('MONTHLY'),
     allocationOrder: z.array(z.enum(['CHARGES', 'INTEREST', 'PRINCIPAL'])).min(1).default(['CHARGES', 'INTEREST', 'PRINCIPAL']),
     disclosureTemplateId: nidhiReference.optional(),
     evidenceHash: nidhiEvidenceHash,
   })
-  .strict();
+  .strict().superRefine((terms, ctx) => {
+    const v2 = terms.pricingMethod === 'REDUCING_BALANCE_V2';
+    if (v2 !== Boolean(terms.calculationTerms) ||
+        (v2 ? terms.calculationTerms?.repaymentFrequency !== terms.repaymentFrequency : terms.repaymentFrequency !== 'MONTHLY')) {
+      ctx.addIssue({ code: 'custom', path: ['pricingMethod'], message: 'NIDHI_LOAN_SCHEME_CALCULATION_INVALID' });
+    }
+    if (v2 && !nidhiLoanV2AllocationOrder.safeParse(terms.allocationOrder).success) {
+      ctx.addIssue({ code: 'custom', path: ['allocationOrder'], message: 'NIDHI_LOAN_SCHEME_ALLOCATION_INVALID' });
+    }
+  });
 
 export async function saveCanonicalLoanSchemeDraft(
   actor: Actor,
@@ -148,7 +164,7 @@ export async function saveCanonicalLoanSchemeDraft(
   if (parsed.effectiveTo <= parsed.effectiveFrom) {
     throw new Error('NIDHI_LOAN_SCHEME_WINDOW_INVALID');
   }
-  if (Number(parsed.minPrincipal) > Number(parsed.maxPrincipal) || parsed.minTenureMonths > parsed.maxTenureMonths) {
+  if ((parsed.calculationTerms ? new DepositDecimal(parsed.minPrincipal).lte(0) || new DepositDecimal(parsed.minPrincipal).gt(parsed.maxPrincipal) : Number(parsed.minPrincipal) > Number(parsed.maxPrincipal)) || parsed.minTenureMonths > parsed.maxTenureMonths) {
     throw new Error('NIDHI_LOAN_SCHEME_RANGE_INVALID');
   }
 
@@ -166,7 +182,7 @@ export async function saveCanonicalLoanSchemeDraft(
     if (terms.collateralClass !== parsed.collateralClass) {
       throw new Error('NIDHI_LOAN_SCHEME_COLLATERAL_CLASS_MISMATCH');
     }
-    if (Number(parsed.maxLtvPct) > Number(terms.maxLtvPct) || parsed.maxTenureMonths > terms.maxTenureMonths) {
+    if (!parsed.calculationTerms && (Number(parsed.maxLtvPct) > Number(terms.maxLtvPct) || parsed.maxTenureMonths > terms.maxTenureMonths)) {
       throw new Error('NIDHI_LOAN_SCHEME_EXCEEDS_TERMS_BOUNDS');
     }
     const bounds = validateCompanyPolicyAgainstStatutoryBounds({
@@ -175,7 +191,7 @@ export async function saveCanonicalLoanSchemeDraft(
       propertyMaxLtvPct: parsed.collateralClass === 'PROPERTY' ? parsed.maxLtvPct : null,
       propertyMaxTenureMonths: parsed.collateralClass === 'PROPERTY' ? parsed.maxTenureMonths : null,
     });
-    if (!bounds.valid) throw new Error(bounds.code);
+    if (!parsed.calculationTerms && !bounds.valid) throw new Error(bounds.code);
 
     const latest = await tx.nidhiLoanSchemeVersion.findFirst({
       where: { tenantId: actor.tenantId, appType: actor.appType, schemeCode: parsed.schemeCode },
@@ -201,6 +217,7 @@ export async function saveCanonicalLoanSchemeDraft(
         maxTenureMonths: parsed.maxTenureMonths,
         annualRatePct: parsed.annualRatePct,
         pricingMethod: parsed.pricingMethod,
+        ...(parsed.calculationTerms ? { calculationTermsJson: parsed.calculationTerms as Prisma.InputJsonValue } : {}),
         maxLtvPct: parsed.maxLtvPct,
         repaymentFrequency: parsed.repaymentFrequency,
         allocationOrderJson: parsed.allocationOrder,
@@ -223,8 +240,9 @@ export async function saveCanonicalLoanSchemeDraft(
       maxPrincipal: created.maxPrincipal.toFixed(2),
       minTenureMonths: created.minTenureMonths,
       maxTenureMonths: created.maxTenureMonths,
-      annualRatePct: created.annualRatePct.toFixed(2),
+      annualRatePct: created.annualRatePct.toFixed(created.calculationTermsJson ? 6 : 2),
       pricingMethod: created.pricingMethod,
+      calculationTerms: parsed.calculationTerms ?? null,
       maxLtvPct: created.maxLtvPct.toFixed(2),
       repaymentFrequency: created.repaymentFrequency,
       allocationOrder: parsed.allocationOrder,
@@ -252,6 +270,7 @@ export async function reviewCanonicalLoanScheme(
 
     if (input.decision === 'SUBMIT') {
       if (row.approvedAt) throw new Error('NIDHI_LOAN_SCHEME_ALREADY_APPROVED');
+      if (row.calculationTermsJson && (row.makerId !== actor.userId || !['DRAFT','RETURNED'].includes(row.status))) throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
       const updated = await tx.nidhiLoanSchemeVersion.update({
         where: { id: row.id },
         data: { status: 'SUBMITTED' },
@@ -278,6 +297,14 @@ export async function reviewCanonicalLoanScheme(
         data: { status: input.decision === 'RETURN' ? 'RETURNED' : 'REJECTED', checkerId: actor.userId },
       });
       return { id: decided.id, status: decided.status };
+    }
+
+    if (row.pricingMethod === 'REDUCING_BALANCE_V2' || row.calculationTermsJson !== null) {
+      if (!nidhiLoanCalculationV2Schema.safeParse(row.calculationTermsJson).data?.servicing) {
+        throw new Error('NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED');
+      }
+      await requireV2LoanOrigination(tx, actor);
+      await reviewV2LoanSchemeEconomics(tx, actor, row, row.effectiveFrom.toISOString().slice(0, 10));
     }
 
     const siblings = await tx.nidhiLoanSchemeVersion.findMany({

@@ -99,11 +99,12 @@ function statusIconName(status: GuidedTourStepView['statusKey']): string {
 /**
  * Multi-variant, portal-rendered interactive guided tour primitive (`UI-3..6`).
  * Supports `docked` (non-blocking coachmark), `roadmap` (full multi-stage drawer/dialog),
- * and `resume-pill` (minimized corner launcher). Zero inline styles.
+ * and `resume-pill` (minimized toolbar launcher). Zero inline styles.
  */
 export function GuidedTour({
   open,
   variant = 'docked',
+  resumeTarget,
   size = 'md',
   tone = 'primary',
   step,
@@ -141,6 +142,7 @@ export function GuidedTour({
 }: {
   open: boolean;
   variant?: GuidedTourVariant;
+  resumeTarget?: HTMLElement | null;
   size?: UiSize;
   tone?: UiTone;
   step: GuidedTourStepView | null;
@@ -224,6 +226,8 @@ export function GuidedTour({
   const isLastStep = stepIndex >= totalSteps - 1;
 
   if (variant === 'resume-pill') {
+    if (!resumeTarget) return null;
+    const progress = `${labels.stepWord} ${Math.max(1, stepIndex + 1)}/${totalSteps}`;
     return createPortal(
       <div
         className={`nidhi-tour-pill nidhi-tour-pill--${size} nidhi-tour-tone--${tone}`}
@@ -235,11 +239,11 @@ export function GuidedTour({
           className="nidhi-tour-pill__main"
           onClick={onExpand}
           data-testid="tour-resume-pill"
+          aria-label={`${labels.resumeLabel} · ${progress}`}
         >
           <span className="material-icons-outlined" aria-hidden="true">explore</span>
-          <span>
-            {labels.resumeLabel} · {labels.stepWord} {Math.max(1, stepIndex + 1)}/{totalSteps}
-          </span>
+          <span className="nidhi-tour-trigger__label">{labels.resumeLabel}</span>
+          <span className="nidhi-tour-trigger__count">{progress}</span>
         </button>
         <button
           type="button"
@@ -250,7 +254,7 @@ export function GuidedTour({
           <span className="material-icons-outlined" aria-hidden="true">close</span>
         </button>
       </div>,
-      document.body,
+      resumeTarget,
     );
   }
 

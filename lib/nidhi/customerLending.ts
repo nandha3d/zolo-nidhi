@@ -8,6 +8,10 @@ import { listCollateralCustodyRecords } from '@/lib/nidhi/collateralCustody';
 import { listAvailableBankStatementLines, listCustomerPolicyDecisions } from '@/lib/nidhi/customerPolicyDecision';
 import { NIDHI_APP_TYPE } from '@/lib/nidhi/edition';
 import { listAllLoanSchemeRevisions, listApprovedLoanSchemes } from '@/lib/nidhi/loanSchemes';
+import { NIDHI_V2_LOAN_ORIGINATION_FLAG, readV2LoanContract } from '@/lib/nidhi/loanV2Contract';
+import { getV2LoanReceiptAmounts, readV2LoanEconomics } from '@/lib/nidhi/loanV2Servicing';
+import { NIDHI_V2_LOAN_RESCHEDULE_FLAG } from '@/lib/nidhi/loanV2Schedule';
+import { economicLoanApprovalSummary, NIDHI_LOAN_RESTRUCTURE_APPROVAL, NIDHI_V2_LOAN_RESTRUCTURE_FLAG, NIDHI_V2_REPEAT_RESTRUCTURE_FLAG } from '@/lib/nidhi/loanV2Restructure';
 import { buildLoanTimelineAndMetrics } from '@/lib/nidhi/timeline';
 
 export type LendingScopeActor = {
@@ -130,6 +134,7 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
             'nidhi_collateral_coverage_breach',
             'nidhi_loan_write_off',
             'nidhi_loan_reschedule',
+            NIDHI_LOAN_RESTRUCTURE_APPROVAL,
           ],
         },
       },
@@ -197,6 +202,7 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
             status: true,
             npaStatus: true,
             startDate: true,
+            nidhiEconomicRevisions: { where: scope, orderBy: { effectiveDate: 'desc' }, take: 1, select: { effectiveDate: true } },
           },
         })
       : Promise.resolve([]),
@@ -218,6 +224,7 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
   const rows = securedLoans.map((sl) => {
     const loan = loanMap.get(sl.loanId);
     const member = memberMap.get(sl.memberProfileId);
+    const contract = sl.schemeVersionId ? readV2LoanContract(scope, sl).contract : null;
     return {
       id: sl.id,
       loanId: sl.loanId,
@@ -228,7 +235,12 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
       collateralClass: sl.collateralClass,
       principal: loan ? loan.principal.toFixed(2) : '0.00',
       outstandingPrincipal: loan?.outstandingPrincipal ? loan.outstandingPrincipal.toFixed(2) : (loan ? loan.principal.toFixed(2) : '0.00'),
-      interestRate: loan?.interestRate ? loan.interestRate.toFixed(2) : '0.00',
+      interestRate: contract?.annualRatePct ?? (loan?.interestRate ? loan.interestRate.toFixed(2) : '0.00'),
+      schemeVersionId: sl.schemeVersionId,
+      hasEconomicRevision: Boolean(loan?.nidhiEconomicRevisions.length),
+      lastEconomicCutoff: loan?.nidhiEconomicRevisions[0]?.effectiveDate.toISOString().slice(0, 10) ?? null,
+      signedStartDate: contract?.startDate ?? null,
+      v2ReadyForRelease: Boolean(contract && sl.collateralReleaseStatus === 'ACTIVE' && sl.closureEventId && loan?.status === 'closed'),
       tenure: loan?.tenure ?? 0,
       status: loan?.status ?? 'sanctioned',
       npaBucket: loan?.npaStatus ?? 'standard',
@@ -237,7 +249,15 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
     };
   });
 
+  const lendingFlags = await prisma.appSetting.findMany({
+    where: { tenantId: actor.tenantId, key: { in: [NIDHI_V2_LOAN_ORIGINATION_FLAG, NIDHI_V2_LOAN_RESCHEDULE_FLAG, NIDHI_V2_LOAN_RESTRUCTURE_FLAG, NIDHI_V2_REPEAT_RESTRUCTURE_FLAG] } },
+    select: { key: true, value: true },
+  });
   return {
+    v2OriginationEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_LOAN_ORIGINATION_FLAG && flag.value === '1'),
+    v2RescheduleEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_LOAN_RESCHEDULE_FLAG && flag.value === '1'),
+    v2RepeatRestructureEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_REPEAT_RESTRUCTURE_FLAG && flag.value === '1'),
+    v2RestructureEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_LOAN_RESTRUCTURE_FLAG && flag.value === '1'),
     summary: {
       totalLoans: rows.length,
       pendingFunding: rows.filter((r) => r.status === 'sanctioned' && !r.funded).length,
@@ -253,6 +273,7 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
       maxRateSpreadPct: t.maxRateSpreadPct.toFixed(2),
       memberExposureCap: t.memberExposureCap.toFixed(2),
       maxValuationAgeDays: t.maxValuationAgeDays,
+      maxRescheduleShiftDays: t.maxRescheduleShiftDays,
     })),
     pendingTerms: pendingTerms.map((t) => ({
       id: t.id,
@@ -262,6 +283,7 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
       maxRateSpreadPct: t.maxRateSpreadPct.toFixed(2),
       memberExposureCap: t.memberExposureCap.toFixed(2),
       maxValuationAgeDays: t.maxValuationAgeDays,
+      maxRescheduleShiftDays: t.maxRescheduleShiftDays,
       evidenceHash: t.evidenceHash,
     })),
     activePolicyVersionId: activePolicyVersion?.id ?? null,
@@ -345,7 +367,13 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
         effectiveTo: String(parsed.effectiveTo ?? ''),
       };
     }),
-    pendingLifecycleApprovals: pendingLifecycleApprovals.map((a) => ({
+    pendingEconomicApprovals: pendingLifecycleApprovals.flatMap(approval => {
+      if (approval.entityType !== NIDHI_LOAN_RESTRUCTURE_APPROVAL || !approval.reviewNote) return [];
+      const parsed = economicLoanApprovalSummary.safeParse(JSON.parse(approval.reviewNote));
+      const loan = loanMap.get(approval.entityId);
+      return parsed.success && loan ? [{ approvalId: approval.id, loanCode: loan.loanCode, ...parsed.data }] : [];
+    }),
+    pendingLifecycleApprovals: pendingLifecycleApprovals.filter(a => a.entityType !== NIDHI_LOAN_RESTRUCTURE_APPROVAL).map((a) => ({
       id: a.id,
       entityType: a.entityType,
       entityId: a.entityId,
@@ -451,7 +479,7 @@ export async function getNidhiLoanTimelineDetail(
           })
         : Promise.resolve(null),
       prisma.nidhiLoanScheduleRevision.findMany({
-        where: { ...scope, loanId: secured.loanId },
+        where: { ...scope, loanId: secured.loanId, ...(secured.schemeVersionId ? { businessDate: { lte: new Date(asOf) } } : {}) },
         orderBy: { version: 'desc' },
         take: 10,
         select: { id: true, version: true, shiftDays: true, reason: true, createdAt: true },
@@ -459,26 +487,40 @@ export async function getNidhiLoanTimelineDetail(
       prisma.nidhiFinancialEvent.findMany({
         where: { ...scope, subjectRef: secured.loanId },
         orderBy: [{ businessDate: 'asc' }, { createdAt: 'asc' }],
-        include: { reversal: { select: { id: true } } },
+        include: { reversal: { select: { id: true, businessDate: true } }, bankEvidence: { select: { reference: true } } },
       }),
     ]);
 
   if (!loan || !member) throw new Error('NIDHI_LOAN_NOT_FOUND');
 
-  const disbEvents = events.filter((e) => !e.reversal && e.kind.includes('loan_disb'));
+  const v2 = secured.schemeVersionId ? readV2LoanContract(scope, secured) : null;
+  const day = (value: Date) => value.toISOString().slice(0, 10);
+  const disbEvents = events.filter((e) => v2
+    ? e.id === secured.fundingEventId && e.kind === 'loan_funded' && !e.reversal && day(e.businessDate) <= asOf
+    : !e.reversal && e.kind.includes('loan_disb'));
   const disbursements = disbEvents.length > 0
     ? disbEvents.map((e) => ({
         date: e.businessDate.toISOString().slice(0, 10),
         amount: loan.principal.toFixed(2),
         reference: e.sourceRef,
       }))
-    : [{
+    : v2 ? [] : [{
         date: loan.startDate.toISOString().slice(0, 10),
         amount: loan.principal.toFixed(2),
         reference: loan.loanCode,
       }];
 
-  const repayments = payments.map((p) => {
+  const receiptEvents = v2 && disbursements.length ? events
+    .filter(event => event.kind === 'loan_v2_bank_receipt' && day(event.businessDate) <= asOf &&
+      (!event.reversal || day(event.reversal.businessDate) > asOf))
+    .sort((a, b) => a.sequence - b.sequence) : [];
+  const actual = receiptEvents.map(event => {
+      const amount = getV2LoanReceiptAmounts(event.allocation);
+      return { id: event.id, date: day(event.businessDate), reference: event.bankEvidence?.reference ?? event.sourceRef,
+        totalAmount: new Prisma.Decimal(amount.principal).plus(amount.interest).toFixed(2),
+        principalAmount: amount.principal, interestAmount: amount.interest, penaltyAmount: '0.00', status: 'PAID' };
+    });
+  const repayments = v2 ? actual : payments.map((p) => {
     const isInterestOnly = p.paymentType === 'interest';
     return {
       date: p.paymentDate.toISOString().slice(0, 10),
@@ -491,6 +533,13 @@ export async function getNidhiLoanTimelineDetail(
     };
   });
 
+  const economy = v2 && asOf >= v2.contract.startDate ? await readV2LoanEconomics(prisma, scope, loan.id, secured.quoteHash, v2, asOf,
+    receiptEvents.map(event => ({ id: event.id, valueDate: day(event.businessDate), allocation: event.allocation }))) : null;
+  const revised = economy?.dueDates;
+  const earnedCheckpoints = economy && disbursements.length ? [
+    ...economy.checkpoints.map(receipt => ({ date: receipt.valueDate, totalEarned: receipt.earnedAtReceipt! })),
+    { date: asOf, totalEarned: economy.allEarnedInterest },
+  ] : [];
   const { timeline, metrics } = buildLoanTimelineAndMetrics({
     startDate: loan.startDate.toISOString().slice(0, 10),
     businessDate: asOf,
@@ -499,6 +548,7 @@ export async function getNidhiLoanTimelineDetail(
     principal: loan.principal.toFixed(2),
     disbursements,
     repayments,
+    ...(v2 ? { v2: { maturityDate: revised?.dates.at(-1) ?? v2.projection.schedule.at(-1)!.dueDate, earnedCheckpoints } } : {}),
   });
 
   const collateralSummary = goldCollateral
@@ -549,12 +599,13 @@ export async function getNidhiLoanTimelineDetail(
       loanCode: loan.loanCode,
       status: loan.status,
       npaBucket: loan.npaStatus ?? 'standard',
-      npaDaysOverdue: loan.npaDaysOverdue,
+      npaDaysOverdue: economy?.revision ? economy.daysPastDue : loan.npaDaysOverdue,
       startDate: loan.startDate.toISOString().slice(0, 10),
       maturityDate: metrics.maturityDate,
-      tenureMonths: loan.tenure,
+      tenureMonths: economy?.revision ? economy.terms.contract.tenureMonths : loan.tenure,
       frequency: loan.frequency,
-      interestRate: (loan.interestRate ?? new Prisma.Decimal(0)).toFixed(2),
+      interestRate: economy?.terms.contract.annualRatePct ?? v2?.contract.annualRatePct ?? (loan.interestRate ?? new Prisma.Decimal(0)).toFixed(2),
+      schemeVersionId: secured.schemeVersionId,
       penaltyRate: loan.penaltyRate.toFixed(2),
       perInstalment: loan.perInstalment.toFixed(2),
       totalPayable: loan.totalPayable.toFixed(2),
@@ -572,10 +623,14 @@ export async function getNidhiLoanTimelineDetail(
     collateral: collateralSummary,
     metrics,
     timeline,
+    economicRestructure: economy?.revision ? {
+      id: economy.revision.id, effectiveDate: day(economy.revision.effectiveDate), carriedInterest: economy.carriedInterest!,
+      schedule: economy.terms.projection.schedule,
+    } : null,
     instalments: instalments.map((inst) => ({
       id: inst.id,
       instalmentNo: inst.instalmentNo,
-      dueDate: inst.dueDate.toISOString().slice(0, 10),
+      dueDate: (economy?.revision ? undefined : revised?.dates[inst.instalmentNo - 1]) ?? inst.dueDate.toISOString().slice(0, 10),
       principalDue: (inst.principalComponent ?? new Prisma.Decimal(0)).toFixed(2),
       interestDue: (inst.interestComponent ?? new Prisma.Decimal(0)).toFixed(2),
       amountDue: inst.dueAmount.toFixed(2),

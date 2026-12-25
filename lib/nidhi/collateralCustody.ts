@@ -598,6 +598,15 @@ const collateralReleaseSchema = z.object({
   evidenceHash: nidhiEvidenceHash,
 }).strict();
 
+async function requireLegacyCustodyAction(tx: Prisma.TransactionClient, actor: Actor, loanId: string, collateralId: string) {
+  if (await tx.nidhiSecuredLoan.findFirst({
+    // Custody register keys are company-wide. This integrity check returns no loan details.
+    where: { tenantId: actor.tenantId, appType: actor.appType, schemeVersionId: { not: null },
+      OR: [{ branchId: actor.branchId, loanId }, { collateralId, collateralReleaseStatus: { not: 'RELEASED' } }] },
+    select: { id: true },
+  })) throw new Error('NIDHI_LOAN_V2_SERVICING_REQUIRED');
+}
+
 export function proposeCollateralRelease(
   actor: Actor,
   input: z.input<typeof collateralReleaseSchema>,
@@ -607,6 +616,7 @@ export function proposeCollateralRelease(
     await lockSandboxLedger(tx, actor, 'make');
     const record = await readCustodyRecord(tx, actor.tenantId, parsed.barcode);
     if (!record) throw new Error('NIDHI_COLLATERAL_CUSTODY_NOT_FOUND');
+    await requireLegacyCustodyAction(tx, actor, parsed.loanId, record.collateralRecordId);
     if (record.status === 'RELEASED' || record.status === 'DISPOSED') {
       throw new Error('NIDHI_COLLATERAL_ALREADY_RELEASED');
     }
@@ -662,6 +672,7 @@ export function approveCollateralRelease(actor: Actor, approvalId: string) {
     const payload = collateralReleaseSchema.parse(JSON.parse(approval.reviewNote));
     const record = await readCustodyRecord(tx, actor.tenantId, payload.barcode);
     if (!record) throw new Error('NIDHI_COLLATERAL_CUSTODY_NOT_FOUND');
+    await requireLegacyCustodyAction(tx, actor, payload.loanId, record.collateralRecordId);
     if (record.status === 'RELEASED' || record.status === 'DISPOSED') {
       throw new Error('NIDHI_COLLATERAL_ALREADY_RELEASED');
     }
@@ -749,6 +760,7 @@ export async function proposeCollateralDisposal(
     await lockSandboxLedger(tx, actor, 'make');
     const record = await readCustodyRecord(tx, actor.tenantId, parsed.barcode);
     if (!record) throw new Error('NIDHI_COLLATERAL_CUSTODY_NOT_FOUND');
+    await requireLegacyCustodyAction(tx, actor, parsed.loanId, record.collateralRecordId);
     if (record.status === 'RELEASED' || record.status === 'DISPOSED') {
       throw new Error('NIDHI_COLLATERAL_ALREADY_TERMINAL');
     }
@@ -810,6 +822,7 @@ export function approveCollateralDisposal(actor: Actor, approvalId: string) {
     };
     const record = await readCustodyRecord(tx, actor.tenantId, payload.barcode);
     if (!record) throw new Error('NIDHI_COLLATERAL_CUSTODY_NOT_FOUND');
+    await requireLegacyCustodyAction(tx, actor, payload.loanId, record.collateralRecordId);
     if (record.status === 'DISPOSED' || record.status === 'RELEASED') {
       throw new Error('NIDHI_COLLATERAL_ALREADY_TERMINAL');
     }

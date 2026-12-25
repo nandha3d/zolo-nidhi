@@ -77,6 +77,7 @@ export default function EmbeddedComplianceSubmitter({
   businessRef,
   quoteSnapshot,
   evidenceHashField,
+  linkedEvidenceIds,
   compact = false,
   onRecorded,
 }: {
@@ -92,6 +93,7 @@ export default function EmbeddedComplianceSubmitter({
   businessRef?: string;
   quoteSnapshot?: Record<string, unknown> | null;
   evidenceHashField?: 'evidenceHash' | 'newEvidenceHash' | 'claimantEvidenceHash' | 'resolutionHash';
+  linkedEvidenceIds?: readonly string[];
   compact?: boolean;
   onRecorded?: (decision: RecordedPolicyDecisionResult) => void;
 }) {
@@ -115,7 +117,7 @@ export default function EmbeddedComplianceSubmitter({
     return base;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetKind, targetKey]);
-  const artifactIdsKey = artifacts.map((a) => a.evidenceId).join(',');
+  const artifactIdsKey = [...new Set([...(linkedEvidenceIds ?? []), ...artifacts.map(a => a.evidenceId)])].join(',');
   const artifactIds = useMemo(() => (artifactIdsKey ? artifactIdsKey.split(',') : []), [artifactIdsKey]);
 
   useEffect(() => {

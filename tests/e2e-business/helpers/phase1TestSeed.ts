@@ -16,6 +16,7 @@ export async function seedPhase1MultiBranchBaseline(params: {
   checkerId: string;
   businessDate: string;
   lastWorkingDay: string;
+  sourceRegister?: ReturnType<typeof buildVerifiedSourceRegister>;
 }) {
   const { tenantId, brHoId, brSecondId, makerId, checkerId, businessDate, lastWorkingDay } = params;
   const appType = NIDHI_APP_TYPE;
@@ -125,7 +126,7 @@ export async function seedPhase1MultiBranchBaseline(params: {
       versionCode: `PH1-POL-${tenantId.slice(-6)}`,
       legalEntityRef: tenantId,
       legalRegime: 'NIDHI_RULES_2014_AMENDED_2022',
-      sourceRegister: buildVerifiedSourceRegister('Nidhi Rules 2014'),
+      sourceRegister: params.sourceRegister ?? buildVerifiedSourceRegister('Nidhi Rules 2014'),
       evidenceHash: sha(`pol-${tenantId}`),
       appliesFrom: new Date('2025-01-01T00:00:00.000Z'),
       appliesUntil: new Date('2028-12-31T00:00:00.000Z'),
