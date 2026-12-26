@@ -15,6 +15,7 @@ import { listApprovedLoanSchemes } from '@/lib/nidhi/loanSchemes';
 import { listSavingsAccounts, listSavingsSchemeRevisions } from '@/lib/nidhi/deposits/savingsAccount';
 import { resolveNidhiAuthorityRole } from '@/lib/nidhi/authority';
 import { quoteNidhiDeposit } from './deposits/products';
+import { settlementPayoutReference } from './deposits/settlement';
 import { fixedDepositFundingReference } from './deposits/accounts';
 import { closureChartDraftSchema } from './deposits/closureChartSchema';
 import { readV2DeathClaimWorkspace } from './deposits/deathClaimsV2';
@@ -610,6 +611,7 @@ export async function getNidhiCustomerDepositsData(actor: DepositScopeActor) {
       eventId: c.eventId,
     })),
     settlements: settlements.map((s) => ({
+      payoutReference: !s.deathClaimId && s.status === 'PAYMENT_PENDING' ? settlementPayoutReference(s.id) : null,
       id: s.id,
       deathClaimId: s.deathClaimId ?? deathClaims.claims.find(claim => claim.status === 'APPROVED' &&
         claim.accountId === s.accountId && claim.postMaturity?.settlementId === s.id)?.id ?? null,

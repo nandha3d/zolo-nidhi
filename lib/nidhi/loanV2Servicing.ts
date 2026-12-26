@@ -1,10 +1,14 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { lockSandboxLedger, nidhiPostingIntentRef, nidhiReversalIntentRef, postNidhiSandboxEventInTx,
-  reverseNidhiSandboxEventInTx, runNidhiLedgerTransaction, sandboxLedgerBusinessDay } from '@/lib/accounting/nidhiLedger';
+  closureTransactionOptions, reverseNidhiSandboxEventInTx, runNidhiLedgerTransaction, sandboxLedgerBusinessDay } from '@/lib/accounting/nidhiLedger';
 import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
+import { closureControlSnapshot, enforceClosureControl, evaluateLoanForeclosurePreview, readClosurePoliciesInTx } from './governanceOperationalPolicies';
+import { wholeCalendarMonthsBetween } from './phase3Calculators';
+import { assertSandboxOnlyFeatureAllowed } from './execution/router';
 import { depositCalendarDay } from './deposits/calculation';
 import { DepositDecimal } from './deposits/terms';
 import { deriveSignedLoanDaysPastDue, simulateNidhiLoanServicingFromEvents } from './lendingServicingPreview';
@@ -364,14 +368,47 @@ async function paymentQuote(tx: Tx, actor: NidhiPolicyActor, input: QuoteInput) 
   if (input.operation === 'FORECLOSURE' ? !closes : closes && beforeMaturity) {
     throw new Error('NIDHI_LOAN_V2_FORECLOSURE_REQUIRED');
   }
+  // Only principal in excess of the cumulative signed schedule is an advance.
+  const scheduled = economy.terms.projection.schedule.reduce((sum, row, index) =>
+    state.dueDates.dates[index] <= input.businessDate ? sum.plus(row.principalComponent) : sum, new DepositDecimal(0));
+  const previouslyPaid = new DepositDecimal(economy.terms.contract.principal).minus(state.position.outstandingPrincipal);
+  const advance = new DepositDecimal(last.principalApplied).minus(DepositDecimal.max(0, scheduled.minus(previouslyPaid)));
+  const foreclosure = input.operation === 'FORECLOSURE';
+  const prepayment = !closes && beforeMaturity && advance.gt(0);
+  const policies = foreclosure || prepayment ? await readClosurePoliciesInTx(tx, actor.tenantId, 'LOAN_FORECLOSURE') : null;
+  const control = policies && foreclosure ? closureControlSnapshot(policies, 'LOAN_FORECLOSURE', last.amount) : undefined;
+  let policyPreview;
+  if ((control || policies?.loan) && !bankSession()) assertSandboxOnlyFeatureAllowed();
+  if (policies?.loan) {
+    // The signed V2 engine rejects open penalties and unapplied receipts above.
+    // Show proposed fees separately. NO_CHARGES contracts cannot be repriced.
+    policyPreview = evaluateLoanForeclosurePreview(policies.loan, {
+      mode: foreclosure ? 'FULL_FORECLOSURE' : 'PARTIAL_PREPAYMENT',
+      elapsedMonths: wholeCalendarMonthsBetween(state.contract.startDate, input.businessDate),
+      outstandingPrincipal: state.position.outstandingPrincipal, accruedInterest: state.position.unpaidOrdinaryInterest,
+      penaltiesDue: '0.00', advancePaymentBalance: '0.00',
+      requestedAmount: prepayment ? advance.toFixed(2) : undefined,
+    });
+    if (!policyPreview.eligible) throw new Error('NIDHI_LOAN_V2_POLICY_BLOCKED:' + policyPreview.reason);
+  }
   const amounts = { principal: last.principalApplied, interest: last.interestApplied };
   const details = { ...toScope(actor), loanId: input.loanId, sourceRef: sourceRef(actor, input), operation: input.operation,
     businessDate: input.businessDate, sequence: state.sequence, contractHash: state.secured.quoteHash, fundingEventId: state.secured.fundingEventId,
     ...(state.dueDates.revisionId ? { scheduleRevisionId: state.dueDates.revisionId } : {}),
     ...(economy.revision ? { economicRevisionId: economy.revision.id, replacementHash: economy.revision.replacementHash } : {}),
+    ...(control ? { control } : {}),
+    ...(policyPreview ? { policyPreview, policyVersions: policies!.versions,
+      contractCharges: state.contract.terms.servicing!.charges, contractSettlementAmount: last.amount } : {}),
     priorEvents: state.actual.map(receipt => receipt.reference), amounts, amount: last.amount,
     remainingPrincipal: payment.outstandingPrincipal, remainingInterest: payment.unpaidOrdinaryInterest };
   return { ...details, quoteHash: digest(details), closes, state };
+}
+
+export async function readForeclosureForApproval(tx: Tx, actor: NidhiPolicyActor, subject: string, raw: unknown) {
+  const input = loanV2PaymentInput.parse(raw);
+  if (input.loanId !== subject || input.operation !== 'FORECLOSURE') throw new Error('NIDHI_LOAN_V2_PAYMENT_STALE');
+  const { amount, quoteHash, state, control } = await paymentQuote(tx, actor, input);
+  return { amount, quoteHash, control, reference: state.loan.loanCode };
 }
 
 function receiptDraft(quote: { loanId: string; sourceRef: string; sequence: number; businessDate: string; amounts: Record<string, string>; quoteHash: string }, settlementLineId: string, input: QuoteInput) {
@@ -380,11 +417,12 @@ function receiptDraft(quote: { loanId: string; sourceRef: string; sequence: numb
     businessDate: quote.businessDate, components: quote.amounts, loanV2QuoteHash: accepted, settlementLineId };
 }
 
-export function quoteV2LoanPayment(actor: NidhiPolicyActor, matrix: NidhiPostingMatrix, input: unknown, bankLine?: string) {
+export function quoteV2LoanPayment(actor: NidhiPolicyActor, matrix: NidhiPostingMatrix, input: unknown, bankLine?: string, reviewRequestId?: string) {
   const parsed = loanV2PaymentInput.parse(input);
   return runNidhiLedgerTransaction(async tx => {
     await lockSandboxLedger(tx, actor, 'evaluate');
     const { state, ...quote } = await paymentQuote(tx, actor, parsed);
+    if (reviewRequestId) await enforceClosureControl(tx, actor, quote.control, quote.quoteHash, { requestId: reviewRequestId });
     if (!bankLine) return { ...quote, decisionRef: null };
     const line = await tx.bankStatementLine.findFirst({
       where: { id: bankLine, reference: { not: null, notIn: [''] }, status: 'unmatched', matchedJournalLineId: null, debit: 0,
@@ -396,7 +434,7 @@ export function quoteV2LoanPayment(actor: NidhiPolicyActor, matrix: NidhiPosting
     if (!line) throw new Error('NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED');
     const approvedMatrix = await resolveV2LoanReceiptMatrix(tx, actor, matrix);
     return { ...quote, decisionRef: nidhiPostingIntentRef(actor, approvedMatrix, receiptDraft(quote, line.id, parsed)) };
-  });
+  }, closureTransactionOptions);
 }
 
 async function reviewedServicing(tx: Tx, actor: NidhiPolicyActor, command: 'repayLoan' | 'correctFinancialEvent', loanId: string, valueDate: string) {
@@ -432,6 +470,7 @@ export function executeV2LoanPayment(actor: NidhiPolicyActor, matrix: NidhiPosti
     }
     const quote = await paymentQuote(tx, actor, input.quote);
     if (input.expectedQuoteHash !== quote.quoteHash) throw new Error('NIDHI_LOAN_V2_PAYMENT_STALE');
+    await enforceClosureControl(tx, actor, quote.control, quote.quoteHash, { decisionId: input.decisionId });
     const evaluation = await reviewedServicing(tx, actor, 'repayLoan', input.quote.loanId, input.quote.businessDate);
     const { event } = await postNidhiSandboxEventInTx(tx, actor, approvedMatrix, {
       ...receiptDraft(quote, input.settlementLineId, input.quote), decisionId: input.decisionId,
@@ -454,10 +493,10 @@ export function executeV2LoanPayment(actor: NidhiPolicyActor, matrix: NidhiPosti
       tenantId: actor.tenantId, userId: actor.userId, action:
         quote.closes && early ? 'NIDHI_LOAN_FORECLOSURE_SETTLED' : 'nidhi_v2_loan_repayment_posted',
       entityType: 'loan', entityId: loan.id,
-      newValue: JSON.stringify({ eventId: event.id, quoteHash: quote.quoteHash, ...quote.amounts }),
+      newValue: JSON.stringify({ eventId: event.id, quoteHash: quote.quoteHash, control: quote.control, policyPreview: quote.policyPreview, ...quote.amounts }),
     } });
     return { loanId: loan.id, eventId: event.id, replayed: false };
-  });
+  }, closureTransactionOptions);
 }
 
 function returnDraft(actor: NidhiPolicyActor, input: ReturnInput) {

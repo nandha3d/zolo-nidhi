@@ -71,6 +71,15 @@ import {
 import { resolveServerEvidenceHash } from '@/lib/nidhi/workflowOrchestrator';
 import { buildPendingSourceRegister, isInvalidRegulatoryUrl } from '@/lib/nidhi/regulatorySourceCatalogue';
 import { approveNidhiStatutoryInput, proposeNidhiStatutoryInput } from '@/lib/nidhi/reports';
+import {
+  approveOperationalPolicy,
+  listOperationalPolicies,
+  OPERATIONAL_POLICY_TYPES,
+  proposeOperationalPolicy,
+  signOffClosureLimit,
+  rejectOperationalPolicy,
+  revokeOperationalPolicy,
+} from '@/lib/nidhi/governanceOperationalPolicies';
 
 const policyVersionReference = z.string().trim().regex(/^[a-z0-9][a-z0-9_.-]{0,127}$/i);
 
@@ -307,6 +316,38 @@ const commandSchema = z.discriminatedUnion('command', [
     expectedHash: nidhiEvidenceHash.optional(),
   }).strict(),
   z.object({ command: z.literal('getStatutoryFilingCalendar') }).strict(),
+  z.object({
+    command: z.literal('listOperationalPolicies'),
+    policyType: z.enum(OPERATIONAL_POLICY_TYPES).optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('signOffClosureLimit'),
+    expectedRevision: z.number().int().positive().optional(),
+    requestId: nidhiReference, expectedQuoteHash: nidhiEvidenceHash, amount: nidhiMoney,
+  }).strict(),
+  z.object({
+    command: z.literal('proposeOperationalPolicy'),
+    policyType: z.enum(OPERATIONAL_POLICY_TYPES),
+    policyCode: z.string().trim().min(3).max(48),
+    title: z.string().trim().min(3).max(160),
+    boardResolutionRef: z.string().trim().max(191).nullable().optional(),
+    delegatedAuthorityRef: z.string().trim().max(191).nullable().optional(),
+    payload: z.record(z.string(), z.unknown()),
+  }).strict(),
+  z.object({
+    command: z.literal('approveOperationalPolicy'),
+    policyId: nidhiReference,
+  }).strict(),
+  z.object({
+    command: z.literal('rejectOperationalPolicy'),
+    policyId: nidhiReference,
+    reason: z.string().trim().min(5).max(500),
+  }).strict(),
+  z.object({
+    command: z.literal('revokeOperationalPolicy'),
+    policyId: nidhiReference,
+    reason: z.string().trim().min(5).max(500),
+  }).strict(),
   z.object({
     command: z.literal('reviewMemberServiceRequest'),
     requestId: z.string().trim().min(1).max(64),
@@ -823,6 +864,48 @@ export async function POST(request: Request) {
       if (!reviewer) return withNoStore(fail('NIDHI_POLICY_AUTHORITY_DENIED', 403));
       return withNoStore(ok(await getNidhiStatutoryFilingCalendar(result.staff, result.workspace.businessDate)));
     }
+    if (input.command === 'listOperationalPolicies') {
+      const policies = await listOperationalPolicies(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.policyType,
+      );
+      return withNoStore(ok({ policies, policyTypes: OPERATIONAL_POLICY_TYPES }));
+    }
+    if (input.command === 'signOffClosureLimit') {
+      return withNoStore(ok(await signOffClosureLimit(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer }, input,
+      )));
+    }
+    if (input.command === 'proposeOperationalPolicy') {
+      const policy = await proposeOperationalPolicy(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input,
+      );
+      return withNoStore(ok({ policy }));
+    }
+    if (input.command === 'approveOperationalPolicy') {
+      const policy = await approveOperationalPolicy(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.policyId,
+      );
+      return withNoStore(ok({ policy }));
+    }
+    if (input.command === 'rejectOperationalPolicy') {
+      const policy = await rejectOperationalPolicy(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.policyId,
+        input.reason,
+      );
+      return withNoStore(ok({ policy }));
+    }
+    if (input.command === 'revokeOperationalPolicy') {
+      const policy = await revokeOperationalPolicy(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
+        input.policyId,
+        input.reason,
+      );
+      return withNoStore(ok({ policy }));
+    }
     if (input.command === 'reviewMemberServiceRequest') {
       if (reviewer !== (input.action === 'VERIFY' ? 'maker' : 'checker')) {
         return withNoStore(fail('NIDHI_POLICY_AUTHORITY_DENIED', 403));
@@ -848,10 +931,16 @@ export async function POST(request: Request) {
     const approved = await approveNidhiStatutoryInput(result.staff, input.statutoryInputId, statutoryEvidenceHash);
     return withNoStore(ok({ id: approved.id, approvedAt: approved.approvedAt }));
   } catch (err) {
+    if (parsed.data.command === 'signOffClosureLimit' && (!(err instanceof Error) || !err.message.startsWith('NIDHI_'))) {
+      return withNoStore(fail('NIDHI_GOVERNANCE_COMMAND_FAILED', 500));
+    }
     const code = err instanceof Error ? err.message : 'NIDHI_GOVERNANCE_COMMAND_FAILED';
     if (['NIDHI_APPROVAL_ALREADY_DECIDED', 'NIDHI_STALE_APPROVAL_PAYLOAD_MODIFIED', 'NIDHI_POLICY_ALREADY_APPROVED', 'NIDHI_POLICY_ALREADY_REJECTED', 'NIDHI_POLICY_INTERVAL_OVERLAP', 'NIDHI_POLICY_DIGEST_MISMATCH'].includes(code)) return withNoStore(fail(code, 409));
     if (['NIDHI_APPROVAL_REQUEST_NOT_FOUND', 'NIDHI_POLICY_VERSION_NOT_FOUND'].includes(code)) return withNoStore(fail(code, 404));
-    if (['NIDHI_SELF_APPROVAL_PROHIBITED', 'NIDHI_POLICY_SELF_APPROVAL', 'NIDHI_CHECKER_ROLE_REVOKED', 'NIDHI_POLICY_AUTHORITY_DENIED'].includes(code)) {
+    if (
+      code.startsWith('NIDHI_GOVERNANCE_PERMISSION_DENIED:') ||
+      ['NIDHI_SELF_APPROVAL_PROHIBITED', 'NIDHI_POLICY_SELF_APPROVAL', 'NIDHI_CHECKER_ROLE_REVOKED', 'NIDHI_POLICY_AUTHORITY_DENIED', 'NIDHI_OP_POLICY_SELF_APPROVAL_FORBIDDEN'].includes(code)
+    ) {
       return withNoStore(fail(code, 403));
     }
     return withNoStore(fail(code, code.startsWith('NIDHI_') ? 400 : 500));

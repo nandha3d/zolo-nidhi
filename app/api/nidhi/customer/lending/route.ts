@@ -1,3 +1,4 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
 import { z } from 'zod';
 import { canonicalLoanSchemePreviewInput, previewCanonicalLoanScheme } from '@/lib/nidhi/loanSchemePreview';
 import { loanV2Acceptance } from '@/lib/nidhi/loanV2Contract';
@@ -478,7 +479,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const profile = getNidhiCustomerProfile();
+  const live = bankSession();
+  const profile = live ? {origin: process.env.NIDHI_MANUAL_ORIGIN} : getNidhiCustomerProfile();
   if (!profile) return withNoStore(fail('NIDHI_ROUTE_DISABLED', 404));
   const contentType = request.headers.get('content-type') ?? '';
   const mediaType = contentType.split(';')[0].trim();
@@ -489,7 +491,8 @@ export async function POST(request: Request) {
     return withNoStore(fail('NIDHI_POLICY_ORIGIN_DENIED', 403));
   }
 
-  const result = await getNidhiCustomerWorkspace(request.headers.get('x-branch-id') ?? undefined);
+  const result = live ? { status:'ready' as const, staff:live.actor,
+    workspace:{isReadOnlyViewer:false,financialAuthority:{ reviewer:live.reviewer }} } : await getNidhiCustomerWorkspace(request.headers.get('x-branch-id') ?? undefined);
   if (result.status === 'unavailable') return withNoStore(fail('NIDHI_ROUTE_DISABLED', 404));
   if (result.status === 'denied') return withNoStore(fail('NIDHI_SCOPE_DENIED', 403));
 
@@ -536,6 +539,7 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  if (live && live.command !== input.command) return withNoStore(fail('NIDHI_SCOPE_DENIED',403));
   const role = result.workspace.financialAuthority.reviewer;
   if (READ_COMMANDS.has(input.command)) {
     if (!role) return withNoStore(fail('NIDHI_POLICY_AUTHORITY_DENIED', 403));
@@ -549,7 +553,7 @@ export async function POST(request: Request) {
   try {
     const actor = result.staff;
     if (input.command === 'quoteV2LoanPayment') {
-      const { matrix } = buildSandboxLedgerMatrixSummary();
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
       return withNoStore(ok(await quoteV2LoanPayment(actor, matrix, input.input, input.settlementLineId)));
     }
     if (input.command === 'quoteV2LoanReturn') {
@@ -569,7 +573,7 @@ export async function POST(request: Request) {
       return withNoStore(ok(reversed));
     }
     if (input.command === 'executeV2LoanPayment') {
-      const { matrix } = buildSandboxLedgerMatrixSummary();
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
       const subjectRef = input.input.quote.loanId;
       const operationKind = 'loanV2BankPayment';
       const decisionId = await resolveDecisionIdForOperation(actor, {
@@ -633,7 +637,7 @@ export async function POST(request: Request) {
       return withNoStore(ok({ loanId: loan.id, loanCode: loan.loanCode, status: loan.status }));
     }
     if (input.command === 'fundLoan') {
-      const { matrix } = buildSandboxLedgerMatrixSummary();
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
       const fundingDecisionId = await resolveDecisionIdForOperation(actor, {
         decisionId: input.fundingDecisionId,
         workflowRequestId: input.fundingWorkflowRequestId ?? input.workflowRequestId,

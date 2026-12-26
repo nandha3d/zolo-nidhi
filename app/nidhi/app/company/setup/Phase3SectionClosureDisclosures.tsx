@@ -2,9 +2,10 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { ActionButton, DataTable, ModalDialog, StatusBadge, type DataColumn } from '@/components/nidhi/ui';
+import { ActionButton, DataTable, InlineNotice, ModalDialog, StatusBadge, type DataColumn } from '@/components/nidhi/ui';
 import type { ClosureChartDraft } from '@/lib/nidhi/deposits/closureChartSchema';
-import { NIDHI_CUSTOMER_DEPOSITS_PATH } from '@/lib/nidhi/edition';
+import { detectClosureStatutoryConflicts } from '@/lib/nidhi/deposits/closureEvidence';
+import { NIDHI_CUSTOMER_COMPLIANCE_PATH, NIDHI_CUSTOMER_DEPOSITS_PATH } from '@/lib/nidhi/edition';
 import type { Phase3Copy, Phase3OverviewData, Phase3PostFn } from './phase3Types';
 
 type DialogMode = 'new' | 'edit' | 'revise';
@@ -468,6 +469,31 @@ export default function Phase3SectionClosureDisclosures({
             <label className="workspace-field"><span>0% Interest Window (Months &ge; 6)</span><input type="number" className="form-control" value={clsNoInt} onChange={(e) => setClsNoInt(Number(e.target.value))} /></label>
             <label className="workspace-field"><span>Penalty Reduction (% p.a. &ge; 2)</span><input className="form-control" value={clsPenalty} onChange={(e) => setClsPenalty(e.target.value)} /></label>
             <label className="workspace-field"><span>Elapsed Rate Schedule (m-m:rate)</span><input className="form-control" value={clsRateSchedule} onChange={(e) => setClsRateSchedule(e.target.value)} /></label>
+            {(() => {
+              const conflictCheck = detectClosureStatutoryConflicts({
+                minLockInMonths: clsLockIn,
+                noInterestBeforeMonths: clsNoInt,
+                penaltyRateReductionPct: clsPenalty,
+                customSlabs: clsChart?.rows.map((r) => ({ fromMonths: r.fromMonths, toMonths: r.toMonths, ratePct: r.ratePct })),
+              });
+              if (!conflictCheck.hasConflict) return null;
+              return (
+                <div className="workspace-field workspace-field--full">
+                  <InlineNotice
+                    tone="warning"
+                    message={`${copy.govStatutoryConflictWarning} (${conflictCheck.conflicts.map((c) => c.ruleCode).join(', ')})`}
+                  />
+                  <div className="ph1-action-row">
+                    <Link
+                      href={appendScope(NIDHI_CUSTOMER_COMPLIANCE_PATH, scopeQuery, { tab: 'statutoryOverrides' })}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      {copy.govInitiateOverrideBtn}
+                    </Link>
+                  </div>
+                </div>
+              );
+            })()}
             <label className="workspace-field nidhi-field-span-all">
               <span>{copy.uiV2DeathElapsedRate}</span>
               <input type="checkbox" checked={deathPolicy?.defaultInterestBasis === 'ELAPSED_RATE_NO_PENALTY'}

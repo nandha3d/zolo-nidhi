@@ -1,4 +1,7 @@
-import { NIDHI_CUSTOMER_COMPANY_SETUP_PATH } from '@/lib/nidhi/edition';
+import { ActionLink } from '@/components/nidhi/ui';
+import prisma from '@/lib/db';
+import { companyPolicyEnabled } from '@/lib/nidhi/companyProductPolicy';
+import { COMPANY_POLICIES_PATH, NIDHI_CUSTOMER_COMPANY_SETUP_PATH } from '@/lib/nidhi/edition';
 import { getPhase1SetupOverview } from '@/lib/nidhi/phase1Setup';
 import { getPhase2SetupOverview } from '@/lib/nidhi/phase2Setup';
 import { getPhase3SetupOverview } from '@/lib/nidhi/phase3Setup';
@@ -99,6 +102,8 @@ export default async function NidhiCompanySetupPage({
         title={label.ph3WorkspaceTitle}
         activePath={`${NIDHI_CUSTOMER_COMPANY_SETUP_PATH}?phase=3`}
       >
+        {!workspace.isReadOnlyViewer && await companyPolicyEnabled(prisma,result.staff.tenantId) &&
+          <ActionLink href={COMPANY_POLICIES_PATH + ctx.scopeQuery}>{label.companyPolicyTitle}</ActionLink>}
         <Phase3CompanySetupClient
           copy={label}
           activeBranchId={workspace.activeBranch.id}

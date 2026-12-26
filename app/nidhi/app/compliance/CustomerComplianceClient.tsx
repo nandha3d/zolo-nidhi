@@ -26,11 +26,13 @@ import CustomerRecoveryReportsPanel from '@/components/nidhi/CustomerRecoveryRep
 import CustomerGovernanceOpsPanel, { type GovernanceOpsData } from '@/components/nidhi/CustomerGovernanceOpsPanel';
 import CompanyApplicabilityPanel, { type ApplicabilityProfileItem } from '@/components/nidhi/regulatory/CompanyApplicabilityPanel';
 import HistoricalProvenanceBanner, { type ProvenanceAnnotationItem } from '@/components/nidhi/regulatory/HistoricalProvenanceBanner';
+import OperationalPolicyPanel from '@/components/nidhi/regulatory/OperationalPolicyPanel';
 import PolicyComparisonPanel from '@/components/nidhi/regulatory/PolicyComparisonPanel';
 import RegulatoryLibraryPanel, {
   type RegulatorySourceArtifactItem,
   type SourceCompletenessSummary,
 } from '@/components/nidhi/regulatory/RegulatoryLibraryPanel';
+import StatutoryOverridePanel from '@/components/nidhi/regulatory/StatutoryOverridePanel';
 import TransactionComplianceDrawer from '@/components/nidhi/regulatory/TransactionComplianceDrawer';
 import EvidenceUploader, { type UploadedWorkflowArtifact } from '@/components/nidhi/workflow/EvidenceUploader';
 import { buildVerifiedSourceRegister, type OfficialRegulatorySourceSpec } from '@/lib/nidhi/regulatorySourceCatalogue';
@@ -63,6 +65,8 @@ type ComplianceTab =
   | 'applicability'
   | 'policyCompare'
   | 'policies'
+  | 'statutoryOverrides'
+  | 'operationalPolicies'
   | 'evidence'
   | 'statutory'
   | 'provenance'
@@ -75,6 +79,8 @@ const VALID_TABS = new Set<ComplianceTab>([
   'applicability',
   'policyCompare',
   'policies',
+  'statutoryOverrides',
+  'operationalPolicies',
   'evidence',
   'statutory',
   'provenance',
@@ -1137,6 +1143,8 @@ export default function CustomerComplianceClient({
           { id: 'applicability', label: copy.wp29TabApplicability, icon: 'business' },
           { id: 'policyCompare', label: copy.wp29TabCompare, icon: 'compare_arrows' },
           { id: 'policies', label: copy.policyReview, count: data.policyVersions.length, icon: 'policy' },
+          { id: 'statutoryOverrides', label: copy.govTabStatutoryOverrides, icon: 'gavel' },
+          { id: 'operationalPolicies', label: copy.govTabOperationalPolicies, icon: 'tune' },
           { id: 'evidence', label: copy.customerEvidenceQueue, count: data.policyEvidence.length, icon: 'fact_check' },
           { id: 'statutory', label: copy.customerStatutoryInputsTitle, count: data.statutoryInputs.length, icon: 'assignment' },
           { id: 'provenance', label: copy.wp29TabProvenance, count: data.wp29?.provenanceAnnotations.length ?? 0, icon: 'history_edu' },
@@ -1736,6 +1744,25 @@ export default function CustomerComplianceClient({
             reviewerRole={reviewerRole}
             annotations={data.wp29.provenanceAnnotations}
             onMutated={() => router.refresh()}
+          />
+        </div>
+      )}
+
+      {activeTab === 'statutoryOverrides' && (
+        <div role="tabpanel" id="panel-statutoryOverrides" aria-labelledby="tab-statutoryOverrides">
+          <StatutoryOverridePanel
+            copy={copy}
+            activeBranchId={activeBranchId}
+            businessDate={businessDate}
+          />
+        </div>
+      )}
+
+      {activeTab === 'operationalPolicies' && (
+        <div role="tabpanel" id="panel-operationalPolicies" aria-labelledby="tab-operationalPolicies">
+          <OperationalPolicyPanel
+            copy={copy}
+            activeBranchId={activeBranchId}
           />
         </div>
       )}

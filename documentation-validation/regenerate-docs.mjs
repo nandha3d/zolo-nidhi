@@ -78,7 +78,7 @@ function addSearch(id, title, category, url, keywords, snippet) {
       <div class="card"><div class="card-kpi">16</div><div class="card-kpi-label">Module Guides</div><p>Standardized 24-section guides with field tables.</p></div>
       <div class="card"><div class="card-kpi">${shotManifest.length}</div><div class="card-kpi-label">Annotated Screens</div><p>Original &amp; step-annotated real UI captures.</p></div>
       <div class="card"><div class="card-kpi">16 / 13</div><div class="card-kpi-label">Walkthroughs / Diagrams</div><p>Interactive simulations &amp; SVG lifecycles.</p></div>
-      <div class="card"><div class="card-kpi">11</div><div class="card-kpi-label">Roles Covered</div><p>Full permission matrix &amp; learning paths.</p></div>
+      <div class="card"><div class="card-kpi">${ROLE_GUIDES.length}</div><div class="card-kpi-label">Roles Covered</div><p>Full permission matrix &amp; learning paths.</p></div>
     </div>
 
     <h2 id="quick-access">Popular Operational Workflows</h2>
@@ -97,7 +97,7 @@ function addSearch(id, title, category, url, keywords, snippet) {
     <h2 id="by-role">Explore by Role</h2>
     <p>Select your role in the top bar filter at any time to dim unrelated sidebar items, or browse dedicated guides below:</p>
     <div class="grid grid-4">${roleCards}</div>
-    <p style="margin-top:10px;"><a class="btn btn-secondary btn-sm" href="role-guides/index.html">View All 11 Roles &amp; Complete Permission Matrix →</a></p>
+    <p style="margin-top:10px;"><a class="btn btn-secondary btn-sm" href="role-guides/index.html">View All ${ROLE_GUIDES.length} Roles &amp; Complete Permission Matrix →</a></p>
 
     <h2 id="learning-help">Training, Financial Examples &amp; Support</h2>
     <div class="grid grid-3">
@@ -214,7 +214,8 @@ ALL_GUIDES.forEach((g, idx) => {
 // 3. Role Guides & Permission Matrix
 {
   const matrixCols = [
-    ['owner_admin', 'Admin'], ['branch_manager', 'Branch Mgr'], ['maker', 'Maker'], ['checker', 'Checker'],
+    ['owner_admin', 'Sys Admin'], ['management_authority', 'Mgmt Auth'], ['branch_manager', 'Branch Mgr'], ['maker', 'Maker'], ['checker', 'Checker'],
+    ['ca_reviewer', 'CA'], ['cs_reviewer', 'CS'], ['legal_reviewer', 'Legal'],
     ['teller', 'Teller'], ['accountant', 'Accountant'], ['collection_agent', 'Agent'], ['compliance_officer', 'Compliance'],
     ['auditor', 'Auditor'], ['member', 'Member'], ['readonly', 'Read-Only'],
   ];
@@ -251,7 +252,7 @@ ALL_GUIDES.forEach((g, idx) => {
     toc: [{ id: 'matrix', label: 'Permission Matrix' }, ...ROLE_GUIDES.map((r) => ({ id: r.id, label: r.name }))],
     bodyHtml: `
       <header class="article-header">
-        <div class="article-eyebrow"><span class="badge badge-primary">11 Roles</span><span class="badge badge-info">Server-Enforced Boundaries</span></div>
+        <div class="article-eyebrow"><span class="badge badge-primary">${ROLE_GUIDES.length} Roles</span><span class="badge badge-info">Server-Enforced Boundaries</span></div>
         <h1>Role Guides &amp; Feature Permission Matrix</h1>
         <p class="lead">Understand each role’s exact responsibilities, accessible modules, approval duties, and restricted actions in NidhiCore Finance.</p>
       </header>
@@ -731,7 +732,8 @@ ALL_GUIDES.forEach((g, idx) => {
       <section class="guide-section">
         <h2>Changelog</h2>
         <ul>
-          <li><strong>v1.0.0 (${SITE_META.generatedDate}):</strong> Initial complete interactive client manual covering Phases 1–5, 16 standardized module guides, ${shotManifest.length} original &amp; annotated real screenshots, 16 interactive walkthroughs, 13 SVG process diagrams, 15 INR worked examples, 11 role guides, training centre with quiz, troubleshooting KB, FAQ, glossary, Tamil &amp; Hindi summaries, and 10 printable/PDF manuals.</li>
+          <li><strong>v1.1.0 (${SITE_META.generatedDate}):</strong> Added Zolo-Nidhi V2 Policy Governance, Granular RBAC &amp; Statutory Overrides (<code>NIDHI-52</code>): 4 policy categories (A–D), Authorized Management &amp; Branch Manager roles, CA/CS/Legal review routing &amp; external evidence upload, Statutory Override workflow with separate compliance status, Rule 13(6) closure conflict detection, Category C operational policies (Approval Limits, Maturity Closure, Loan Foreclosure), 4 new role playbooks, updated 15-role permission matrix, troubleshooting entries, FAQs, and glossary terms.</li>
+          <li><strong>v1.0.0 (2026-12-22):</strong> Initial complete interactive client manual covering Phases 1–5, 16 standardized module guides, ${shotManifest.length} original &amp; annotated real screenshots, 16 interactive walkthroughs, 13 SVG process diagrams, 15 INR worked examples, 11 role guides, training centre with quiz, troubleshooting KB, FAQ, glossary, Tamil &amp; Hindi summaries, and 10 printable/PDF manuals.</li>
         </ul>
       </section>
       <section class="guide-section">

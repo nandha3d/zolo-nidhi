@@ -50,3 +50,5 @@ export async function isInterestOnlyEnabled(tenantId: string): Promise<boolean> 
 export async function isBulletTermEnabled(tenantId: string): Promise<boolean> {
   return (await getSetting(tenantId, BULLET_TERM_FLAG, '0')) === '1';
 }
+
+export { COMPANY_PRODUCT_POLICY_FLAG } from './nidhi/companyPolicyFlag';

@@ -119,6 +119,7 @@ export type WP29EvaluationFacts = {
     savingsBalance: string | null;
     interestEligibleBasisClaimed: string | null;
     closureMonthsElapsed: number | null;
+    verifiedClosureOverrides?: string[];
     earlyClosurePenaltyAppliedPct: string | null;
     isDeathClaim: boolean;
     deathProofAndBeneficiaryVerified: boolean;
@@ -621,6 +622,11 @@ export function evaluateSingleClause(
           return fail(res, 'Death claim lacks verified death certificate or matched nominee/legal heir', 'Verified death proof & matched nominee/legal heir (Rule 13(6) proviso)', 'deathProofAndBeneficiaryVerified=false', 'wp28CheckMissingDocument', 'MISSING_EVIDENCE');
         }
         return { ...res, expected: 'Verified death claim settlement', observed: 'Death certificate & claimant verified', formulaTrace: 'deathException=verified' };
+      }
+      if (subject.verifiedClosureOverrides?.length === 4) {
+        return { ...res, evidenceIds:subject.verifiedClosureOverrides,
+          expected:meta.citation, observed:subject.verifiedClosureOverrides.join(', '),
+          formulaTrace:`months=${subject.closureMonthsElapsed}` };
       }
       if (subject.closureMonthsElapsed < 3) {
         return fail(res, `Premature closure at ${subject.closureMonthsElapsed} months (< 3 months lock-in)`, '>= 3 months elapsed or verified death claim (Rule 13(6)(a))', `${subject.closureMonthsElapsed} < 3`);

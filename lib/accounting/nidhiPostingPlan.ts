@@ -1,3 +1,4 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -110,7 +111,7 @@ export function nidhiPostingMatrixHash(matrix: NidhiPostingMatrix) {
 export function requireSandboxMatrix(matrix: NidhiPostingMatrix) {
   const hash = nidhiPostingMatrixHash(matrix);
   const accounts = Object.values(matrix.accounts);
-  if (!matrix.version.trim() || hash !== process.env.NIDHI_SANDBOX_LEDGER_MATRIX_SHA256) {
+  if (!matrix.version.trim() || hash !== (bankSession()?.scope.matrixHash ?? process.env.NIDHI_SANDBOX_LEDGER_MATRIX_SHA256)) {
     throw new Error('NIDHI_LEDGER_MATRIX_UNAPPROVED');
   }
   if (new Set(accounts.map((account) => account.toLowerCase())).size !== accounts.length) {

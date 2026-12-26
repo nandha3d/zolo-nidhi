@@ -54,6 +54,8 @@ type GrantRow = {
   role: string;
   branchLabel: string;
   delegatedSourceApproval?: boolean;
+  approvalLimitAmount?: string | null;
+  delegationRef?: string | null;
   expiresAt: string | null;
   revokedAt: string | null;
   reason: string;
@@ -157,6 +159,8 @@ export default function CustomerStaffClient({
     if (role === 'maker') return copy.customerMaker;
     if (role === 'checker') return copy.customerChecker;
     if (role === 'teller') return copy.customerTeller;
+    if (role === 'management_authority') return copy.govRoleManagement;
+    if (role === 'branch_manager') return copy.govRoleBranchManager;
     return copy.customerNone;
   };
 
@@ -289,7 +293,23 @@ export default function CustomerStaffClient({
 
   const grantColumns: DataColumn<GrantRow>[] = [
     { key: 'username', label: copy.customerStaffMemberLabel, sortValue: (g) => g.username, render: (g) => `@${g.username}` },
-    { key: 'role', label: copy.authorityRoleLabel, render: (g) => authorityName(g.role) },
+    {
+      key: 'role',
+      label: copy.authorityRoleLabel,
+      render: (g) => (
+        <div>
+          <div>{authorityName(g.role)}</div>
+          {(g.approvalLimitAmount || g.delegationRef) && (
+            <div className="workspace-cell-secondary">
+              {[
+                g.approvalLimitAmount ? `INR ${g.approvalLimitAmount}` : null,
+                g.delegationRef ? g.delegationRef : null,
+              ].filter(Boolean).join(' · ')}
+            </div>
+          )}
+        </div>
+      ),
+    },
     { key: 'branch', label: copy.branch, render: (g) => g.branchLabel },
     { key: 'reason', label: copy.authorityReasonLabel, render: (g) => g.reason },
     {
@@ -740,6 +760,8 @@ export default function CustomerStaffClient({
               e,
               (fd) => {
                 const expiresAt = String(fd.get('expiresAt') ?? '').trim();
+                const approvalLimitAmount = String(fd.get('approvalLimitAmount') ?? '').trim();
+                const delegationRef = String(fd.get('delegationRef') ?? '').trim();
                 return {
                   command: 'grantFinancialAuthority',
                   targetUserId: String(fd.get('targetUserId') ?? ''),
@@ -747,6 +769,8 @@ export default function CustomerStaffClient({
                   branchId: String(fd.get('branchId') ?? ''),
                   reason: String(fd.get('reason') ?? '').trim(),
                   ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString(), isDelegation: true } : {}),
+                  ...(approvalLimitAmount ? { approvalLimitAmount } : {}),
+                  ...(delegationRef ? { delegationRef } : {}),
                 };
               },
               () => setGrantOpen(false),
@@ -770,7 +794,17 @@ export default function CustomerStaffClient({
               <option value="maker">{copy.customerMaker}</option>
               <option value="checker">{copy.customerChecker}</option>
               <option value="teller">{copy.customerTeller}</option>
+              <option value="management_authority">{copy.govRoleManagement}</option>
+              <option value="branch_manager">{copy.govRoleBranchManager}</option>
             </select>
+          </label>
+          <label className="workspace-field">
+            <span>{copy.govApprovalLimitFieldLabel}</span>
+            <input name="approvalLimitAmount" type="number" step="0.01" min="0" className="form-control" />
+          </label>
+          <label className="workspace-field">
+            <span>{copy.govDelegationRefLabel}</span>
+            <input name="delegationRef" className="form-control" maxLength={191} />
           </label>
           <label className="workspace-field">
             <span>{copy.branch}</span>

@@ -1,6 +1,6 @@
 # NidhiCore Finance — Client User Manual & Training Centre
 
-Version: **1.0.0** (App v1.0.0) · Updated: **2026-12-22**
+Version: **1.1.0** (App v1.0.0) · Updated: **2026-12-25**
 
 ## How to Open This Manual (100% Offline)
 

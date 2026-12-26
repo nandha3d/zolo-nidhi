@@ -1,3 +1,4 @@
+import { illustrateInternalFd } from '../lib/nidhi/deposits/internalFdPreview';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Prisma } from '@prisma/client';
@@ -6,6 +7,8 @@ import { depositTerms, depositProductTermsV2, validateDepositTerms, type NidhiDe
 import { buildDepositCalculationTrace } from '../lib/nidhi/deposits/calculationTrace';
 import { illustrateDepositScheme } from '../lib/nidhi/deposits/schemePreview';
 import { requireV2DepositPublicationEvidence } from '../lib/nidhi/deposits/v2Publication';
+import { FD_CLOSURE_OVERRIDE_APPROVAL_ACTION, NIDHI_FD_V2_CLOSURE_OVERRIDES_FLAG,
+  resolveApprovedFdClosureOverrides } from '../lib/nidhi/deposits/closureOverrideApproval';
 import { canonicalLoanSchemeDraftSchema } from '../lib/nidhi/loanSchemes';
 import { evaluateLoanSchemeProposal, canonicalLoanSchemePreviewInput } from '../lib/nidhi/loanSchemePreview';
 import { readDepositCalculationVersion } from '../lib/nidhi/deposits/calculationVersion';
@@ -282,10 +285,19 @@ test('V2 closure only binds a scoped effective professional rule with independen
     externalDepositRateCapPct: new Prisma.Decimal('12.50'), externalRateSourceRef: 'test-rate-source',
     externalRateEffectiveFrom: from, externalRateEffectiveTo: until,
   };
+  let overrideFlag = false;
+  let approvalRecords: Array<{ newValue: string }> = [];
+  let overrideRows: Array<Record<string, unknown>> = [];
+  let exceptionRevision: Record<string, unknown> | undefined;
   const tx = {
     nidhiPolicyVersion: { findMany: async () => [policy] },
-    auditLog: { findMany: async () => [] },
-    appSetting: { findUnique: async () => null },
+    auditLog: { findMany: async ({ where }: { where: { action?: string } }) =>
+      where.action === FD_CLOSURE_OVERRIDE_APPROVAL_ACTION ? approvalRecords : [] },
+    appSetting: { findUnique: async ({ where }: { where: { tenantId_key: { key: string } } }) =>
+      overrideFlag && where.tenantId_key.key === NIDHI_FD_V2_CLOSURE_OVERRIDES_FLAG ? { value: '1' } : null },
+    nidhiStatutoryOverride: { findMany: async ({ where }: { where: { statutoryRuleCode: string | object } }) =>
+      typeof where.statutoryRuleCode === 'string'
+        ? overrideRows.filter(row => row.statutoryRuleCode === where.statutoryRuleCode) : overrideRows },
     nidhiCompanyApplicabilityProfile: {
       findMany: async () => [rateEvidence],
       findFirst: async () => ({
@@ -314,7 +326,7 @@ test('V2 closure only binds a scoped effective professional rule with independen
       assert.equal(where.verificationState, 'ARCHIVED_BYTES_VERIFIED');
       return source;
     } },
-    nidhiClosurePolicyRevision: { findFirst: async () => ({
+    nidhiClosurePolicyRevision: { findFirst: async () => exceptionRevision ?? ({
       makerId: 'maker', checkerId: 'checker', evidenceHash, minLockInMonths: 3, noInterestBeforeMonths: 6,
       penaltyRateReductionPct: new Prisma.Decimal(2), elapsedRateScheduleJson: base.settlementPolicy.prematureClosure.elapsedRates,
       monthConvention: 'EXACT_CALENDAR_MONTH', sourceClauseRef: 'WP29-CLAUSE-D-10',
@@ -354,6 +366,78 @@ test('V2 closure only binds a scoped effective professional rule with independen
   assert.equal(await resolve(), null);
   clauseRows = [clause, clause];
   assert.equal(await resolve(), null);
+
+  clauseRows = [clause];
+  const approvedChart = { ...sourceChart, rateInterpretation: 'NOMINAL_ANNUAL_PCT', slabMode: 'FINAL_ANNUAL_RATE',
+    boundaryConvention: 'LOWER_INCLUSIVE_UPPER_EXCLUSIVE' };
+  const exceptionSchedule = [
+    { fromMonths: 1, toMonths: 2, annualRate: '3.55' }, { fromMonths: 3, toMonths: 5, annualRate: '6.10' },
+    { fromMonths: 6, toMonths: 8, annualRate: '8.65' }, { fromMonths: 9, toMonths: 11, annualRate: '9.25' },
+  ];
+  const revision = {
+    ...scope, branchId: actor.branchId, id: 'closure-exception', depositKind: 'FD', checkerId: 'checker', makerId: 'maker',
+    evidenceHash, effectiveTo: until, minLockInMonths: 1, noInterestBeforeMonths: 1,
+    monthConvention: 'EXACT_CALENDAR_MONTH', sourceClauseRef: 'WP29-CLAUSE-D-10',
+    penaltyRateReductionPct: new Prisma.Decimal(1), proposalChartJson: approvedChart, elapsedRateScheduleJson: exceptionSchedule,
+  };
+  exceptionRevision = revision;
+  const parameters = [
+    ['RULE_13_6_MIN_LOCK_IN', 'PREMATURE_CLOSURE_STATUTORY', { minLockInMonths: 3 }, { minLockInMonths: 1 }],
+    ['RULE_13_6_ZERO_INTEREST_PERIOD', 'STATUTORY_INTEREST_ELIGIBILITY', { noInterestBeforeMonths: 6 }, { noInterestBeforeMonths: 1 }],
+    ['RULE_13_6_RATE_REDUCTION', 'PREMATURE_CLOSURE_STATUTORY', { penaltyRateReductionPct: '2.00' }, { penaltyRateReductionPct: '1.00' }],
+  ] as const;
+  overrideRows = parameters.map(([statutoryRuleCode, overrideSubject, originalStatutoryValueJson, proposedOverrideValueJson], index) => ({
+    ...scope, branchId: null, id: `override-${index}`, overrideCode: `OVR-${index}`, versionNumber: 1, scopeType: 'COMPANY',
+    statutoryRuleCode, overrideSubject, originalStatutoryValueJson, proposedOverrideValueJson, overrideType: 'STATUTORY_EXEMPTION',
+    workflowStatus: 'ACTIVE', legalRegulatoryBasis: 'Synthetic exemption fixture', effectiveFrom: from, effectiveTo: until,
+    requiredReviewsJson: ['CS_OR_LEGAL'], professionalReviewsJson: [{ slot: 'CS_OR_LEGAL', discipline: 'CS',
+      decision: 'APPROVED', opinionSupportsLegality: true }],
+  }));
+  const proposed = depositProductTermsV2.parse({ ...base, closurePolicyRef: revision.id, closureChartDraft: approvedChart,
+    settlementPolicy: { ...base.settlementPolicy, prematureClosure: { policyMode: 'CLIENT_CUSTOM_SLAB',
+      minLockInMonths: 1, noInterestBeforeMonths: 1, penaltyRateReductionPct: '1.00',
+      elapsedRates: approvedChart.rows.map(({ fromMonths, toMonths, ratePct }) => ({ fromMonths, toMonths, annualRate: ratePct })),
+    } } });
+  const valueDate = new Date('2026-07-01');
+  const version = { productId: 'fd', effectiveTo: until };
+  const publish = () => requireV2DepositPublicationEvidence(tx, actor, proposed, valueDate, version);
+  await assert.rejects(publish(), /CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED/);
+  overrideFlag = true;
+  const reviewedRule = await resolve();
+  assert.ok(reviewedRule);
+  const verified = await resolveApprovedFdClosureOverrides(tx, revision, '2026-07-01', reviewedRule);
+  assert.deepEqual(verified.parameters, { lockInMonths: 1, zeroInterestUntilMonths: 1, earlyClosureRatePenaltyPct: '1.000000' });
+  approvalRecords = [{ newValue: JSON.stringify({ appType: scope.appType, branchId: actor.branchId, overrideIds: verified.overrideIds }) }];
+  assert.deepEqual((await publish())?.overrideIds, ['override-0', 'override-1', 'override-2']);
+  overrideFlag = false;
+  await assert.rejects(publish(), /CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED/);
+  overrideFlag = true;
+  await assert.rejects(requireV2DepositPublicationEvidence(tx, actor, proposed, valueDate,
+    { ...version, effectiveTo: new Date('2028-01-02') }), /CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED/);
+  exceptionRevision = { ...revision, elapsedRateScheduleJson: [...exceptionSchedule.slice(0, 3), { fromMonths: 9, toMonths: 11, annualRate: '9.26' }] };
+  await assert.rejects(publish(), /CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED/);
+  exceptionRevision = revision;
+  const fourth = { ...overrideRows[1], id: 'override-3', overrideCode: 'OVR-3',
+    statutoryRuleCode: 'RULE_13_6_PRECLOSURE_SLAB_CHART', originalStatutoryValueJson: 'STATUTORY_RULE_13_6',
+    proposedOverrideValueJson: { rateInterpretation: 'FINAL_ANNUAL_PCT', boundaryConvention: 'INCLUSIVE_LOWER_FIRST',
+      slabs: approvedChart.rows.map(row => ({ fromMonths: row.fromMonths, toMonths: row.toMonths, annualRatePct: row.ratePct })) },
+  };
+  overrideRows.push(fourth);
+  await assert.rejects(resolveApprovedFdClosureOverrides(tx, revision, '2026-07-01', reviewedRule), /CUSTOM_CLOSURE/);
+  for (const slab of fourth.proposedOverrideValueJson.slabs) slab.toMonths -= 1;
+  const four = await resolveApprovedFdClosureOverrides(tx, revision, '2026-07-01', reviewedRule);
+  assert.equal(four.overrideIds.length, 4);
+  await assert.rejects(publish(), /CUSTOM_CLOSURE/);
+  const earlier = approvalRecords;
+  approvalRecords = [{ newValue: JSON.stringify({ appType: scope.appType, branchId: actor.branchId, overrideIds: four.overrideIds }) }];
+  assert.deepEqual((await publish())?.overrideIds, four.overrideIds);
+  overrideRows.pop();
+  await assert.rejects(publish(), /CUSTOM_CLOSURE/);
+  approvalRecords = earlier;
+  overrideRows[0] = { ...overrideRows[0], id: 'override-replacement' };
+  await assert.rejects(publish(), /CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED/);
+  overrideRows[0] = { ...overrideRows[0], id: 'override-0', workflowStatus: 'REVOKED' };
+  await assert.rejects(publish(), /CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED/);
 });
 
 test('V2 confirmed custom chart must cover the full closure window and equal reviewed ordinary rates', () => {
@@ -563,4 +647,28 @@ test('LN-19 part-payment comparison preserves the anchored calendar and original
     () => compare('REDUCE_TENURE', '1800'),
     () => compare('REDUCE_TENURE', '4200', '2024-02-28'),
   ]) assert.throws(invalid, /NIDHI_LOAN_PART_PAYMENT_RECAST_UNSUPPORTED/);
+});
+
+test('internal FD samples preserve final rates, distinguish legacy boundaries and cannot settle', () => {
+  const request = {
+    openedOn: '2026-12-26', amount: '1000', tenureMonths: 12, minLockInMonths: 1, noInterestBeforeMonths: 1,
+    rounding: 'HALF_UP', monthEnd: 'CLAMP', boundaries: 'LOWER_INCLUSIVE_UPPER_EXCLUSIVE',
+    rows: ['2.55', '5.10', '7.65', '8.25'].map((annualRate, i) => ({
+      fromMonths: [1, 3, 6, 9][i], toMonths: [3, 6, 9, 12][i], annualRate,
+    })),
+  } as const;
+  const preview = illustrateInternalFd(request);
+  assert.equal(preview.liveExecutionAllowed, false);
+  assert.equal(preview.quoteOnly, true);
+  assert.deepEqual(preview.rows.map(r => r.annualRate), ['2.550000', '5.100000', '7.650000', '8.250000']);
+  assert.deepEqual(preview.rows.map(r => r.date), ['2027-01-26', '2027-03-26', '2027-06-26', '2027-09-26']);
+  assert.equal(preview.rows[0].gross, '1002.17');
+  const legacy = illustrateInternalFd({ ...request, boundaries: 'INCLUSIVE',
+    rows: request.rows.map((r, i) => ({ ...r, fromMonths: i ? r.fromMonths + 1 : r.fromMonths })) });
+  assert.equal(legacy.rows[1].date, '2027-04-26');
+  assert.equal(legacy.rows[3].endExclusive, '2027-12-26');
+  for (const patch of [{ rows: request.rows.slice(1) }, { rows: request.rows.slice(0, 3) },
+    { boundaries: 'INCLUSIVE' as const }, { amount: '0' }, { minLockInMonths: 3 }]) {
+    assert.throws(() => illustrateInternalFd({ ...request, ...patch }), /RATE_INVALID/);
+  }
 });

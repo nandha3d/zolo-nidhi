@@ -1,3 +1,4 @@
+import { localProductScope } from './internalProducts';
 import 'server-only';
 
 import { Prisma } from '@prisma/client';
@@ -254,7 +255,9 @@ export async function getNidhiCustomerLendingData(actor: LendingScopeActor) {
     select: { key: true, value: true },
   });
   return {
-    v2OriginationEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_LOAN_ORIGINATION_FLAG && flag.value === '1'),
+    v2OriginationEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_LOAN_ORIGINATION_FLAG)
+      ? lendingFlags.some(flag => flag.key === NIDHI_V2_LOAN_ORIGINATION_FLAG && flag.value === '1')
+      : localProductScope(scope),
     v2RescheduleEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_LOAN_RESCHEDULE_FLAG && flag.value === '1'),
     v2RepeatRestructureEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_REPEAT_RESTRUCTURE_FLAG && flag.value === '1'),
     v2RestructureEnabled: lendingFlags.some(flag => flag.key === NIDHI_V2_LOAN_RESTRUCTURE_FLAG && flag.value === '1'),

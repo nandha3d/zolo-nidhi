@@ -1,3 +1,5 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
+import { enforceCompanyPolicy } from './companyProductPolicy';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { DepositDecimal } from './deposits/terms';
@@ -299,6 +301,10 @@ export async function reviewCanonicalLoanScheme(
       return { id: decided.id, status: decided.status };
     }
 
+    if (bankSession() && !await tx.nidhiEncryptedEvidence.findFirst({where:{tenantId:actor.tenantId,
+      appType:actor.appType,branchId:actor.branchId,category:'DOCUMENT',subjectRef:row.schemeCode,
+      checksumSha256:row.evidenceHash},select:{id:true}})) throw Error('NIDHI_WORKFLOW_EVIDENCE_NOT_FOUND');
+    if (bankSession() && row.pricingMethod !== 'REDUCING_BALANCE_V2') throw Error('NIDHI_LOAN_V2_SCHEME_REQUIRED');
     if (row.pricingMethod === 'REDUCING_BALANCE_V2' || row.calculationTermsJson !== null) {
       if (!nidhiLoanCalculationV2Schema.safeParse(row.calculationTermsJson).data?.servicing) {
         throw new Error('NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED');
@@ -334,6 +340,7 @@ export async function reviewCanonicalLoanScheme(
       throw new Error('NIDHI_LOAN_SCHEME_OVERLAP');
     }
 
+    await enforceCompanyPolicy(tx, actor, 'LOAN', row.effectiveFrom, row);
     const approved = await tx.nidhiLoanSchemeVersion.update({
       where: { id: row.id },
       data: { status: 'ACTIVE', checkerId: actor.userId, approvedAt: new Date() },
@@ -399,6 +406,9 @@ export function approveNidhiLoanScheme(actor: Actor, approvalId: string) {
     if (req.status !== 'pending') throw new Error('NIDHI_APPROVAL_ALREADY_DECIDED');
 
     const parsed = loanSchemeInputSchema.parse(JSON.parse(req.reviewNote ?? '{}'));
+    await enforceCompanyPolicy(tx, actor, 'LOAN', new Date(parsed.effectiveFrom), {
+      ...parsed, annualRatePct: new Prisma.Decimal(parsed.annualRatePct),
+    });
     const existingRows = await tx.appSetting.findMany({
       where: { tenantId: actor.tenantId, group: LOAN_SCHEME_GROUP },
     });

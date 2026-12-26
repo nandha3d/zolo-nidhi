@@ -100,7 +100,15 @@ export async function listNidhiStaffWorkspace(actor: SuperadminActor) {
           { now },
         ),
       ]);
-      const tag = resolved.reviewerRole ?? (resolved.isTeller ? 'teller' : null);
+      const tag =
+        resolved.reviewerRole ??
+        (resolved.isManagementAuthority
+          ? 'management_authority'
+          : resolved.isBranchManager
+            ? 'branch_manager'
+            : resolved.isTeller
+              ? 'teller'
+              : null);
       return {
         id: u.id,
         name: u.name,

@@ -9,6 +9,8 @@ import {
   resolveNidhiProfessionalDesignationsInTx,
   resolveNidhiStaffAuthoritiesInTx,
 } from './authority';
+import { isProductionFinancialExecutionEnabled } from './execution/router';
+import { resolveNidhiGovernancePermissions } from './governancePermissions';
 import { isNidhiDemoMutationPermitted, NIDHI_SAFE_READ_POST_ACTIONS } from './demoGuards';
 import { getNidhiCustomerProfile, NIDHI_APP_TYPE } from './edition';
 import { getNidhiWebStaffContext } from './webPolicyActor';
@@ -91,18 +93,48 @@ export async function getNidhiCustomerWorkspace(branchId?: string) {
         ? {
             reviewer: null,
             teller: false,
+            managementAuthority: false,
+            branchManager: false,
+            branchApprovalLimit: null,
             delegatedSourceApproval: false,
             designations: [],
             verifiedDesignations: [],
+            governancePermissions: resolveNidhiGovernancePermissions({
+              staffRole: 'nidhi_demo_viewer',
+              isReadOnlyViewer: true,
+              reviewerRole: null,
+              isTeller: false,
+              isManagementAuthority: false,
+              isBranchManager: false,
+              branchApprovalLimit: null,
+              designations: [],
+              verifiedDesignations: [],
+              isProductionMode: isProductionFinancialExecutionEnabled(),
+            }),
           }
         : {
             reviewer: authority.reviewerRole,
             teller: authority.isTeller,
+            managementAuthority: authority.isManagementAuthority,
+            branchManager: authority.isBranchManager,
+            branchApprovalLimit: authority.branchApprovalLimit,
             delegatedSourceApproval: authority.activeGrants.some(
               (g) => g.role === 'checker' && Boolean(g.delegatedSourceApproval),
             ),
             designations: professional.designations,
             verifiedDesignations: professional.verifiedDesignations,
+            governancePermissions: resolveNidhiGovernancePermissions({
+              staffRole: staff.role,
+              isReadOnlyViewer: false,
+              reviewerRole: authority.reviewerRole,
+              isTeller: authority.isTeller,
+              isManagementAuthority: authority.isManagementAuthority,
+              isBranchManager: authority.isBranchManager,
+              branchApprovalLimit: authority.branchApprovalLimit,
+              designations: professional.designations,
+              verifiedDesignations: professional.verifiedDesignations,
+              isProductionMode: isProductionFinancialExecutionEnabled(),
+            }),
           },
       capabilities: {
         viewDashboard: true as const,

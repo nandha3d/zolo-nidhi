@@ -60,11 +60,13 @@ const commandSchema = z.discriminatedUnion('command', [
   z.object({
     command: z.literal('grantFinancialAuthority'),
     targetUserId: nidhiReference,
-    authorityRole: z.enum(['maker', 'checker', 'teller']),
+    authorityRole: z.enum(['maker', 'checker', 'teller', 'management_authority', 'branch_manager']),
     branchId: nidhiReference,
     reason: z.string().trim().min(2).max(200),
     expiresAt: z.string().trim().max(64).optional(),
     isDelegation: z.boolean().optional(),
+    approvalLimitAmount: z.string().trim().max(32).nullable().optional(),
+    delegationRef: z.string().trim().max(191).nullable().optional(),
   }).strict(),
   z.object({
     command: z.literal('revokeFinancialAuthority'),

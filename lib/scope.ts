@@ -102,6 +102,8 @@ export const SCOPED_MODELS = [
   'NidhiCorporateAction',
   'NidhiCorporateMeeting',
   'NidhiFilingObligation',
+  'NidhiStatutoryOverride',
+  'NidhiCompanyProductPolicy',
 ] as const;
 
 /**
