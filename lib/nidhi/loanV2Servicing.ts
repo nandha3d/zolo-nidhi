@@ -1,3 +1,4 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -377,7 +378,7 @@ async function paymentQuote(tx: Tx, actor: NidhiPolicyActor, input: QuoteInput) 
   const policies = foreclosure || prepayment ? await readClosurePoliciesInTx(tx, actor.tenantId, 'LOAN_FORECLOSURE') : null;
   const control = policies && foreclosure ? closureControlSnapshot(policies, 'LOAN_FORECLOSURE', last.amount) : undefined;
   let policyPreview;
-  if (control || policies?.loan) assertSandboxOnlyFeatureAllowed();
+  if ((control || policies?.loan) && !bankSession()) assertSandboxOnlyFeatureAllowed();
   if (policies?.loan) {
     // The signed V2 engine rejects open penalties and unapplied receipts above.
     // Show proposed fees separately. NO_CHARGES contracts cannot be repriced.

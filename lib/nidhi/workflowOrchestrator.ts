@@ -60,6 +60,7 @@ const WORKSPACE_ROUTE_BY_TARGET: Record<string, string> = {
   publishDepositProduct: '/nidhi/app/deposits',
   openDeposit: '/nidhi/app/deposits',
   fundFixedDeposit: '/nidhi/app/deposits',
+  depositAccrual: '/nidhi/app/deposits',
   postRdReceipt: '/nidhi/app/deposits',
   accrualCorrection: '/nidhi/app/deposits',
   approveSettlement: '/nidhi/app/deposits',
@@ -202,7 +203,7 @@ function resolveWorkspaceRemediationPath(kind: string, payload: Record<string, u
   if (kind === 'openDeposit' && typeof payload.accountId === 'string') {
     return `/nidhi/app/deposits?tab=accounts&accountId=${encodeURIComponent(payload.accountId)}`;
   }
-  if ((kind === 'fundFixedDeposit' || kind === 'postRdReceipt' || kind === 'accrualCorrection') && typeof payload.accountId === 'string') {
+  if ((kind === 'fundFixedDeposit' || kind === 'depositAccrual' || kind === 'postRdReceipt' || kind === 'accrualCorrection') && typeof payload.accountId === 'string') {
     return `/nidhi/app/deposits?tab=accounts&accountId=${encodeURIComponent(payload.accountId)}`;
   }
   if ((kind === 'approveSettlement' || kind === 'settlementLiability' || kind === 'maturityPayout' || kind === 'unclaimedClaim') && typeof payload.settlementId === 'string') {

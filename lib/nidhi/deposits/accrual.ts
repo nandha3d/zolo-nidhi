@@ -1,3 +1,4 @@
+import { bankSession } from '../execution/manualBank';
 import type { NidhiDepositAccount, Prisma } from '@prisma/client';
 import { lockSandboxLedger, postNidhiSandboxEventInTx, runNidhiLedgerTransaction, sandboxLedgerBusinessDay } from '@/lib/accounting/nidhiLedger';
 import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
@@ -150,7 +151,7 @@ function calculateAccrualDraft(
 
 export function quoteNidhiDepositAccrual(actor: Actor, id: string, through: string) {
   return runNidhiLedgerTransaction(async (tx) => {
-    await lockSandboxLedger(tx, actor, 'make');
+    await lockSandboxLedger(tx, actor, bankSession()?.command==='reviewWorkflow' ? 'evaluate' : 'make');
     return (await accrualForDate(tx, actor, id, through)).draft;
   });
 }

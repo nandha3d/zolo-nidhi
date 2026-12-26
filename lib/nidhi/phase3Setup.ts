@@ -1,3 +1,4 @@
+import { bankSession, sameBankScope } from '@/lib/nidhi/execution/manualBank';
 import { claimTaxAttributionDelta } from './deposits/claimTaxReallocation';
 import 'server-only';
 
@@ -39,6 +40,7 @@ import { quoteNidhiSettlement } from './deposits/settlement';
 import { DepositDecimal } from './deposits/terms';
 import { closureChartDraftSchema, inspectClosureChartDraft } from './deposits/closureChartDraft';
 import { checkEquivalentClosureChart, closureTermsMatchReviewedRule, resolveV2ClosureRule } from './deposits/closureEvidence';
+import { FD_CLOSURE_OVERRIDE_APPROVAL_ACTION, resolveApprovedFdClosureOverrides } from './deposits/closureOverrideApproval';
 import { lockSandboxLedger, runNidhiLedgerTransaction } from '@/lib/accounting/nidhiLedger';
 import { NIDHI_JOURNAL_SOURCE } from '@/lib/accounting/postingKeys';
 
@@ -86,7 +88,8 @@ async function assertPhase3Actor(
   requirement: 'read' | 'make' | 'check' | 'admin' | 'admin_or_make',
 ) {
   const edition = getNidhiEdition();
-  if (!edition || !isNidhiSandboxRuntimeAllowed() || !isNidhiStaffScope(edition, actor)) {
+  if (bankSession() ? !sameBankScope(actor) || !['submitClosurePolicy','reviewClosurePolicy'].includes(bankSession()!.command)
+      : !edition || !isNidhiSandboxRuntimeAllowed() || !isNidhiStaffScope(edition, actor)) {
     throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
   }
   const [user, authority, viewer] = await Promise.all([
@@ -1820,6 +1823,7 @@ export async function saveOrSubmitClosurePolicy(
         orderBy: { approvedAt: 'desc' },
       }),
     ]);
+    if (bankSession() && !activeRev && !limits) throw Error('NIDHI_DEPOSIT_LIMITS_REQUIRED');
     const maxCompanyRate = (activeRev?.maximumRate ?? limits?.maximumRate)?.toFixed(2) ?? '12.50';
     const check = validateClosureRuleSchedule({
       monthConvention: parsed.monthConvention,
@@ -1834,7 +1838,8 @@ export async function saveOrSubmitClosurePolicy(
     const nextStatus = submitForReview ? 'SUBMITTED' : 'DRAFT';
     if (parsed.id) {
       const existing = await tx.nidhiClosurePolicyRevision.findFirstOrThrow({
-        where: { id: parsed.id, tenantId: actor.tenantId, appType: actor.appType },
+        where: { id: parsed.id, tenantId: actor.tenantId, appType: actor.appType,
+          ...(bankSession() ? {branchId:actor.branchId,makerId:actor.userId} : {}) },
       });
       if (existing.approvedAt || !['DRAFT', 'RETURNED'].includes(existing.status)) {
         throw new Error('NIDHI_CLOSURE_POLICY_IMMUTABLE');
@@ -1927,7 +1932,7 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
     await lockSandboxLedger(tx, actor, 'check');
     const bDate = depositCalendarDay(input.businessDate);
     const rev = await tx.nidhiClosurePolicyRevision.findFirstOrThrow({
-      where: { id: input.closurePolicyId, tenantId: actor.tenantId, appType: actor.appType },
+      where: { id: input.closurePolicyId, tenantId: actor.tenantId, appType: actor.appType, ...(bankSession() ? {branchId:actor.branchId} : {}) },
     });
     if (rev.makerId === actor.userId) throw new Error('NIDHI_SELF_APPROVAL_PROHIBITED');
     if (rev.proposalChartJson && rev.branchId !== actor.branchId) throw new Error('NIDHI_CLOSURE_PROPOSAL_SCOPE_MISMATCH');
@@ -1947,11 +1952,22 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
       });
     }
 
+    if (bankSession() && !await tx.nidhiEncryptedEvidence.findFirst({where:{tenantId:actor.tenantId,
+      appType:actor.appType,branchId:actor.branchId,category:'DOCUMENT',subjectRef:rev.policyCode,
+      checksumSha256:rev.evidenceHash},select:{id:true}})) throw Error('NIDHI_WORKFLOW_EVIDENCE_NOT_FOUND');
     const chart = rev.proposalChartJson ? closureChartDraftSchema.parse(rev.proposalChartJson) : null;
-    const rule = chart ? await resolveV2ClosureRule(tx, actor, rev.effectiveFrom.toISOString().slice(0, 10), null, rev.sourceClauseRef) : null;
-    if (chart && (!rule || !closureTermsMatchReviewedRule(rev, rule.parameters) ||
-        !checkEquivalentClosureChart(chart, rev.elapsedRateScheduleJson, rule.parameters, Math.max(...chart.rows.map(row => row.toMonths))))) {
-      throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
+    const valueDate = rev.effectiveFrom.toISOString().slice(0, 10);
+    const rule = chart ? await resolveV2ClosureRule(tx, actor, valueDate, null, rev.sourceClauseRef) : null;
+    let overrideIds: string[] | undefined;
+    if (chart) {
+      if (!rule) throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
+      const exception = closureTermsMatchReviewedRule(rev, rule.parameters) ? null
+        : await resolveApprovedFdClosureOverrides(tx, rev, valueDate, rule);
+      const parameters = exception?.parameters ?? rule.parameters;
+      if (!checkEquivalentClosureChart(chart, rev.elapsedRateScheduleJson, parameters, Math.max(...chart.rows.map(row => row.toMonths)))) {
+        throw new Error('NIDHI_DEPOSIT_CUSTOM_CLOSURE_LEGAL_REVIEW_REQUIRED');
+      }
+      overrideIds = exception?.overrideIds;
     }
     const isImmediate = rev.effectiveFrom <= bDate && rev.effectiveTo > bDate;
     if (isImmediate) {
@@ -1960,6 +1976,7 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
           tenantId: actor.tenantId,
           appType: actor.appType,
           policyCode: rev.policyCode,
+          ...(bankSession() ? {branchId:actor.branchId} : {}),
           ...(chart ? { branchId: actor.branchId, proposalChartJson: { not: Prisma.DbNull } } : { proposalChartJson: { equals: Prisma.DbNull } }),
           status: 'ACTIVE',
           id: { not: rev.id },
@@ -1988,6 +2005,11 @@ export async function reviewPhase3ClosurePolicy(actor: NidhiPolicyActor, rawInpu
           ...(rule ? { regulatoryClosureEvidence: rule.evidence } : {}) }),
       },
     });
+    if (overrideIds) await tx.auditLog.create({ data: {
+      tenantId: actor.tenantId, userId: actor.userId, action: FD_CLOSURE_OVERRIDE_APPROVAL_ACTION,
+      entityType: 'nidhi_closure_policy', entityId: rev.id,
+      newValue: JSON.stringify({ appType: rev.appType, branchId: rev.branchId, overrideIds }),
+    } });
     return updated;
   });
 }

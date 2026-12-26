@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { bankSession, requireLiveInstruments } from '@/lib/nidhi/execution/manualBank';
+import { INTERNAL_PRODUCT_MODE, localProductScope } from '../internalProducts';
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { formatBusinessDate } from '@/lib/businessTime';
@@ -193,7 +196,7 @@ export async function evaluateStatutoryComplianceInTx(
     recentLedgerDays,
     uploadedEvidence,
   ] = await Promise.all([
-    resolveEffectivePolicyContextInTx(db, scope, { valueDate, knowledgeAt: now }),
+    resolveEffectivePolicyContextInTx(db, scope, { valueDate, knowledgeAt: now, ...(bankSession() ? {mode:'PROFESSIONAL' as const} : {}) }),
     db.nidhiStatutoryInput.findMany({
       where: {
         ...scope,
@@ -835,6 +838,21 @@ export async function evaluateStatutoryComplianceInTx(
       )
       : false;
 
+  const manual=bankSession();
+  const premature=manual && settlementRow?.settlementType==='PREMATURE_CLOSURE' ? settlementRow : null;
+  let verifiedClosureOverrides:string[]|undefined;
+  if (manual && premature && input.command==='closeDeposit') {
+    const snapshot=await db.auditLog.findFirstOrThrow({where:{tenantId:actor.tenantId,
+      action:'nidhi_closure_quote_snapshot',entityType:'nidhi_deposit_settlement',entityId:premature.id},select:{newValue:true}});
+    const quote=z.object({appType:z.literal(actor.appType),branchId:z.literal(actor.branchId),
+      manualReleaseId:z.literal(manual.releaseId),quoteHash:z.literal(premature.quoteHash),
+      overrides:z.array(z.object({id:z.string(),liveTransactionEligible:z.literal(true)}))})
+      .parse(JSON.parse(snapshot.newValue??'null'));
+    if (quote.overrides.length) {
+      verifiedClosureOverrides=quote.overrides.map(row=>row.id);
+      await requireLiveInstruments(db,verifiedClosureOverrides);
+    }
+  }
   const baseSubjectFacts: WP29EvaluationFacts['subject'] = {
     dividendInput,
     dividendSettlementVerified,
@@ -882,7 +900,8 @@ export async function evaluateStatutoryComplianceInTx(
     mortgageLinkedRdExceptionVerified: Boolean(targetPayload.mortgageLinkedRdExceptionVerified),
     savingsBalance: asString(targetPayload.savingsBalance),
     interestEligibleBasisClaimed: asString(targetPayload.interestEligibleBasisClaimed),
-    closureMonthsElapsed: settlementRow?.deathClaimId ? settlementRow.elapsedMonths : asNumber(targetPayload.closureMonthsElapsed),
+    ...(verifiedClosureOverrides ? {verifiedClosureOverrides} : {}),
+    closureMonthsElapsed: premature ? premature.elapsedMonths : settlementRow?.deathClaimId ? settlementRow.elapsedMonths : asNumber(targetPayload.closureMonthsElapsed),
     earlyClosurePenaltyAppliedPct: asString(targetPayload.earlyClosurePenaltyAppliedPct),
     isDeathClaim: settlementRow?.deathClaimId ? settlementRow.settlementType === 'DECEASED_CLAIM' : Boolean(targetPayload.isDeathClaim),
     deathProofAndBeneficiaryVerified: settlementRow?.deathClaim
@@ -926,6 +945,7 @@ export async function evaluateStatutoryComplianceInTx(
           : Boolean(depositAccount || productVersionRow || activePolicy),
   };
 
+  if (input.factOverrides?.subject?.verifiedClosureOverrides) throw Error('NIDHI_SCOPE_DENIED');
   const facts: WP29EvaluationFacts = {
     command: input.command,
     stage: input.stage ?? 'PREVIEW',
@@ -933,7 +953,7 @@ export async function evaluateStatutoryComplianceInTx(
     valueDate,
     existingObligation,
     company: { ...baseCompanyFacts, ...(input.factOverrides?.company ?? {}) },
-    subject: { ...baseSubjectFacts, ...(input.factOverrides?.subject ?? {}) },
+    subject: { ...baseSubjectFacts, ...(manual ? {} : input.factOverrides?.subject ?? {}) },
   };
 
   // Load published bundle clause revisions OR fall back to starter catalogue metadata
@@ -1145,8 +1165,18 @@ export async function evaluateStatutoryComplianceInTx(
   }
 
   // P0-03: Enforce regulatory operational eligibility failures (fail closed).
-  const eligibility = effectiveContext.operationalEligibility;
+  // Keep source provenance visible. Only the training execution decision uses simulation eligibility.
+  const internal = effectiveContext.operationalEligibility === 'SOURCE_UNVERIFIED' &&
+    applicabilityProfile?.isSyntheticTraining && applicabilityProfile.approvedAt && applicabilityProfile.checkerId &&
+    applicabilityProfile.checkerId !== applicabilityProfile.makerId && localProductScope(actor) &&
+    (['publishDepositProduct', 'openDeposit', 'acceptDeposit', 'closeDeposit', 'payInterest', 'renewDeposit',
+      'sanctionSecuredLoan', 'fundSecuredLoan', 'repayLoan', 'recoverLoan'].includes(input.command) ||
+      (input.command === 'correctFinancialEvent' && input.targetKind === 'loanV2BankReturn'));
+  const eligibility = internal ? 'ELIGIBLE_SANDBOX_SIMULATION' : effectiveContext.operationalEligibility;
   const isRestrictedServicingViolation = eligibility === 'RESTRICTED_SERVICING_ONLY' && !existingObligation;
+  if (bankSession() && (eligibility !== 'ELIGIBLE_PROFESSIONAL' || effectiveContext.policy?.id !== bankSession()?.policyId)) {
+    throw Error('NIDHI_LEDGER_POLICY_REQUIRED');
+  }
   const eligibilityBlocks =
     eligibility === 'BLOCKED' ||
     eligibility === 'STALE' ||
@@ -1225,8 +1255,8 @@ export async function evaluateStatutoryComplianceInTx(
     legalRegime: activePolicy?.legalRegime ?? null,
     policyAppliesUntil: activePolicy?.appliesUntil ?? null,
     effectiveStatus: effectiveContext.effectiveStatus,
-    operationalEligibility: effectiveContext.operationalEligibility,
-    eligibilityReasons: effectiveContext.reasonCodes,
+    operationalEligibility: eligibility,
+    eligibilityReasons: internal ? [...effectiveContext.reasonCodes, INTERNAL_PRODUCT_MODE] : effectiveContext.reasonCodes,
     bundleId: activeBundle?.id ?? null,
     bundleCode: activeBundle?.bundleCode ?? null,
     bundleDigest: effectiveContext.bundleDigest,

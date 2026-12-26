@@ -1,3 +1,5 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
+import { enforceCompanyPolicy } from '../companyProductPolicy';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -311,6 +313,7 @@ export function submitDepositSchemeVersion(actor: Actor, versionId: string) {
         terms: parsedTerms,
       },
     });
+    if (bankSession() && statSubmit.overallDisposition !== 'ALLOW') throw Error('NIDHI_WORKFLOW_COMPLIANCE_BLOCKED');
     const effectiveFromIso = version.effectiveFrom.toISOString().slice(0, 10);
     const observedAtIso = new Date().toISOString();
     const workflowChecks = statSubmit.clauseResults.map((clause, idx) => ({
@@ -499,9 +502,14 @@ export async function reviewDepositSchemeVersion(
       maximumDepositMonths: limits.maximumMonths,
     });
     if (!bounds.valid) throw new Error(bounds.code);
+    if (bankSession() && !await tx.nidhiEncryptedEvidence.findFirst({where:{tenantId,appType,branchId,
+      category:'DOCUMENT',subjectRef:version.product.code,checksumSha256:version.evidenceHash},select:{id:true}})) {
+      throw Error('NIDHI_WORKFLOW_EVIDENCE_NOT_FOUND');
+    }
     const validatedTerms = depositTerms.parse(version.terms);
     validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits, { verifyCustomClosureSeparately: true });
-    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
+    await enforceCompanyPolicy(tx, actor, depositKind.parse(version.product.kind), version.effectiveFrom, validatedTerms, limits.policyVersionId);
+    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom, version);
 
     const overlapCandidates = await tx.nidhiDepositProductVersion.findMany({
       where: {
@@ -532,6 +540,7 @@ export async function reviewDepositSchemeVersion(
       include: { product: true, limits: { select: { policyVersionId: true } } },
     });
 
+    if (bankSession() && !version.workflowRequestId) throw Error('NIDHI_WORKFLOW_REQUIRED');
     if (version.workflowRequestId) {
       const statExec = await evaluateStatutoryComplianceInTx(tx, actor, {
         command: 'publishDepositProduct',
@@ -547,6 +556,7 @@ export async function reviewDepositSchemeVersion(
           terms: validatedTerms,
         },
       });
+      if (bankSession() && statExec.overallDisposition !== 'ALLOW') throw Error('NIDHI_WORKFLOW_COMPLIANCE_BLOCKED');
       await persistEvaluationSnapshotInTx(tx, {
         actor,
         evaluation: statExec,
@@ -593,7 +603,7 @@ export async function reviewDepositSchemeVersion(
     return { updated, published: true as const };
   });
 
-  if (outcome.published) {
+  if (outcome.published && !bankSession()) {
     const makerUser = await prisma.user.findUnique({ where: { id: outcome.updated.makerId }, select: { role: true } });
     const makerActorForScheme = { ...actor, userId: outcome.updated.makerId, role: makerUser?.role ?? 'admin' };
     const intent = depositProductIntent(

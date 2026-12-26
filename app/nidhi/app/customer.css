@@ -8656,3 +8656,5 @@
   width: 8.5rem;
   min-width: 7rem;
 }
+
+.company-policy-digest { overflow-wrap: anywhere; white-space: normal; }

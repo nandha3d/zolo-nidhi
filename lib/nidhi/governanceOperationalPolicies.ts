@@ -1,3 +1,4 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
 import { closureTransactionOptions } from '@/lib/accounting/nidhiLedger';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
@@ -802,7 +803,7 @@ export type ClosureSignoff = Awaited<ReturnType<typeof listClosureSignoffs>>[num
 export async function signOffClosureLimit(actor: OperationalPolicyActor, input: {
   requestId: string; expectedQuoteHash: string; amount: string; expectedRevision?: number;
 }) {
-  assertSandboxOnlyFeatureAllowed();
+  if (!bankSession()) assertSandboxOnlyFeatureAllowed();
   if (actor.isReadOnlyViewer) throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
   const { tenantId, branchId, appType } = actor;
   return prisma.$transaction(async tx => {
@@ -835,7 +836,7 @@ export async function signOffClosureLimit(actor: OperationalPolicyActor, input: 
 export async function enforceClosureControl(tx: Prisma.TransactionClient, actor: OperationalPolicyActor,
   control: Control | undefined, quoteHash: string, binding: { requestId: string } | { decisionId: string }) {
   if (!control) return;
-  assertSandboxOnlyFeatureAllowed();
+  if (!bankSession()) assertSandboxOnlyFeatureAllowed();
   const { tenantId, branchId, appType } = actor;
   const authority = await resolveNidhiStaffAuthoritiesInTx(tx, actor);
   if (authority.reviewerRole !== 'checker') throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');

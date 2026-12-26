@@ -1,3 +1,9 @@
+import { changeCompanyPolicy, companyPolicyQueue, enforceCompanyPolicy } from '../../lib/nidhi/companyProductPolicy';
+import { COMPANY_PRODUCT_POLICY_FLAG } from '../../lib/nidhi/companyPolicyFlag';
+import { reviewDepositSchemeVersion, saveDepositSchemeDraft, submitDepositSchemeVersion } from '../../lib/nidhi/deposits/schemeBuilder';
+import { postNidhiRecurringReceipt, quoteNidhiRecurringReceipt } from '../../lib/nidhi/deposits/recurring';
+import { applyNidhiDepositAccount, approveNidhiDepositAccount, depositAccountAdmissionIntent, fixedDepositFundingDraft, fundNidhiFixedDeposit } from '../../lib/nidhi/deposits/accounts';
+import { quoteNidhiDeposit } from '../../lib/nidhi/deposits/products';
 import './helpers/apiClient';
 import { grantNidhiFinancialAuthority } from '../../lib/nidhi/authority';
 import { approveOperationalPolicy, proposeOperationalPolicy, revokeOperationalPolicy, listClosureSignoffs, signOffClosureLimit } from '../../lib/nidhi/governanceOperationalPolicies';
@@ -72,45 +78,90 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
     for (const iso of [day, payoffDate]) await ensureNidhiSandboxCoaAndPeriodInTx(tx, tenantId, scope.appType, date(iso));
   });
 
-  // Put reviewed evidence shapes in the disposable schema. These fixtures do not certify a company or archive.
-  const source = await prisma.nidhiRegulatorySourceArtifact.create({ data: {
-    ...companyScope, sourceCode: 'SYNTHETIC-V2-LENDING-FIXTURE', title: 'Synthetic lending fixture',
-    issuer: 'Local test fixture', notificationNumber: 'V2-FIXTURE', sourceClass: 'PRINCIPAL_RULES',
-    originalUrl: sourceRegister[0].url, checksumSha256: sha('synthetic-fixture-source'),
-    verificationState: 'ARCHIVED_BYTES_VERIFIED', reviewState: 'PROFESSIONALLY_REVIEWED',
-    curatorId: makerId, reviewerId: checkerId, reviewedAt: new Date(),
-  } });
-  const relevant = STARTER_STATUTORY_CLAUSES.filter(clause => clause.commands.some(command =>
-    ['sanctionSecuredLoan', 'fundSecuredLoan', 'repayLoan', 'recoverLoan', 'correctFinancialEvent', 'closeDeposit'].includes(command)));
-  const revisions = await Promise.all(relevant.map(clause => prisma.nidhiStatutoryClauseRevision.create({ data: {
-    ...companyScope, revision: 2, clauseCode: clause.clauseCode, legacyGroup: clause.legacyGroup,
-    controlClass: clause.controlClass, executionMode: clause.executionMode, citation: clause.citation,
-    title: clause.title, paraphrase: clause.paraphrase, sourceArtifactId: source.id, sourcePage: clause.sourcePage,
-    effectiveFrom: date(clause.effectiveFrom), effectiveTo: clause.effectiveTo ? date(clause.effectiveTo) : null,
-    applicableCohortsJson: [...clause.applicableCohorts], commandsJson: [...clause.commands],
-    handlerKey: clause.handlerKey, handlerVersion: clause.handlerVersion,
-    parametersJson: JSON.parse(JSON.stringify(clause.parameters)), parameterDigest: sha(JSON.stringify(clause.parameters)),
-    evidenceContractJson: JSON.parse(JSON.stringify(clause.evidenceContract)), reviewStatus: 'PROFESSIONALLY_REVIEWED',
-    curatorId: makerId, reviewerId: checkerId, reviewedAt: new Date(),
-  } })));
-  await prisma.nidhiRegulatoryBundle.create({ data: {
-    ...companyScope, bundleCode: 'V2-LOCAL-PROFESSIONAL-SHAPE', title: 'Synthetic reviewed bundle fixture',
-    legalRegime: baseline.activePol.legalRegime, effectiveFrom: date('2026-01-01'), effectiveTo: date('2027-01-01'),
-    clauseRevisionIdsJson: revisions.map(row => row.id), bundleDigest: sha('synthetic-v2-bundle'),
-    handlerManifestJson: [], reviewStatus: 'PUBLISHED_PROFESSIONAL', curatorId: makerId, reviewerId: checkerId,
-    publisherId: checkerId, reviewedAt: new Date(), publishedAt: new Date(),
-  } });
-  await prisma.nidhiCompanyApplicabilityProfile.create({ data: {
-    ...companyScope, revision: 100, legalName: 'Synthetic Loan Fixture', incorporationDate: date('2017-06-15'),
-    cohort: 'COHORT_2014_2019', declarationStatus: 'DECLARED', gazetteReference: 'SYNTHETIC-TEST-DECLARATION',
-    commencementVerified: true, fitAndProperVerified: true, operatingStatus: 'OPERATING',
-    registeredState: 'Tamil Nadu', registeredDistrict: 'Chennai', threeConsecutiveProfitYears: true,
-    auditedDepositTotal: '4000000.00', auditedStatementDate: date('2026-03-31'), highestOfferedDepositRatePct: '8.00',
-    governanceRecordsJson: { isPublicCompany: true, hasPreferenceShares: false, statutoryFilingsUpToDate: true },
-    isSyntheticTraining: false, effectiveFrom: date('2026-01-01'), effectiveTo: date('2027-01-01'),
-    professionalReviewStatus: 'CS_LEGAL_SIGNED', professionalReviewerRef: checkerId, professionalSignedAt: new Date(),
-    makerId, checkerId, approvedAt: new Date(),
-  } });
+  const internal = process.env.NIDHI_TEST_INTERNAL_PRODUCTS === '1';
+  if (!internal) {
+    // Put reviewed evidence shapes in the disposable schema. These fixtures do not certify a company or archive.
+    const source = await prisma.nidhiRegulatorySourceArtifact.create({ data: {
+      ...companyScope, sourceCode: 'SYNTHETIC-V2-LENDING-FIXTURE', title: 'Synthetic lending fixture',
+      issuer: 'Local test fixture', notificationNumber: 'V2-FIXTURE', sourceClass: 'PRINCIPAL_RULES',
+      originalUrl: sourceRegister[0].url, checksumSha256: sha('synthetic-fixture-source'),
+      verificationState: 'ARCHIVED_BYTES_VERIFIED', reviewState: 'PROFESSIONALLY_REVIEWED',
+      curatorId: makerId, reviewerId: checkerId, reviewedAt: new Date(),
+    } });
+    const relevant = STARTER_STATUTORY_CLAUSES.filter(clause => clause.commands.some(command =>
+      ['sanctionSecuredLoan', 'fundSecuredLoan', 'repayLoan', 'recoverLoan', 'correctFinancialEvent', 'closeDeposit', 'publishDepositProduct'].includes(command)));
+    const revisions = await Promise.all(relevant.map(clause => prisma.nidhiStatutoryClauseRevision.create({ data: {
+      ...companyScope, revision: 2, clauseCode: clause.clauseCode, legacyGroup: clause.legacyGroup,
+      controlClass: clause.controlClass, executionMode: clause.executionMode, citation: clause.citation,
+      title: clause.title, paraphrase: clause.paraphrase, sourceArtifactId: source.id, sourcePage: clause.sourcePage,
+      effectiveFrom: date(clause.effectiveFrom), effectiveTo: clause.effectiveTo ? date(clause.effectiveTo) : null,
+      applicableCohortsJson: [...clause.applicableCohorts], commandsJson: [...clause.commands],
+      handlerKey: clause.handlerKey, handlerVersion: clause.handlerVersion,
+      parametersJson: JSON.parse(JSON.stringify(clause.parameters)), parameterDigest: sha(JSON.stringify(clause.parameters)),
+      evidenceContractJson: JSON.parse(JSON.stringify(clause.evidenceContract)), reviewStatus: 'PROFESSIONALLY_REVIEWED',
+      curatorId: makerId, reviewerId: checkerId, reviewedAt: new Date(),
+    } })));
+    await prisma.nidhiRegulatoryBundle.create({ data: {
+      ...companyScope, bundleCode: 'V2-LOCAL-PROFESSIONAL-SHAPE', title: 'Synthetic reviewed bundle fixture',
+      legalRegime: baseline.activePol.legalRegime, effectiveFrom: date('2026-01-01'), effectiveTo: date('2027-01-01'),
+      clauseRevisionIdsJson: revisions.map(row => row.id), bundleDigest: sha('synthetic-v2-bundle'),
+      handlerManifestJson: [], reviewStatus: 'PUBLISHED_PROFESSIONAL', curatorId: makerId, reviewerId: checkerId,
+      publisherId: checkerId, reviewedAt: new Date(), publishedAt: new Date(),
+    } });
+    await prisma.nidhiCompanyApplicabilityProfile.create({ data: {
+      ...companyScope, revision: 100, legalName: 'Synthetic Loan Fixture', incorporationDate: date('2017-06-15'),
+      cohort: 'COHORT_2014_2019', declarationStatus: 'DECLARED', gazetteReference: 'SYNTHETIC-TEST-DECLARATION',
+      commencementVerified: true, fitAndProperVerified: true, operatingStatus: 'OPERATING',
+      registeredState: 'Tamil Nadu', registeredDistrict: 'Chennai', threeConsecutiveProfitYears: true,
+      auditedDepositTotal: '4000000.00', auditedStatementDate: date('2026-03-31'), highestOfferedDepositRatePct: '8.00',
+      governanceRecordsJson: { isPublicCompany: true, hasPreferenceShares: false, statutoryFilingsUpToDate: true },
+      isSyntheticTraining: false, effectiveFrom: date('2026-01-01'), effectiveTo: date('2027-01-01'),
+      professionalReviewStatus: 'CS_LEGAL_SIGNED', professionalReviewerRef: checkerId, professionalSignedAt: new Date(),
+      makerId, checkerId, approvedAt: new Date(),
+    } });
+  }
+
+  if (!internal) await t.test('Company policies reuse verified evidence and isolate branch, role and revision', async () => {
+    const manager = await prisma.user.create({ data: { ...scope, name: 'Management', username: 'manager',
+      phone:'9871001088', role:'admin', status:'active' } });
+    const management = { ...makerActor, userId: manager.id, role:manager.role };
+    await grantNidhiFinancialAuthority(checkerActor, { targetUserId:manager.id,authorityRole:'management_authority',
+      branchId:brHo.id,reason:'Policy integration test' });
+    const cmd = (actor:typeof makerActor, input:unknown) => prisma.$transaction(tx => changeCompanyPolicy(tx,actor,input,date(day)));
+    const input = { action:'SUBMIT', maximumRate:'10.25',minimumMonths:6,maximumMonths:24,reason:'Annual ceiling' };
+    const key = COMPANY_PRODUCT_POLICY_FLAG;
+    assert.equal(await companyPolicyQueue(prisma,makerActor), null);
+    await prisma.appSetting.create({data:{tenantId,key,value:'1'}});
+    try {
+      for (const product of ['FD','RD','LOAN','FD']) {
+        const id = await cmd(makerActor,{...input,product,minimumMonths:product === 'RD' ? 12 : 6});
+        const endorse = { id,stage:'MANAGEMENT',action:'ENDORSE',reason:'Reviewed terms' };
+        const approve = { id,stage:'CHECKER',action:'APPROVE',reason:'Approved terms' };
+        await assert.rejects(cmd(makerActor,endorse));
+        await assert.rejects(cmd(checkerActor,approve));
+        await assert.rejects(cmd({...management,branchId:brMadurai.id},endorse));
+        await cmd(management,endorse);
+        await assert.rejects(cmd(management,approve));
+        await cmd(checkerActor,approve);
+        await assert.rejects(cmd(checkerActor,approve));
+      }
+      const queue = await companyPolicyQueue(prisma,checkerActor,date(day));
+      assert.equal(queue?.rows.filter(r => r.stage === 'ACTIVE' && r.current).length,3);
+      assert.equal(queue?.rows.filter(r => r.stage === 'SUPERSEDED').length,1);
+      const terms = {minTenureMonths:6,maxTenureMonths:24,annualRatePct:new Prisma.Decimal('10.25')};
+      await enforceCompanyPolicy(prisma,checkerActor,'LOAN',date(day),terms,null,date(day));
+      await assert.rejects(enforceCompanyPolicy(prisma,checkerActor,'LOAN',date(day),
+        {...terms,annualRatePct:new Prisma.Decimal('10.250001')},null,date(day)), /POLICY_LIMIT/);
+      await assert.rejects(enforceCompanyPolicy(prisma,checkerActor,'LOAN',date('2027-01-01'),terms,null,date(day)), /EVIDENCE_STALE/);
+      const id = await cmd(makerActor,{...input,product:'RD',minimumMonths:12});
+      await assert.rejects(prisma.nidhiCompanyProductPolicy.update({where:{...scope,id},data:{maximumRate:'12.00'}}));
+      await assert.rejects(prisma.nidhiCompanyProductPolicy.delete({where:{...scope,id}}));
+      await cmd(management,{id,stage:'MANAGEMENT',action:'REJECT',reason:'Revise limits'});
+      assert.equal(await prisma.nidhiCompanyProductPolicy.count({where:{...scope,product:'RD',stage:'ACTIVE'}}),1);
+    } finally {
+      await prisma.appSetting.delete({where:{tenantId_key:{tenantId,key}}});
+    }
+  });
 
   const policyVersionId = baseline.activePol.id;
   const terms = await proposeNidhiLendingPolicyTerms(makerActor, {
@@ -132,11 +183,15 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
   await reviewCanonicalLoanScheme(makerActor, { schemeVersionId: scheme.id, decision: 'SUBMIT' });
   await assert.rejects(reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: scheme.id, decision: 'APPROVE' }),
     /NIDHI_LOAN_V2_ORIGINATION_DISABLED/);
+  if (internal) {
+    process.env.NIDHI_INTERNAL_PRODUCTS_BRANCH = scope.branchId;
+    t.after(() => { delete process.env.NIDHI_INTERNAL_PRODUCTS_BRANCH; });
+  }
   const income = await prisma.account.create({ data: {
     tenantId, code: 'V2-FIXTURE-INCOME', name: 'V2 fixture loan interest income', normalSide: 'credit', classType: 'income',
   } });
   await prisma.appSetting.createMany({ data: [
-    { tenantId, key: NIDHI_V2_LOAN_ORIGINATION_FLAG, value: '1', group: 'features' },
+    ...(!internal ? [{ tenantId, key: NIDHI_V2_LOAN_ORIGINATION_FLAG, value: '1', group: 'features' }] : []),
     { tenantId, key: NIDHI_V2_LOAN_INTEREST_ACCOUNT, value: income.code, group: 'accounting' },
   ] });
   await reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: scheme.id, decision: 'APPROVE' });
@@ -322,7 +377,8 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
     assert.deepEqual(await previewCanonicalLoanScheme(makerActor, input), ordinary);
   });
 
-  await prisma.appSetting.update({ where: { tenantId_key: { tenantId, key: NIDHI_V2_LOAN_ORIGINATION_FLAG } }, data: { value: '0' } });
+  await prisma.appSetting.upsert({ where: { tenantId_key: { tenantId, key: NIDHI_V2_LOAN_ORIGINATION_FLAG } },
+    create: { tenantId, key: NIDHI_V2_LOAN_ORIGINATION_FLAG, group: 'features', value: '0' }, update: { value: '0' } });
   await assert.rejects(quoteNidhiSecuredLoanFromServer(makerActor, request), /NIDHI_LOAN_V2_ORIGINATION_DISABLED/);
   await reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: scheme.id, decision: 'RETIRE' });
   await assert.rejects(quoteLoanForeclosure(makerActor, { loanId: loan.id, asOfDate: day }), /NIDHI_LOAN_V2_SERVICING_REQUIRED/);
@@ -421,18 +477,24 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
   const interest = interestLines.reduce((total, line) => total.plus(line.credit).minus(line.debit), new Prisma.Decimal(0));
   assert.equal(interest.toFixed(2), '94.84');
 
-  await t.test('V2 amended schedules, signed early closure, and verified death claims reconcile without changing original contracts', async subtest => {
+  await t.test(internal ? 'Local synthetic FD, RD and legacy slab publication, opening, receipt, closure and payout'
+    : 'V2 amended schedules, signed early closure, and verified death claims reconcile without changing original contracts', async subtest => {
     const chart = {
       sourceLabel: 'Reviewed annual rates', sourceRatePct: '8.00', rateInterpretation: 'NOMINAL_ANNUAL_PCT',
       slabMode: 'FINAL_ANNUAL_RATE', boundaryConvention: 'LOWER_INCLUSIVE_UPPER_EXCLUSIVE',
       rows: [{ sourceLabel: '3 to 6 months', fromMonths: 3, toMonths: 6, ratePct: '0.00' },
         { sourceLabel: '6 to 12 months', fromMonths: 6, toMonths: 12, ratePct: '6.00' }],
     };
+    if (internal) {
+      chart.rows = ['2.55', '5.10', '7.65', '8.25'].map((ratePct, i) => ({
+        sourceLabel: String(i), fromMonths: [1, 3, 6, 9][i], toMonths: [3, 6, 9, 12][i], ratePct,
+      }));
+    }
     const elapsedRateSchedule = [{ fromMonths: 0, toMonths: 2, annualRate: '5.00' }, { fromMonths: 6, toMonths: 12, annualRate: '8.00' }];
     const closureRevision = async (depositKind: 'FD' | 'RD') => saveOrSubmitClosurePolicy(makerActor, {
       policyCode: 'v2-company-closure-' + depositKind.toLowerCase(), depositKind, effectiveFrom: day, effectiveTo: '2026-12-31',
       sourceClauseRef: 'WP29-CLAUSE-D-10', monthConvention: 'EXACT_CALENDAR_MONTH',
-      minLockInMonths: 3, noInterestBeforeMonths: 6, penaltyRateReductionPct: '2.00', elapsedRateSchedule, proposalChart: chart,
+      minLockInMonths: 3, noInterestBeforeMonths: 6, penaltyRateReductionPct: '2.00', elapsedRateSchedule: internal ? [{ fromMonths: 6, toMonths: 60, annualRate: '8.00' }] : elapsedRateSchedule, ...(!internal && { proposalChart: chart }),
       priorInterestRecoveryMode: 'OFFSET_FROM_PRINCIPAL_WITH_APPROVAL',
       deceasedClaimPolicy: { exemptFromLockIn: true, requireDeathCertificate: true,
         requireMatchedClaimant: true, defaultInterestBasis: 'ELAPSED_RATE_NO_PENALTY' },
@@ -442,11 +504,11 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
     const rdApproved = await reviewPhase3ClosurePolicy(checkerActor, { closurePolicyId: rdRevision.id, action: 'APPROVE', businessDate: day });
     const approved = await reviewPhase3ClosurePolicy(checkerActor, { closurePolicyId: revision.id, action: 'APPROVE', businessDate: day });
     assert.equal(approved.status, 'ACTIVE');
-    assert.deepEqual(approved.proposalChartJson, chart);
+    if (!internal) assert.deepEqual(approved.proposalChartJson, chart);
     const tax = await prisma.nidhiWithholdingPolicy.create({ data: {
       ...scope, policyCode: 'v2-closure-test-tax', residencyType: 'RESIDENT', legislationRef: 'Synthetic sandbox test',
       statutorySectionRef: 'Synthetic Section 393 fixture', taxYearCode: 'FY_2026_27', caEvidenceRef: 'fixture-ca-reviewed',
-      taxRegime: 'ITA_2025', productScopesJson: ['FD'], status: 'APPROVED', thresholdAmount: 500, ratePct: 10, missingPanRatePct: 20,
+      taxRegime: 'ITA_2025', productScopesJson: internal ? ['FD', 'RD'] : ['FD'], status: 'APPROVED', thresholdAmount: 500, ratePct: 10, missingPanRatePct: 20,
       appliesFrom: date(day), appliesUntil: date('2026-12-31'), evidenceHash: sha('v2-closure-tax'), makerId, checkerId, approvedAt: new Date(),
     } });
     await prisma.customer.update({ where: { id: baseline.mem1.customerId }, data: { pan: 'ABCDE1234F', kycVerifiedAt: date(day) } });
@@ -463,7 +525,7 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
       calendar: { version: 'fixture-calendar', holidays: [], nonWorkingWeekdays: [], maturityShift: 'NONE', contributionHolidays: 'INCLUDE' },
       closurePolicyRef: approved.id, taxPolicyRef: tax.id, disclosureVersionRef: 'fixture-disclosure',
       closureChartDraft: chart, settlementPolicy: { taxTreatment: 'APPROVED_WITHHOLDING_POLICY', evidenceHash: approved.evidenceHash,
-        prematureClosure: { policyMode: 'CLIENT_CUSTOM_SLAB', minLockInMonths: 3, noInterestBeforeMonths: 6,
+        prematureClosure: { policyMode: 'CLIENT_CUSTOM_SLAB', minLockInMonths: internal ? 1 : 3, noInterestBeforeMonths: internal ? 1 : 6,
           penaltyRateReductionPct: '2.00', elapsedRates: chart.rows.map(row => ({ fromMonths: row.fromMonths, toMonths: row.toMonths, annualRate: row.ratePct })) } },
     });
     const version = await prisma.nidhiDepositProductVersion.create({ data: {
@@ -544,7 +606,59 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
     const addLine = (reference: string, iso: string, debit: string, credit: string) => prisma.bankStatementLine.create({
       data: { statementId: bankStatement.id, reference, description: reference, postingDate: date(iso), debit, credit },
     });
-    for (const fixture of [
+    if (internal) await prisma.nidhiMemberNominee.create({ data: {
+      ...scope, memberProfileId: legacy.memberProfileId, scopeType: 'MEMBER', revision: 'internal-nominee',
+      nomineeNumber: 1, nomineeName: 'Training Nominee', relationship: 'Sibling', sharePct: 100,
+      nomineeRef: 'internal-nominee', effectiveFrom: date(day), evidenceHash: sha('internal-nominee'),
+      status: 'VERIFIED', declarationAccepted: true, makerId, checkerId, verifiedAt: date(day),
+    } });
+    async function openInternal(kind: 'FD' | 'RD', code: string) {
+      const disclosure = await prisma.nidhiDisclosureTemplateRevision.create({ data: {
+        ...scope, depositKind: kind, category: 'DISCLOSURES', templateCode: code, title: code, language: 'en',
+        effectiveFrom: date(day), effectiveTo: date('2026-12-31'), bodyMarkdown: code, requiredNoticesJson: [],
+        regulatoryClauseRefsJson: [], mergeFieldsJson: [], evidenceHash: sha(code), makerId, checkerId, approvedAt: new Date(),
+      } });
+      const original = kind === 'FD' ? depositTerms : rdTerms;
+      const legacySlab = code === 'internal-legacy';
+      const saved = await saveDepositSchemeDraft(makerActor, {
+        name: code, code, kind, versionCode: 'v1', effectiveFrom: day, effectiveThrough: '2026-12-30',
+        terms: legacySlab ? {
+          currency: 'INR', minimumMonths: 12, maximumMonths: 12, minimumAmount: '1000', maximumAmount: '100000',
+          rateBands: original.rateBands.map(b => ({ ...b, annualRate: '10.25' })), calculation: 'SIMPLE_ACTUAL_365',
+          contributionFrequency: 'LUMP_SUM', firstContribution: 'OPENING', payoutFrequency: 'MATURITY', rounding: 'HALF_UP',
+          monthEnd: 'CLAMP', calendar: original.calendar, partialContributions: false, earlyContributions: false, lateContributions: false,
+          closurePolicyRef: code, taxPolicyRef: tax.id, disclosureVersionRef: disclosure.id,
+          settlementPolicy: { taxTreatment: 'APPROVED_WITHHOLDING_POLICY', evidenceHash: sha(code), prematureClosure: {
+            policyMode: 'CLIENT_CUSTOM_SLAB', minLockInMonths: 1, noInterestBeforeMonths: 1, penaltyRateReductionPct: '0',
+            elapsedRates: chart.rows.map((row, i) => ({ fromMonths: row.fromMonths + (i ? 1 : 0), toMonths: row.toMonths, annualRate: row.ratePct })),
+          } },
+        } : { ...original, disclosureVersionRef: disclosure.id,
+          rateBands: original.rateBands.map(b => ({ ...b, annualRate: '10.25' })) },
+      });
+      await submitDepositSchemeVersion(makerActor, saved.id);
+      await reviewDepositSchemeVersion(checkerActor, { versionId: saved.id, action: 'APPROVE_AND_PUBLISH', businessDate: day });
+      const input = { openedOn: day, tenureMonths: 12, amount: '10000.00' };
+      const offered = await quoteNidhiDeposit(makerActor, code, input);
+      const application = await applyNidhiDepositAccount(makerActor, { ...input, productCode: code, memberId: legacy.memberProfileId,
+        requestKey: code, quoteHash: offered.quoteHash, evidenceHash: sha(code) });
+      const decision = await approve('openDeposit', application.id, depositAccountAdmissionIntent(makerActor, application));
+      const admitted = await approveNidhiDepositAccount(checkerActor, application.id, decision.id);
+      if (kind === 'FD') {
+        const draft = fixedDepositFundingDraft(admitted);
+        const line = await addLine(draft.sourceRef, day, '0.00', input.amount);
+        const funding = await approve('openDeposit', admitted.id, nidhiPostingIntentRef(makerActor, matrix, draft));
+        await fundNidhiFixedDeposit(checkerActor, matrix, admitted.id, funding.id, line.id);
+      } else {
+        const receipt = { accountId: admitted.id, requestKey: code, valueDate: day, amount: input.amount, mode: 'BRANCH_CASH' as const };
+        const quoted = await quoteNidhiRecurringReceipt(makerActor, receipt);
+        const funding = await approve('acceptDeposit', admitted.id, nidhiPostingIntentRef(makerActor, matrix, quoted.draft));
+        await postNidhiRecurringReceipt(checkerActor, matrix, receipt, funding.id);
+      }
+      return prisma.nidhiDepositAccount.findFirstOrThrow({ where: { ...scope, id: admitted.id, status: 'active' } });
+    }
+    for (const fixture of internal ? ['internal-fd', 'internal-rd', 'internal-legacy'].map(name => ({
+      name, valueDate: payoffDate, accrued: '0.00', expected: '21.66', adjustment: 'accrualIncrease', delta: '21.66', tax: '0.00',
+    })) : [
       { name: 'rd-closure', valueDate: '2026-08-15', accrued: '67.95', expected: '0.00', adjustment: 'accrualReduction', delta: '67.95', tax: '0.00' },
       { name: 'locked-rate-window', valueDate: '2026-08-15', accrued: '67.95', expected: '0.00', adjustment: 'accrualReduction', delta: '67.95', tax: '0.00' },
       { name: 'elapsed-rate-window', valueDate: '2026-11-15', accrued: '0.00', expected: '302.47', adjustment: 'accrualIncrease', delta: '302.47', tax: '0.00' },
@@ -567,28 +681,30 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
       const maturityClaim = fixture.name === 'v2-disputed-maturity' || fixture.name === 'v2-booked-maturity' || bookedTax;
       const taxedSplit = fixture.name === 'v2-disputed-maturity';
       const tenureMonths = maturityClaim ? 1 : 12;
-      const rd = fixture.name === 'rd-closure';
+      const rd = fixture.name === 'rd-closure' || fixture.name === 'internal-rd';
       const contractedVersion = rd ? rdVersion : taxedSplit || bookedTax ? taxedMaturityVersion : maturityClaim ? maturityVersion : extendedDeath ? beneficiaryVersion : death ? deathVersion : recover ? periodicVersion : version;
       const contract = calculateDepositPreview(rd ? rdTerms : taxedSplit || bookedTax ? taxedMaturityTerms : maturityClaim ? maturityTerms : extendedDeath ? beneficiaryTerms : death ? deathTerms : recover ? periodicTerms : depositTerms,
         { openedOn: day, tenureMonths, amount: '10000.00' });
-      const account = await prisma.nidhiDepositAccount.create({ data: {
+      const account = internal ? await openInternal(rd ? 'RD' : 'FD', fixture.name) : await prisma.nidhiDepositAccount.create({ data: {
         ...scope, kind: rd ? 'RD' : 'FD', memberProfileId: bookedTax ? bookedOwner.id : legacy.memberProfileId, shareTermsId: legacy.shareTermsId,
         eligibleShareCount: legacy.eligibleShareCount, nomineeRevision: legacy.nomineeRevision, productVersionId: contractedVersion.id,
         accountNumber: fixture.name, requestKey: fixture.name, openedOn: date(day), maturityDate: date(contract.maturityDate),
         tenureMonths, contractedAmount: '10000.00', annualRate: contract.annualRate, quoteHash: depositQuoteHash(contractedVersion.id, contract),
         evidenceHash: sha(fixture.name), status: 'active', makerId, checkerId, approvedAt: new Date(),
       } });
-      const fundingDraft = { kind: rd ? 'rd_branch_receipt' as const : 'fd_receipt' as const, subjectRef: account.id, sourceRef: `deposit-fund-${fixture.name}`,
-        sequence: 1, businessDate: day, components: { principal: '10000.00' } };
-      const bankCredit = rd ? null : await addLine(fundingDraft.sourceRef, day, '0.00', '10000.00');
-      const fundedDecision = await approve(rd ? 'acceptDeposit' : 'openDeposit', account.id, nidhiPostingIntentRef(makerActor, matrix, fundingDraft));
-      await runNidhiLedgerTransaction(async tx => {
-        const funded = await postNidhiSandboxEventInTx(tx, checkerActor, matrix, {
-          ...fundingDraft, decisionId: fundedDecision.id, settlementLineId: bankCredit?.id,
+      if (!internal) {
+        const fundingDraft = { kind: rd ? 'rd_branch_receipt' as const : 'fd_receipt' as const, subjectRef: account.id, sourceRef: `deposit-fund-${fixture.name}`,
+          sequence: 1, businessDate: day, components: { principal: '10000.00' } };
+        const bankCredit = rd ? null : await addLine(fundingDraft.sourceRef, day, '0.00', '10000.00');
+        const fundedDecision = await approve(rd ? 'acceptDeposit' : 'openDeposit', account.id, nidhiPostingIntentRef(makerActor, matrix, fundingDraft));
+        await runNidhiLedgerTransaction(async tx => {
+          const funded = await postNidhiSandboxEventInTx(tx, checkerActor, matrix, {
+            ...fundingDraft, decisionId: fundedDecision.id, settlementLineId: bankCredit?.id,
+          });
+          await tx.nidhiDepositContribution.create({ data: { ...scope, accountId: account.id, requestKey: fixture.name,
+            amount: '10000.00', valueDate: date(day), eventId: funded.event.id } });
         });
-        await tx.nidhiDepositContribution.create({ data: { ...scope, accountId: account.id, requestKey: fixture.name,
-          amount: '10000.00', valueDate: date(day), eventId: funded.event.id } });
-      });
+      }
       if (maturityClaim) {
         const wasBooked = fixture.name === 'v2-booked-maturity' || bookedTax;
         await subtest.test(bookedTax ? 'An approved tax reallocation preserves all original booked rows and unlocks net payouts'
@@ -1114,7 +1230,7 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
         assert.ok(reconciled.quoteEvidence.reconciledTaxPostings?.some(row => row.taxEventId === taxEvent.id));
         assert.equal((await prisma.nidhiTaxEventLedger.findUniqueOrThrow({ where: { id: taxEvent.id } })).financialEventId, null);
       }
-      if (rd) {
+      if (rd && !internal) {
         await grantNidhiFinancialAuthority(checkerActor, { targetUserId: manager.id, authorityRole: 'management_authority',
           branchId: brHo.id, reason: 'Override authority for synthetic test' });
         const activateOverride = async (verified: boolean) => {
@@ -1159,9 +1275,10 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
         await assert.rejects(quoteV2DepositSettlementPosting(makerActor, original.id, fixture.valueDate), /STALE_QUOTE/);
       }
       const settlement = await quoteNidhiSettlement(makerActor, request);
-      assert.equal(settlement.control?.mandate, rd ? 'management_authority' : 'checker');
-      assert.equal(settlement.overrides.length, rd ? 1 : 0);
-      assert.equal(settlement.comparison?.finalSettlementAmount, settlement.netPayable.toFixed(2));
+      assert.equal(settlement.control?.mandate, rd && !internal ? 'management_authority' : 'checker');
+      assert.equal(settlement.overrides.length, rd && !internal ? 1 : 0);
+      if (internal) assert.equal(settlement.eligibleRate.toFixed(2), '2.55');
+      else assert.equal(settlement.comparison?.finalSettlementAmount, settlement.netPayable.toFixed(2));
       assert.equal(settlement.status, 'QUOTED');
       assert.equal(settlement.grossEarnedInterest.toFixed(2), fixture.expected);
       assert.equal(settlement.taxWithheld.toFixed(2), fixture.tax);
@@ -1174,7 +1291,7 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
       }
       const evidence = await seedPhase2DocumentEvidence(makerActor, account.id, 'v2-preclosure-evidence');
       const approval = await approveWorkflow({ kind: 'approveSettlement', settlementId: settlement.id,
-        ...(!rd && { businessDate: fixture.valueDate }) }, [evidence.id], rd ? { expectedQuoteHash: settlement.quoteHash, amount: settlement.netPayable.toFixed(2) } : undefined);
+        ...(!rd && { businessDate: fixture.valueDate }) }, [evidence.id], rd && !internal ? { expectedQuoteHash: settlement.quoteHash, amount: settlement.netPayable.toFixed(2) } : undefined);
       const liabilityTarget = { kind: 'settlementLiability', settlementId: settlement.id, businessDate: fixture.valueDate, postingKind: 'matured' };
       assert.equal((await previewWorkflow(makerActor, liabilityTarget)).intent.decisionRef, nidhiPostingIntentRef(makerActor, matrix, draft));
       const ledger = await approveWorkflow(liabilityTarget, [evidence.id]);
@@ -1197,7 +1314,7 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
           where: { ...scope, sourceEventId: settlement.id, financialEventId: closed.settlement.liabilityEventId },
         });
         assert.equal(event.taxDeducted.toFixed(2), fixture.tax);
-        assert.equal(event.priorCumulativeGross.toFixed(2), fixture.tax === '0.00' ? '0.00' : '302.47');
+        if (!internal) assert.equal(event.priorCumulativeGross.toFixed(2), fixture.tax === '0.00' ? '0.00' : '302.47');
         const accounting = await prisma.nidhiFinancialEvent.findFirstOrThrow({ where: { ...scope, id: event.financialEventId! },
           include: { journal: { include: { lines: { include: { account: { select: { code: true } } } } } } } });
         const tds = accounting.journal.lines.find(line => line.account.code === matrix.accounts.tds_payable);
@@ -1211,7 +1328,7 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
       const pay = () => settleNidhiMaturityPayout(checkerActor, matrix, {
         businessDate: fixture.valueDate, settlementId: settlement.id, decisionId: paymentDecision.decisionId, settlementLineId: bankDebit.id,
       });
-      if (rd) {
+      if (rd && !internal) {
         const priorTime = Date.now();
         t.mock.timers.setTime(date('2027-01-01').getTime());
         await assert.rejects(settleNidhiMaturityPayout(checkerActor, matrix, {
@@ -1219,8 +1336,13 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
         }), /NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE/);
         t.mock.timers.setTime(priorTime);
       }
+      if (internal) {
+        delete process.env.NIDHI_INTERNAL_PRODUCTS_BRANCH;
+        try { await assert.rejects(pay(), /BLOCKED_NON_COMPLIANT_OVERRIDE/); }
+        finally { process.env.NIDHI_INTERNAL_PRODUCTS_BRANCH = scope.branchId; }
+      }
       const payout = await pay();
-      if (rd) await activate('OPERATIONAL_APPROVAL_LIMITS', { ...limits, requiredDocuments: ['Closure request'] });
+      if (rd && !internal) await activate('OPERATIONAL_APPROVAL_LIMITS', { ...limits, requiredDocuments: ['Closure request'] });
       assert.equal(payout.settlement.status, 'PAID');
       assert.equal((await pay()).replayed, true);
       assert.equal(await prisma.$transaction(tx => computeEffectiveDepositLiabilityInTx(tx, tenantId, scope.appType, date(fixture.valueDate))), before);

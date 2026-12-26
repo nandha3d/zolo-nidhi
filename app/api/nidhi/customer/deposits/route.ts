@@ -1,8 +1,10 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
 import { claimTaxReallocationDecision, claimTaxReallocationList, claimTaxReallocationProposal, decideClaimTaxReallocation,
   listClaimTaxReallocations, submitClaimTaxReallocation } from '@/lib/nidhi/deposits/claimTaxReallocation';
 import { decideLegacyTaxReview, legacyTaxDecision, legacyTaxList, legacyTaxProposal, listLegacyTaxReviews,
   submitLegacyTaxReview } from '@/lib/nidhi/deposits/legacyTaxReview';
 import { z } from 'zod';
+import { internalFdInput, previewInternalFd } from '@/lib/nidhi/deposits/internalFdPreview';
 import { depositSchemePreviewInput, previewDepositScheme } from '@/lib/nidhi/deposits/schemePreview';
 import { legacyPayoutReviewInput, reviewLegacyCompoundPayouts } from '@/lib/nidhi/deposits/legacyPayoutReview';
 import { fail, ok } from '@/lib/api/v1-envelope';
@@ -118,6 +120,7 @@ import { approvedRequestKey, markWorkflowExecuted, resolveDecisionIdForOperation
 import { getNidhiCustomerProfile } from '@/lib/nidhi/edition';
 
 const commandSchema = z.discriminatedUnion('command', [
+  z.object({ command: z.literal('previewInternalFd'), input: internalFdInput }).strict(),
   z.object({ command: z.literal('previewDepositScheme'), input: depositSchemePreviewInput }).strict(),
   z.object({ command: z.literal('listClaimTaxReallocations'), input: claimTaxReallocationList }).strict(),
   z.object({ command: z.literal('submitClaimTaxReallocation'), input: claimTaxReallocationProposal }).strict(),
@@ -525,7 +528,7 @@ const commandSchema = z.discriminatedUnion('command', [
   }).strict(),
 ]);
 
-const READ_COMMANDS = new Set(['listClaimTaxReallocations', 'listLegacyTaxReviews', 'previewDepositScheme', 'reviewLegacyCompoundPayouts', 'quoteDeposit', 'listMaturities', 'getRdScheduleStatus']);
+const READ_COMMANDS = new Set(['listClaimTaxReallocations', 'listLegacyTaxReviews', 'previewInternalFd', 'previewDepositScheme', 'reviewLegacyCompoundPayouts', 'quoteDeposit', 'listMaturities', 'getRdScheduleStatus']);
 const MAKER_COMMANDS = new Set([
   'applyDeposit', 'quoteRdReceipt', 'quoteAccrualCorrection', 'quoteSettlement', 'proposeV2DeathClaim',
   'proposeDepositLimits', 'proposeDepositProduct', 'draftProductFromVersion',
@@ -669,7 +672,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const profile = getNidhiCustomerProfile();
+  const live = bankSession();
+  const profile = live ? {origin: process.env.NIDHI_MANUAL_ORIGIN} : getNidhiCustomerProfile();
   if (!profile) return withNoStore(fail('NIDHI_ROUTE_DISABLED', 404));
   if (
     request.headers.get('origin') !== profile.origin ||
@@ -678,7 +682,8 @@ export async function POST(request: Request) {
     return withNoStore(fail('NIDHI_POLICY_ORIGIN_DENIED', 403));
   }
 
-  const result = await getNidhiCustomerWorkspace(request.headers.get('x-branch-id') ?? undefined);
+  const result = live ? { status:'ready' as const, staff:live.actor,
+    workspace:{isReadOnlyViewer:false,financialAuthority:{ reviewer:live.reviewer }} } : await getNidhiCustomerWorkspace(request.headers.get('x-branch-id') ?? undefined);
   if (result.status === 'unavailable') return withNoStore(fail('NIDHI_ROUTE_DISABLED', 404));
   if (result.status === 'denied') return withNoStore(fail('NIDHI_SCOPE_DENIED', 403));
 
@@ -691,6 +696,7 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  if (live && live.command !== input.command) return withNoStore(fail('NIDHI_SCOPE_DENIED',403));
   const reviewer = result.workspace.financialAuthority.reviewer;
   if (!READ_COMMANDS.has(input.command)) {
     const required =
@@ -704,7 +710,7 @@ export async function POST(request: Request) {
 
   try {
     const actor = result.staff;
-    const { matrix } = buildSandboxLedgerMatrixSummary();
+    const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
 
     if (input.command === 'approveDepositLimits') {
       const decisionId = await resolveDecisionIdForOperation(actor, {
@@ -768,6 +774,7 @@ export async function POST(request: Request) {
       });
       return withNoStore(ok({ id: record.id, versionCode: record.versionCode, approvedAt: record.approvedAt }));
     }
+    if (input.command === 'previewInternalFd') return withNoStore(ok(await previewInternalFd(actor, input.input)));
     if (input.command === 'previewDepositScheme') {
       return withNoStore(ok(await previewDepositScheme(actor, input.input)));
     }
@@ -985,6 +992,10 @@ export async function POST(request: Request) {
         id: settlement.id,
         status: settlement.status,
         quoteHash: settlement.quoteHash,
+        ...(live ? {elapsedMonths:settlement.elapsedMonths,eligibleRate:settlement.eligibleRate.toFixed(6),
+          fundedPrincipal:settlement.fundedPrincipal.toFixed(2),grossEarnedInterest:settlement.grossEarnedInterest.toFixed(2),
+          interestAlreadyPaid:settlement.interestAlreadyPaid.toFixed(2),taxWithheld:settlement.taxWithheld.toFixed(2),
+          excessInterestRecovery:settlement.excessInterestRecovery.toFixed(2),reviewReason:settlement.reviewReason} : {}),
         control: settlement.control, comparison: settlement.comparison, overrides: settlement.overrides,
         netPayable: settlement.netPayable.toFixed(2),
         ...(rest.deathClaimId ? { reviewReason: settlement.reviewReason } : {}),

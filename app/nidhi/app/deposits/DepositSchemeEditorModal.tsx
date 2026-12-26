@@ -1,15 +1,16 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionButton,
+  DataTable,
   InlineNotice,
   ModalDialog,
   StatusBadge,
   StepTimeline,
   type StepTimelineItem,
 } from '@/components/nidhi/ui';
-import type { DepositCommandRunner, DepositCopy, DepositsWorkspaceData } from './depositTypes';
+import { canEditDepositSchemeDraft, type DepositCommandRunner, type DepositCopy, type DepositsWorkspaceData } from './depositTypes';
 
 type ProductVersionRow = DepositsWorkspaceData['productVersions'][number];
 
@@ -84,7 +85,7 @@ export default function DepositSchemeEditorModal({
   runCommand: DepositCommandRunner;
 }) {
   const d = copy.dep;
-  const isEditingDraft = Boolean(seedVersion && !seedVersion.approved);
+  const isEditingDraft = seedVersion !== null && canEditDepositSchemeDraft(seedVersion);
   const [step, setStep] = useState(0);
   const [draftId, setDraftId] = useState(isEditingDraft ? seedVersion?.id : undefined);
   const [commandError, setCommandError] = useState<string>();
@@ -92,7 +93,7 @@ export default function DepositSchemeEditorModal({
   const [schCode, setSchCode] = useState(seedVersion?.code ?? '');
   const [schName, setSchName] = useState(seedVersion?.name ?? '');
   const [schVersionCode, setSchVersionCode] = useState(
-    seedVersion ? (seedVersion.approved ? `${seedVersion.versionCode}-next` : seedVersion.versionCode) : 'v1',
+    seedVersion ? (isEditingDraft ? seedVersion.versionCode : `${seedVersion.versionCode}-next`) : 'v1',
   );
   const [schFrom, setSchFrom] = useState(seedVersion?.effectiveFrom ?? businessDate);
   const [schThrough, setSchThrough] = useState(seedVersion?.effectiveTo ?? '2099-12-31');
@@ -333,6 +334,29 @@ export default function DepositSchemeEditorModal({
         },
       },
     };
+  }
+
+  type Sample = { date: string; endExclusive: string; annualRate: string; interest: string; gross: string };
+  const [sampleDate, setSampleDate] = useState(businessDate);
+  const [samples, setSamples] = useState<{ key: string; rows: Sample[] } | null>(null);
+  const sampleTable = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (samples) sampleTable.current?.scrollIntoView({ block: 'center' });
+  }, [samples]);
+  const sampleInput = {
+    openedOn: sampleDate, amount: previewAmount, tenureMonths: previewMonths,
+    minLockInMonths: schLockIn, noInterestBeforeMonths: schNoIntBefore,
+    monthEnd: schMonthEnd, rounding, boundaries: isV2 ? 'LOWER_INCLUSIVE_UPPER_EXCLUSIVE' : 'INCLUSIVE',
+    rows: schClosureTiers.map(t => ({ fromMonths: t.minMonths, toMonths: t.maxMonths, annualRate: t.annualRate })),
+  };
+  const sampleKey = JSON.stringify(sampleInput);
+  async function previewSlabs() {
+    setCommandError(undefined);
+    setSamples(null);
+    const result = await runCommand({ command: 'previewInternalFd', input: sampleInput }, {
+      silent: true, onError: message => setCommandError(message.includes('NIDHI_DEPOSIT_CLOSURE_RATE_INVALID') ? copy.uiInternalSlabsInvalid : message),
+    });
+    if (result && Array.isArray(result.rows)) setSamples({ key: sampleKey, rows: result.rows });
   }
 
   function previewRequest() {
@@ -578,8 +602,8 @@ export default function DepositSchemeEditorModal({
                   <option value="CLIENT_CUSTOM_SLAB">{copy.uiClosureModeClientCustom}</option>
                 </select>
               </label>
-              <label className="workspace-field"><span>{d.minLockInMonthsLabel}</span><input type="number" min={schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 0 : 3} className="form-control" value={schLockIn} onChange={(e) => setSchLockIn(Number(e.target.value))} /></label>
-              <label className="workspace-field"><span>{d.noInterestBeforeMonthsLabel}</span><input type="number" min={schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 0 : 6} className="form-control" value={schNoIntBefore} onChange={(e) => setSchNoIntBefore(Number(e.target.value))} /></label>
+              <label className="workspace-field"><span>{schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? copy.uiCustomLock : d.minLockInMonthsLabel}</span><input type="number" min={schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 0 : 3} className="form-control" value={schLockIn} onChange={(e) => setSchLockIn(Number(e.target.value))} /></label>
+              <label className="workspace-field"><span>{schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? copy.uiInterestStart : d.noInterestBeforeMonthsLabel}</span><input type="number" min={schPolicyMode === 'CLIENT_CUSTOM_SLAB' ? 0 : 6} className="form-control" value={schNoIntBefore} onChange={(e) => setSchNoIntBefore(Number(e.target.value))} /></label>
               <label className="workspace-field"><span>{d.penaltyReductionPctLabel}</span><input className="form-control" value={schPenaltyPct} onChange={(e) => setSchPenaltyPct(e.target.value)} /></label>
               <label className="workspace-field"><span>{d.maturityInstructionLabel}</span>
                 <select className="form-control" value={schMatInstruction} onChange={(e) => setSchMatInstruction(e.target.value as typeof schMatInstruction)}>
@@ -645,6 +669,7 @@ export default function DepositSchemeEditorModal({
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
                       if (isV2) {
+                        if (schKind === 'FD') { setSchLockIn(1); setSchNoIntBefore(1); }
                         setSourceLabel('Monthly Interest'); setSourceRate('10.25');
                         setRateInterpretation('PENDING_CLIENT_CONFIRMATION'); setSlabMode('PENDING_CLIENT_CONFIRMATION'); setBoundaryConvention('PENDING_CLIENT_CONFIRMATION');
                         setSchClosureTiers([{ minMonths: 1, maxMonths: 3, annualRate: '2.55', sourceLabel: '1 to 3 Months' }, { minMonths: 3, maxMonths: 6, annualRate: '5.10', sourceLabel: '3 to 6 Months' }, { minMonths: 6, maxMonths: 9, annualRate: '7.65', sourceLabel: '6 to 9 Months' }, { minMonths: 9, maxMonths: 12, annualRate: '8.25', sourceLabel: '9 to 12 Months' }]);
@@ -688,6 +713,23 @@ export default function DepositSchemeEditorModal({
                 </tbody>
               </table>
             </div>
+            {schKind === 'FD' && schPolicyMode === 'CLIENT_CUSTOM_SLAB' && <>
+              <InlineNotice tone="info" message={copy.uiInternalSlabsHint} />
+              <div className="nidhi-modal-grid-3">
+                <label className="workspace-field"><span>{d.openingDateLabel}</span><input className="form-control" type="date" value={sampleDate} onChange={e => setSampleDate(e.target.value)} /></label>
+                <label className="workspace-field"><span>{copy.uiPreviewPrincipal}</span><input className="form-control" value={previewAmount} onChange={e => setPreviewAmount(e.target.value)} /></label>
+                <label className="workspace-field"><span>{d.tenureLabel}</span><input className="form-control" type="number" value={previewMonths} onChange={e => setPreviewMonths(Number(e.target.value))} /></label>
+              </div>
+              <ActionButton type="button" disabled={busy} onClick={() => void previewSlabs()}>{copy.uiInternalSlabs}</ActionButton>
+              {samples?.key === sampleKey && <div ref={sampleTable} role="status"><DataTable copy={copy} rows={samples.rows} rowKey={row => row.date}
+                caption={copy.uiInternalSlabs} emptyTitle={copy.uiNoRecordsFound} columns={[
+                  { key: 'date', label: copy.uiPreviewClosureDate, render: row => row.date },
+                  { key: 'end', label: copy.uiUntilExclusive, render: row => row.endExclusive },
+                  { key: 'rate', label: copy.uiFinalAnnualRate, render: row => row.annualRate + '%' },
+                  { key: 'interest', label: copy.uiPreviewInterest, render: row => row.interest },
+                  { key: 'gross', label: copy.uiPreviewGross, render: row => row.gross },
+                ]} /></div>}
+            </>}
           </div>
         )}
 

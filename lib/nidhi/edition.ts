@@ -1,3 +1,4 @@
+export const COMPANY_POLICIES_PATH = '/company-policies';
 export const NIDHI_APP_TYPE = 'microlending';
 export const NIDHI_PRODUCT_NAME = 'NidhiCore Finance';
 export const NIDHI_WORKSPACE_PATH = '/nidhi';
@@ -179,6 +180,10 @@ export function getNidhiEdition(env: NodeJS.ProcessEnv = process.env): NidhiEdit
     return hosted ? { id: hosted.id, environment: hosted.environment, tenantId: hosted.tenantId, origin: hosted.origin } : null;
   }
   const { DEPLOYMENT_EDITION, NIDHI_ENVIRONMENT, NIDHI_TENANT_ID, NIDHI_ORIGIN, DATABASE_URL } = env;
+  // The regular host serves the isolated manual-bank API, never a sandbox edition.
+  if (DEPLOYMENT_EDITION === 'ZOLOFUND' && NIDHI_ENVIRONMENT === 'production' &&
+      env.NODE_ENV === 'production' && env.NIDHI_MANUAL_BANK_OPERATIONS === 'true' &&
+      env.NIDHI_POLICY_ADMIN_TENANT_ID && !NIDHI_TENANT_ID && !NIDHI_ORIGIN && !env.NIDHI_CUSTOMER_WORKSPACE) return null;
   if (DEPLOYMENT_EDITION === undefined || DEPLOYMENT_EDITION === 'ZOLOFUND') {
     if (NIDHI_ENVIRONMENT !== undefined || NIDHI_TENANT_ID !== undefined || NIDHI_ORIGIN !== undefined) {
       configurationError();
@@ -236,6 +241,7 @@ export function getNidhiWorkspaceLandingPath() {
 }
 
 export function isNidhiCustomerHttpRoute(path: string, method: string) {
+  if (path === COMPANY_POLICIES_PATH) return ['GET','HEAD','POST'].includes(method) && Boolean(getNidhiCustomerProfile());
   return ((method === 'GET' || method === 'HEAD') && [
     NIDHI_CUSTOMER_APP_PATH,
     NIDHI_CUSTOMER_MEMBERS_PATH,
@@ -341,6 +347,7 @@ export function isNidhiWebAuthRoute(path: string, method: string): boolean {
 }
 
 export function isNidhiWorkspaceRoute(path: string, method: string): boolean {
+  if (path === COMPANY_POLICIES_PATH) return ['GET','HEAD','POST'].includes(method) && Boolean(getNidhiCustomerProfile());
   if (path === NIDHI_MEMBER_PORTAL_PATH || path === NIDHI_MEMBER_PORTAL_LOGIN_PATH) {
     return (method === 'GET' || method === 'HEAD') && Boolean(getNidhiCustomerProfile());
   }

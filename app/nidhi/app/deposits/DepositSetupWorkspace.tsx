@@ -14,6 +14,7 @@ import { NIDHI_CUSTOMER_LENDING_PATH } from '@/lib/nidhi/edition';
 import DepositPolicyRevisionModal from './DepositPolicyRevisionModal';
 import DepositSchemeEditorModal, { formatDepositCalcMethod, formatDepositPayoutFreq } from './DepositSchemeEditorModal';
 import {
+  canEditDepositSchemeDraft,
   formatDepositInr,
   type DepositCommandRunner,
   type DepositCopy,
@@ -236,7 +237,7 @@ export default function DepositSetupWorkspace({
       render: (v) => (
         <div className="workspace-row-actions">
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => openSchemeModal(v, v.kind === 'RD' ? 'RD' : 'FD')}>
-            {v.approved ? d.cloneAsNewVersionBtn : copy.uiEdit}
+            {canEditDepositSchemeDraft(v) ? copy.uiEdit : d.cloneAsNewVersionBtn}
           </button>
         </div>
       ),

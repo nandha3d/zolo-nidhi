@@ -20,6 +20,12 @@ import {
 import { selectApplicableOverride, type OverrideMatchCandidate } from '@/lib/nidhi/regulatory/policyResolver';
 import { detectClosureStatutoryConflicts } from '@/lib/nidhi/deposits/closureEvidence';
 import {
+  CLOSURE_SLAB_OVERRIDE_CODE,
+  CLOSURE_SLAB_OVERRIDE_SUBJECT,
+  closureSlabChartSchema,
+  pickInclusiveLowerFirstSlab,
+} from '@/lib/nidhi/deposits/closureGovernance';
+import {
   assertSettlementOverrideLiveEligible,
   buildClosureComparisonPreview,
 } from '@/lib/nidhi/deposits/settlement';
@@ -550,4 +556,59 @@ test('Loan foreclosure preview and operational approval limits enforce company p
   );
   assert.equal(overEscalation.authorized, false);
   assert.equal(overEscalation.reason, 'EXCEEDS_ESCALATION_THRESHOLD');
+});
+
+test('Governed preclosure slab override validates FINAL_ANNUAL_PCT and INCLUSIVE_LOWER_FIRST boundaries', () => {
+  assert.equal(CLOSURE_SLAB_OVERRIDE_CODE, 'RULE_13_6_PRECLOSURE_SLAB_CHART');
+  assert.equal(CLOSURE_SLAB_OVERRIDE_SUBJECT, 'STATUTORY_INTEREST_ELIGIBILITY');
+
+  const chart = closureSlabChartSchema.parse({
+    rateInterpretation: 'FINAL_ANNUAL_PCT',
+    boundaryConvention: 'INCLUSIVE_LOWER_FIRST',
+    slabs: [
+      { fromMonths: 1, toMonths: 3, annualRatePct: '2.55' },
+      { fromMonths: 3, toMonths: 6, annualRatePct: '5.10' },
+      { fromMonths: 6, toMonths: 9, annualRatePct: '7.65' },
+      { fromMonths: 9, toMonths: 12, annualRatePct: '8.25' },
+    ],
+  });
+
+  // Month 0 is outside 1-3 (locked when minLockInMonths = 1)
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 0), null);
+  // Inclusive lower-first touching boundaries: 3 -> 1-3, 6 -> 3-6, 9 -> 6-9, 10..12 -> 9-12
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 1)?.annualRatePct, '2.550000');
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 3)?.annualRatePct, '2.550000');
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 4)?.annualRatePct, '5.100000');
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 6)?.annualRatePct, '5.100000');
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 7)?.annualRatePct, '7.650000');
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 9)?.annualRatePct, '7.650000');
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 10)?.annualRatePct, '8.250000');
+  assert.equal(pickInclusiveLowerFirstSlab(chart.slabs, 12)?.annualRatePct, '8.250000');
+
+  // Overlapping interior (1-4 and 3-6) must fail
+  assert.throws(() => closureSlabChartSchema.parse({
+    rateInterpretation: 'FINAL_ANNUAL_PCT',
+    boundaryConvention: 'INCLUSIVE_LOWER_FIRST',
+    slabs: [
+      { fromMonths: 1, toMonths: 4, annualRatePct: '2.55' },
+      { fromMonths: 3, toMonths: 6, annualRatePct: '5.10' },
+    ],
+  }));
+
+  // Inverted range, rate > 100, and wrong conventions must fail
+  assert.throws(() => closureSlabChartSchema.parse({
+    rateInterpretation: 'FINAL_ANNUAL_PCT',
+    boundaryConvention: 'INCLUSIVE_LOWER_FIRST',
+    slabs: [{ fromMonths: 5, toMonths: 3, annualRatePct: '5.00' }],
+  }));
+  assert.throws(() => closureSlabChartSchema.parse({
+    rateInterpretation: 'FINAL_ANNUAL_PCT',
+    boundaryConvention: 'INCLUSIVE_LOWER_FIRST',
+    slabs: [{ fromMonths: 1, toMonths: 3, annualRatePct: '101.00' }],
+  }));
+  assert.throws(() => closureSlabChartSchema.parse({
+    rateInterpretation: 'FLAT_CUMULATIVE',
+    boundaryConvention: 'INCLUSIVE_LOWER_FIRST',
+    slabs: [{ fromMonths: 1, toMonths: 3, annualRatePct: '2.55' }],
+  }));
 });

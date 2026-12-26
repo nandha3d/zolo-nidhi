@@ -581,6 +581,8 @@ export async function POST(request: Request) {
     'checkClosureConflicts',
     'simulateOverrideImpact',
     'getGovernanceDashboard',
+    'reviewClause',
+    'publishBundle',
   ]);
   if (overrideCommands.has(input.command)) {
     if (!result.workspace.capabilities.viewGovernance) {
@@ -684,12 +686,16 @@ export async function POST(request: Request) {
       return withNoStore(ok({ id: created.id, clauseCode: created.clauseCode, revision: created.revision }));
     }
     if (input.command === 'reviewClause') {
-      if (reviewer !== 'checker') return withNoStore(fail('NIDHI_POLICY_CHECKER_REQUIRED', 403));
+      if (input.reviewStatus !== 'PROFESSIONALLY_REVIEWED' && reviewer !== 'checker') {
+        return withNoStore(fail('NIDHI_POLICY_CHECKER_REQUIRED', 403));
+      }
       const updated = await reviewClauseRevision(result.staff, input);
       return withNoStore(ok({ id: updated.id, reviewStatus: updated.reviewStatus }));
     }
     if (input.command === 'publishBundle') {
-      if (reviewer !== 'checker') return withNoStore(fail('NIDHI_POLICY_CHECKER_REQUIRED', 403));
+      if (input.publishMode !== 'PUBLISHED_PROFESSIONAL' && reviewer !== 'checker') {
+        return withNoStore(fail('NIDHI_POLICY_CHECKER_REQUIRED', 403));
+      }
       const bundle = await publishRegulatoryBundle(result.staff, input);
       return withNoStore(ok({ id: bundle.id, bundleCode: bundle.bundleCode, reviewStatus: bundle.reviewStatus }));
     }

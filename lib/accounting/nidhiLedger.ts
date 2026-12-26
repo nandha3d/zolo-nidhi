@@ -1,3 +1,4 @@
+import { bankSession, recheckBankOperation, verifyManualBankLine } from '@/lib/nidhi/execution/manualBank';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -53,6 +54,16 @@ function scope(actor: Actor) {
 }
 
 export async function lockSandboxLedger(tx: Tx, actor: Actor, permission: 'make' | 'evaluate' | 'check' = 'check') {
+  if (bankSession()) {
+    const rows = await tx.$queryRaw<{id:string}[]>`SELECT id FROM tenants
+      WHERE id = ${actor.tenantId} AND status = 'active' AND deleted_at IS NULL FOR UPDATE`;
+    if (rows.length !== 1) throw Error('NIDHI_SCOPE_DENIED');
+    await recheckBankOperation(tx, actor);
+    await assertSandboxPolicyAuthority(tx, actor, permission);
+    const sub = await tx.tenantSubscription.findUnique({where:{tenantId:actor.tenantId}});
+    if (!sub?.premiumAccountingEnabled || sub.status !== 'active') throw Error('NIDHI_LEDGER_PLAN_REQUIRED');
+    return;
+  }
   const edition = getNidhiEdition();
   if (!isNidhiSandboxLedgerWriteAllowed() || !edition || !isNidhiStaffScope(edition, actor) || !actor.branchId) {
     throw new Error('NIDHI_LEDGER_DISABLED');
@@ -84,6 +95,11 @@ export async function requireNidhiSandboxDecision(tx: Tx, actor: Actor, id: stri
     include: { financialEvent: { select: { id: true } } },
   });
   const data = approval.safeParse(decision?.evaluation);
+  const live = bankSession();
+  if (live && (!data.success || !data.data.customerEvidence || data.data.policyVersionId !== live.policyId ||
+      !z.object({ manualReleaseId:z.literal(live.releaseId) }).safeParse(decision?.evaluation).success)) {
+    throw Error('NIDHI_LEDGER_POLICY_REQUIRED');
+  }
   const now = new Date();
   if (!decision || decision.financialEvent || decision.actorId === actor.userId ||
       !data.success || decision.evaluatedAt > now || new Date(data.data.facts.observedAt) > now ||
@@ -222,6 +238,7 @@ async function persistEvent(
     lines: { create: journal.lines.map((line, index) => ({ ...line, lineNo: index + 1 })) },
   }, include: { lines: { select: { id: true, accountId: true } } } });
   if (source.settlementLineId) {
+    await verifyManualBankLine(tx, actor, source.settlementLineId);
     const bankLine = entry.lines.find(({ accountId }) => accountId === input.settlementAccountId);
     if (!bankLine || !cash) throw new Error('NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED');
     const match = await tx.bankStatementLine.updateMany({
@@ -304,6 +321,7 @@ export async function postNidhiSandboxEventInTx(
   const makerId = await requireNidhiSandboxDecision(tx, actor, source.decisionId, subjectRef, plan.command,
     nidhiPostingIntentRef(actor, matrix, input));
   if (plan.requiresBankEvidence !== !!source.settlementLineId) throw new Error('NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED');
+  if (bankSession() && bankSession()?.date !== source.businessDate) throw Error('NIDHI_EXECUTION_DATE_INVALID');
   const date = sandboxLedgerBusinessDay(source.businessDate);
   const periodKey = await openSandboxLedgerPeriod(tx, actor, date);
   if (input.kind === 'branch_transfer_out' || input.kind === 'branch_transfer_in') {
@@ -430,7 +448,7 @@ export const closureTransactionOptions = { timeout: 20_000 } as const;
 
 /** Retries the complete caller-owned transaction. Keep external effects in the outbox. */
 export async function runNidhiLedgerTransaction<T>(work: (tx: Tx) => Promise<T>, options?: { timeout: number }): Promise<T> {
-  if (!isNidhiSandboxLedgerWriteAllowed()) throw new Error('NIDHI_LEDGER_DISABLED');
+  if (!bankSession() && !isNidhiSandboxLedgerWriteAllowed()) throw new Error('NIDHI_LEDGER_DISABLED');
   for (let attempt = 1; ; attempt++) {
     try {
       return await prisma.$transaction(work, { ...options, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });

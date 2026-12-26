@@ -6686,3 +6686,28 @@ model NidhiStatutoryOverride {
   @@index([tenantId, appType, statutoryRuleCode, effectiveFrom], map: "nidhi_stat_override_rule_eff_idx")
   @@map("nidhi_statutory_overrides")
 }
+
+model NidhiCompanyProductPolicy {
+  id             String   @id @default(cuid()) @db.VarChar(128)
+  tenantId       String   @map("tenant_id")
+  appType        String   @map("app_type") @db.VarChar(32)
+  branchId       String   @map("branch_id")
+  product        String   @db.VarChar(8)
+  revision       Int
+  stage          String   @db.VarChar(24)
+  maximumRate    Decimal  @map("maximum_rate") @db.Decimal(9,6)
+  minimumMonths  Int      @map("minimum_months")
+  maximumMonths  Int      @map("maximum_months")
+  evidence       Json
+  makerId        String   @map("maker_id")
+  managementId   String?  @map("management_id")
+  checkerId      String?  @map("checker_id")
+  reason         String   @db.VarChar(500)
+  reviewNote     String?  @map("review_note") @db.VarChar(500)
+  submittedAt    DateTime @default(now()) @map("submitted_at")
+  endorsedAt     DateTime? @map("endorsed_at")
+  decidedAt      DateTime? @map("decided_at")
+
+  @@unique([tenantId, appType, branchId, product, revision], map: "nidhi_company_product_revision")
+  @@map("nidhi_company_product_policies")
+}
