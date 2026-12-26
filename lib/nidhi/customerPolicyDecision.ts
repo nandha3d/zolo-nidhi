@@ -37,7 +37,7 @@ import {
   nidhiSettlementApprovalIntentRef,
   quoteV2DepositSettlementPosting,
   nidhiUnclaimedClaimIntentRef,
-  nidhiUnclaimedClaimSourceRef,
+  nidhiUnclaimedClaimSourceRef, settlementPayoutReference,
 } from './deposits/settlement';
 import { depositMonths } from './deposits/terms';
 import { NIDHI_APP_TYPE } from './edition';
@@ -342,6 +342,7 @@ export const CUSTOMER_POLICY_TARGET_RULES = KIND_COMMAND_META;
 export async function resolveIntentForTarget(
   actor: NidhiPolicyActor,
   target: CustomerDecisionTarget,
+  reviewRequestId?: string,
 ): Promise<{
   command: NidhiCommand; subjectRef: string; decisionRef: string;
   correctionPlan?: { quoteHash: string; phases: string[]; input: NidhiAccrualCorrectionInput };
@@ -588,6 +589,7 @@ export async function resolveIntentForTarget(
     case 'approveSettlement': {
       const settlement = await prisma.nidhiDepositSettlement.findFirstOrThrow({
         where: { id: target.settlementId, ...scope },
+        include: { account: { select: { productVersion: { select: { terms: true } } } } },
       });
       if (settlement.settlementType === 'RENEWAL') {
         if (!target.newProductCode || !target.tenureMonths || !target.newEvidenceHash) {
@@ -616,6 +618,11 @@ export async function resolveIntentForTarget(
             quoted.versionId,
           ),
         };
+      }
+      const terms = settlement.account.productVersion.terms as { calculation?: string } | null;
+      if (reviewRequestId && terms?.calculation === 'DEPOSIT_V2' &&
+          ['MATURITY', 'PREMATURE_CLOSURE'].includes(settlement.settlementType)) {
+        await quoteV2DepositSettlementPosting(actor, settlement.id, settlement.businessDate.toISOString().slice(0, 10), reviewRequestId);
       }
       return {
         command: 'closeDeposit',
@@ -704,7 +711,7 @@ export async function resolveIntentForTarget(
       const kind = unclaimed ? ('unclaimed_maturity_paid' as const) : ('maturity_paid' as const);
       const sourceRef = unclaimed
         ? nidhiUnclaimedClaimSourceRef(settlement.id, nidhiEvidenceHash.parse(target.claimantEvidenceHash))
-        : `settle-pay-${settlement.id}`;
+        : settlementPayoutReference(settlement.id);
       const draft = {
         kind,
         subjectRef: settlement.accountId,
@@ -765,7 +772,7 @@ export async function resolveIntentForTarget(
       };
     }
     case 'loanV2BankPayment': {
-      const quote = await quoteV2LoanPayment(actor, matrix, target.quote, target.settlementLineId);
+      const quote = await quoteV2LoanPayment(actor, matrix, target.quote, target.settlementLineId, reviewRequestId);
       if (!quote.decisionRef || quote.quoteHash !== target.expectedQuoteHash) throw new Error('NIDHI_LOAN_V2_PAYMENT_STALE');
       return { command: 'repayLoan', subjectRef: target.quote.loanId, decisionRef: quote.decisionRef };
     }

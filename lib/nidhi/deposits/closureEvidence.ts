@@ -14,7 +14,7 @@ const elapsedRateSchedule = z.array(z.object({
   annualRate: depositRate,
 }).strict());
 
-const ruleParameters = z.object({
+export const ruleParameters = z.object({
   lockInMonths: z.number().int().nonnegative(),
   zeroInterestUntilMonths: z.number().int().positive(),
   earlyClosureRatePenaltyPct: depositRate,

@@ -1,4 +1,7 @@
 import './helpers/apiClient';
+import { grantNidhiFinancialAuthority } from '../../lib/nidhi/authority';
+import { approveOperationalPolicy, proposeOperationalPolicy, revokeOperationalPolicy, listClosureSignoffs, signOffClosureLimit } from '../../lib/nidhi/governanceOperationalPolicies';
+import * as overrides from '../../lib/nidhi/regulatory/statutoryOverride';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -162,10 +165,67 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
         rules: Object.fromEntries(commandRules[command].map(rule => [rule, 'PASS' as const])) },
     });
   }
-  async function approveWorkflow(target: Record<string, unknown>, evidenceArtifactIds?: string[]) {
+  const manager = await prisma.user.create({ data: { ...scope, role: 'admin', status: 'active',
+    name: 'Delegated manager', username: 'manager_' + tenantId, phone: '9871001099', passwordHash: sha(randomUUID()) } });
+  const managerActor = { ...scope, role: manager.role, userId: manager.id };
+  await grantNidhiFinancialAuthority(checkerActor, { targetUserId: manager.id, authorityRole: 'branch_manager',
+    branchId: brHo.id, approvalLimitAmount: '9500.00', delegationRef: 'BM-01', reason: 'Verify closure limits' });
+  const activate = async (policyType: Parameters<typeof proposeOperationalPolicy>[1]['policyType'], payload: Record<string, unknown>) => {
+    const proposal = await proposeOperationalPolicy(makerActor, { policyType, policyCode: policyType, title: policyType,
+      payload, boardResolutionRef: 'BOARD-01' });
+    return approveOperationalPolicy(checkerActor, proposal.id);
+  };
+  const limits = { branchManagerPrematureClosureLimit: '12000', branchManagerForeclosureLimit: '10000',
+    checkerRoutineLimit: '12000', escalationThreshold: '15000', requiredDocuments: [] };
+  async function approveWorkflow(target: Record<string, unknown>, evidenceArtifactIds?: string[],
+    escalation?: { expectedQuoteHash: string; amount: string }) {
     const submitted = await submitWorkflowRequest(makerActor, {
       target, evidenceArtifactIds, subjectLabel: 'Synthetic V2 financial workflow', reason: 'Verify the bank evidence and scoped approval intent',
     });
+    if (escalation) {
+      const [row] = await listClosureSignoffs(managerActor, [], 'en');
+      assert.equal(row.requestId, submitted.id);
+      assert.equal(row.mandate, 'management_authority');
+      assert.equal(row.amount, escalation.amount);
+      assert.equal(row.expectedQuoteHash, escalation.expectedQuoteHash);
+      const signed = await signOffClosureLimit(managerActor, { ...escalation, requestId: submitted.id });
+      assert.equal(signed.role, 'management_authority');
+    }
+    if (target.kind === 'loanV2BankPayment' && (target.quote as { requestKey: string }).requestKey === 'final-receipt') {
+      const sign = { requestId: submitted.id, expectedQuoteHash: String(target.expectedQuoteHash), amount: '9046.45' };
+      await assert.rejects(reviewWorkflowRequest(checkerActor, {
+        requestId: submitted.id, expectedRevision: submitted.revision, action: 'APPROVE', notes: 'Check missing authorization',
+      }), /NIDHI_GOVERNANCE_PERMISSION_DENIED/);
+      await assert.rejects(signOffClosureLimit(makerActor, sign), /NIDHI_SELF_APPROVAL_PROHIBITED/);
+      await assert.rejects(signOffClosureLimit(managerActor, { ...sign, amount: '9600.00' }), /NIDHI_LOAN_V2_PAYMENT_STALE/);
+      const [pending] = await listClosureSignoffs(managerActor, [], 'en');
+      assert.equal(pending.requestId, submitted.id);
+      assert.equal(pending.mandate, 'branch_manager');
+      assert.equal(pending.expectedQuoteHash, sign.expectedQuoteHash);
+      assert.equal(pending.amount, sign.amount);
+      assert.equal(pending.signedBy, null);
+      assert.ok(submitted.expiresAt);
+      const originalTime = Date.now();
+      try {
+        t.mock.timers.setTime(new Date(submitted.expiresAt).getTime());
+        assert.deepEqual(await listClosureSignoffs(managerActor, [], 'en'), []);
+        await assert.rejects(signOffClosureLimit(managerActor, sign), /NIDHI_OP_POLICY_INVALID_STATE/);
+      } finally {
+        t.mock.timers.setTime(originalTime);
+      }
+      assert.deepEqual(await listClosureSignoffs({ ...managerActor, isReadOnlyViewer: true }, [], 'en'), []);
+      assert.deepEqual(await listClosureSignoffs({ ...managerActor, branchId: brMadurai.id }, [], 'en'), []);
+      assert.deepEqual(await listClosureSignoffs(makerActor, [], 'en'), []);
+      const checkerQueue = () => listClosureSignoffs(checkerActor, [submitted.id], 'en');
+      assert.equal((await checkerQueue())[0].canReview, false);
+      await assert.rejects(signOffClosureLimit(managerActor, { ...sign, expectedRevision: submitted.revision + 1 }),
+        /NIDHI_OP_POLICY_INVALID_STATE/);
+      await signOffClosureLimit(managerActor, { ...sign, expectedRevision: pending.expectedRevision });
+      await assert.rejects(signOffClosureLimit(managerActor, sign), /NIDHI_OP_POLICY_INVALID_STATE/);
+      const [signed] = await checkerQueue();
+      assert.equal(signed.signedBy, manager.username);
+      assert.equal(signed.canReview, true);
+    }
     await reviewWorkflowRequest(checkerActor, {
       requestId: submitted.id, expectedRevision: submitted.revision, action: 'APPROVE', notes: 'Verified synthetic fixture',
     });
@@ -309,11 +369,24 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
   const openReport = await buildAuthoritativeEntityComplianceSnapshot(checkerActor, '2026-06-16', matrix);
   assert.equal(openReport.derivedLoanPrincipalOutstanding, '9000.00');
   assert.equal(openReport.ledgerReconciliation.loanPrincipalDiscrepancy, false);
+  const loanPolicy = { partialPrepaymentAllowed: false, fullForeclosureAllowed: false, minHoldingMonths: 1,
+    foreclosureChargePct: '1.25', accruedInterestMethod: 'ANCHORED_EQUAL_MONTH', penaltyHandling: 'COLLECT_IN_FULL',
+    advancePaymentAdjustment: 'ADJUST_PRINCIPAL_FIRST', approvalHierarchy: 'BRANCH_MANAGER_WITHIN_LIMIT' };
+  await activate('LOAN_FORECLOSURE_POLICY', loanPolicy);
+  await assert.rejects(quoteV2LoanPayment(makerActor, matrix, payoff), /FULL_FORECLOSURE_DISABLED_BY_POLICY/);
+  await assert.rejects(quoteV2LoanPayment(makerActor, matrix, { ...payment,
+    businessDate: payoffDate, requestKey: 'advance-disabled', amount: '8500.00' }), /PARTIAL_PREPAYMENT_DISABLED_BY_POLICY/);
+  const activeLoan = await activate('LOAN_FORECLOSURE_POLICY', { ...loanPolicy, fullForeclosureAllowed: true });
+  const activeLimits = await activate('OPERATIONAL_APPROVAL_LIMITS', limits);
   const { workflowRequestId: payoffWorkflowId, execution: final } = await stagePayment(payoff, true);
   await assert.rejects(executeV2LoanPayment(checkerActor, matrix, { ...final, expectedQuoteHash: stale.quoteHash }), /NIDHI_LOAN_V2_PAYMENT_STALE/);
   const payoffQuote = await quoteV2LoanPayment(makerActor, matrix, payoff);
   assert.deepEqual(payoffQuote.amounts, { principal: '9000.00', interest: '46.45' });
+  assert.equal(payoffQuote.policyPreview?.foreclosureCharge, '112.50');
+  assert.equal(payoffQuote.amount, '9046.45');
+  assert.equal(payoffQuote.control?.mandate, 'branch_manager');
   const closed = await executeV2LoanPayment(checkerActor, matrix, final);
+  await revokeOperationalPolicy(checkerActor, activeLoan.id, 'End payoff fixture');
   await markWorkflowExecuted(checkerActor, { requestId: payoffWorkflowId, policyDecisionId: final.decisionId,
     operationKind: 'loanV2BankPayment', subjectRef: loan.id, financialEventId: closed.eventId });
   assert.equal((await executeV2LoanPayment(checkerActor, matrix, final)).eventId, closed.eventId);
@@ -356,14 +429,17 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
         { sourceLabel: '6 to 12 months', fromMonths: 6, toMonths: 12, ratePct: '6.00' }],
     };
     const elapsedRateSchedule = [{ fromMonths: 0, toMonths: 2, annualRate: '5.00' }, { fromMonths: 6, toMonths: 12, annualRate: '8.00' }];
-    const revision = await saveOrSubmitClosurePolicy(makerActor, {
-      policyCode: 'v2-company-closure', depositKind: 'FD', effectiveFrom: day, effectiveTo: '2026-12-31',
+    const closureRevision = async (depositKind: 'FD' | 'RD') => saveOrSubmitClosurePolicy(makerActor, {
+      policyCode: 'v2-company-closure-' + depositKind.toLowerCase(), depositKind, effectiveFrom: day, effectiveTo: '2026-12-31',
       sourceClauseRef: 'WP29-CLAUSE-D-10', monthConvention: 'EXACT_CALENDAR_MONTH',
       minLockInMonths: 3, noInterestBeforeMonths: 6, penaltyRateReductionPct: '2.00', elapsedRateSchedule, proposalChart: chart,
       priorInterestRecoveryMode: 'OFFSET_FROM_PRINCIPAL_WITH_APPROVAL',
       deceasedClaimPolicy: { exemptFromLockIn: true, requireDeathCertificate: true,
         requireMatchedClaimant: true, defaultInterestBasis: 'ELAPSED_RATE_NO_PENALTY' },
     }, true);
+    const revision = await closureRevision('FD');
+    const rdRevision = await closureRevision('RD');
+    const rdApproved = await reviewPhase3ClosurePolicy(checkerActor, { closurePolicyId: rdRevision.id, action: 'APPROVE', businessDate: day });
     const approved = await reviewPhase3ClosurePolicy(checkerActor, { closurePolicyId: revision.id, action: 'APPROVE', businessDate: day });
     assert.equal(approved.status, 'ACTIVE');
     assert.deepEqual(approved.proposalChartJson, chart);
@@ -395,6 +471,12 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
       versionCode: 'v2-preclosure-fixture', effectiveFrom: date(day), effectiveTo: date('2026-12-31'),
       terms: depositTerms, evidenceHash: sha('fixture-v2-deposit-version'), status: 'ACTIVE', makerId, checkerId, approvedAt: new Date(),
     } });
+    const rdTerms = depositProductTermsV2.parse({ ...depositTerms, kind: 'RD', contributionFrequency: 'MONTHLY',
+      closurePolicyRef: rdApproved.id, settlementPolicy: { ...depositTerms.settlementPolicy, evidenceHash: rdApproved.evidenceHash } });
+    const rdProduct = await prisma.nidhiDepositProduct.create({ data: { ...scope, kind: 'RD', code: 'RD-GOV' } });
+    const rdVersion = await prisma.nidhiDepositProductVersion.create({ data: { ...scope, productId: rdProduct.id,
+      limitsId: version.limitsId, versionCode: 'rd-preclosure', effectiveFrom: version.effectiveFrom, effectiveTo: version.effectiveTo,
+      terms: rdTerms, evidenceHash: sha('rd-preclosure'), status: 'ACTIVE', makerId, checkerId, approvedAt: new Date() } });
     const periodicTerms = depositProductTermsV2.parse({ ...depositTerms, payoutFrequency: 'MONTHLY' });
     const periodicVersion = await prisma.nidhiDepositProductVersion.create({ data: {
       ...scope, productId: version.productId, limitsId: version.limitsId, versionCode: 'v2-periodic-recovery-fixture',
@@ -463,6 +545,7 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
       data: { statementId: bankStatement.id, reference, description: reference, postingDate: date(iso), debit, credit },
     });
     for (const fixture of [
+      { name: 'rd-closure', valueDate: '2026-08-15', accrued: '67.95', expected: '0.00', adjustment: 'accrualReduction', delta: '67.95', tax: '0.00' },
       { name: 'locked-rate-window', valueDate: '2026-08-15', accrued: '67.95', expected: '0.00', adjustment: 'accrualReduction', delta: '67.95', tax: '0.00' },
       { name: 'elapsed-rate-window', valueDate: '2026-11-15', accrued: '0.00', expected: '302.47', adjustment: 'accrualIncrease', delta: '302.47', tax: '0.00' },
       { name: 'cumulative-tax-window', valueDate: '2026-11-15', accrued: '0.00', expected: '302.47', adjustment: 'accrualIncrease', delta: '302.47', tax: '60.49' },
@@ -484,23 +567,24 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
       const maturityClaim = fixture.name === 'v2-disputed-maturity' || fixture.name === 'v2-booked-maturity' || bookedTax;
       const taxedSplit = fixture.name === 'v2-disputed-maturity';
       const tenureMonths = maturityClaim ? 1 : 12;
-      const contractedVersion = taxedSplit || bookedTax ? taxedMaturityVersion : maturityClaim ? maturityVersion : extendedDeath ? beneficiaryVersion : death ? deathVersion : recover ? periodicVersion : version;
-      const contract = calculateDepositPreview(taxedSplit || bookedTax ? taxedMaturityTerms : maturityClaim ? maturityTerms : extendedDeath ? beneficiaryTerms : death ? deathTerms : recover ? periodicTerms : depositTerms,
+      const rd = fixture.name === 'rd-closure';
+      const contractedVersion = rd ? rdVersion : taxedSplit || bookedTax ? taxedMaturityVersion : maturityClaim ? maturityVersion : extendedDeath ? beneficiaryVersion : death ? deathVersion : recover ? periodicVersion : version;
+      const contract = calculateDepositPreview(rd ? rdTerms : taxedSplit || bookedTax ? taxedMaturityTerms : maturityClaim ? maturityTerms : extendedDeath ? beneficiaryTerms : death ? deathTerms : recover ? periodicTerms : depositTerms,
         { openedOn: day, tenureMonths, amount: '10000.00' });
       const account = await prisma.nidhiDepositAccount.create({ data: {
-        ...scope, kind: 'FD', memberProfileId: bookedTax ? bookedOwner.id : legacy.memberProfileId, shareTermsId: legacy.shareTermsId,
+        ...scope, kind: rd ? 'RD' : 'FD', memberProfileId: bookedTax ? bookedOwner.id : legacy.memberProfileId, shareTermsId: legacy.shareTermsId,
         eligibleShareCount: legacy.eligibleShareCount, nomineeRevision: legacy.nomineeRevision, productVersionId: contractedVersion.id,
         accountNumber: fixture.name, requestKey: fixture.name, openedOn: date(day), maturityDate: date(contract.maturityDate),
         tenureMonths, contractedAmount: '10000.00', annualRate: contract.annualRate, quoteHash: depositQuoteHash(contractedVersion.id, contract),
         evidenceHash: sha(fixture.name), status: 'active', makerId, checkerId, approvedAt: new Date(),
       } });
-      const fundingDraft = { kind: 'fd_receipt' as const, subjectRef: account.id, sourceRef: `deposit-fund-${fixture.name}`,
+      const fundingDraft = { kind: rd ? 'rd_branch_receipt' as const : 'fd_receipt' as const, subjectRef: account.id, sourceRef: `deposit-fund-${fixture.name}`,
         sequence: 1, businessDate: day, components: { principal: '10000.00' } };
-      const bankCredit = await addLine(fundingDraft.sourceRef, day, '0.00', '10000.00');
-      const fundedDecision = await approve('openDeposit', account.id, nidhiPostingIntentRef(makerActor, matrix, fundingDraft));
+      const bankCredit = rd ? null : await addLine(fundingDraft.sourceRef, day, '0.00', '10000.00');
+      const fundedDecision = await approve(rd ? 'acceptDeposit' : 'openDeposit', account.id, nidhiPostingIntentRef(makerActor, matrix, fundingDraft));
       await runNidhiLedgerTransaction(async tx => {
         const funded = await postNidhiSandboxEventInTx(tx, checkerActor, matrix, {
-          ...fundingDraft, decisionId: fundedDecision.id, settlementLineId: bankCredit.id,
+          ...fundingDraft, decisionId: fundedDecision.id, settlementLineId: bankCredit?.id,
         });
         await tx.nidhiDepositContribution.create({ data: { ...scope, accountId: account.id, requestKey: fixture.name,
           amount: '10000.00', valueDate: date(day), eventId: funded.event.id } });
@@ -520,6 +604,15 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
           });
           const input = { accountId: account.id, requestKey: 'maturity', settlementType: 'MATURITY' as const,
             requestedDate: payoffDate, businessDate: payoffDate, evidenceHash: sha(fixture.name), policyVersionId };
+          if (wasBooked && !bookedTax) {
+            const maturity = { processingMode: 'MANUAL', settlementInstructions: 'Verify bank debit',
+              renewalInstructions: 'Require consent', outstandingAdjustmentAllowed: false, taxDeductionRequired: false,
+              approvalLimit: '12000', settlementTimelineDays: 5 };
+            await activate('MATURITY_CLOSURE_POLICY', { ...maturity, allowedPaymentMethods: ['INTERNAL_TRANSFER'] });
+            const held = await quoteNidhiSettlement(makerActor, { ...input, requestKey: 'ineligible-bank-transfer' });
+            assert.equal(held.status, 'REVIEW_REQUIRED');
+            await activate('MATURITY_CLOSURE_POLICY', { ...maturity, allowedPaymentMethods: ['BANK_TRANSFER'] });
+          }
           const bookingEvidence = await document(account.id, 'contractual-maturity-reconciliation');
           const book = async (settlement: Awaited<ReturnType<typeof quoteNidhiSettlement>>, day: string, unclaimed: boolean) => {
             const approval = await approveWorkflow({ kind: 'approveSettlement', settlementId: settlement.id, businessDate: day }, [bookingEvidence.id]);
@@ -837,8 +930,16 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
           const settlement = await addLine('bank-economic-payoff', nextDate, '0.00', finalPayoff.amount);
           const accepted = await quoteV2LoanPayment(makerActor, matrix, laterPayoff, settlement.id);
           const approvedPayoff = await approve('repayLoan', fdLoan.id, accepted.decisionRef!);
-          const payment = await executeV2LoanPayment(checkerActor, matrix, { quote: laterPayoff, expectedQuoteHash: finalPayoff.quoteHash,
-            settlementLineId: settlement.id, decisionId: approvedPayoff.id });
+          const unauthorized = { quote: laterPayoff, expectedQuoteHash: finalPayoff.quoteHash,
+            settlementLineId: settlement.id, decisionId: approvedPayoff.id };
+          await assert.rejects(executeV2LoanPayment(checkerActor, matrix, unauthorized), /NIDHI_WORKFLOW_COMPLIANCE_BLOCKED/);
+          assert.equal(await prisma.nidhiFinancialEvent.count({ where: { ...scope, subjectRef: fdLoan.id } }), eventCount);
+          await activate('OPERATIONAL_APPROVAL_LIMITS', limits);
+          await assert.rejects(executeV2LoanPayment(checkerActor, matrix, unauthorized), /NIDHI_LOAN_V2_PAYMENT_STALE/);
+          const fresh = await quoteV2LoanPayment(makerActor, matrix, laterPayoff, settlement.id);
+          const freshDecision = await approve('repayLoan', fdLoan.id, fresh.decisionRef!);
+          const payment = await executeV2LoanPayment(checkerActor, matrix, { ...unauthorized,
+            expectedQuoteHash: fresh.quoteHash, decisionId: freshDecision.id });
           assert.ok(payment.eventId);
           const finalLoan = await prisma.loan.findFirstOrThrow({ where: { ...scope, id: fdLoan.id }, include: { instalments: { orderBy: { instalmentNo: 'asc' } } } });
           assert.equal(finalLoan.outstandingPrincipal?.toFixed(2), '0.00');
@@ -1013,7 +1114,54 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
         assert.ok(reconciled.quoteEvidence.reconciledTaxPostings?.some(row => row.taxEventId === taxEvent.id));
         assert.equal((await prisma.nidhiTaxEventLedger.findUniqueOrThrow({ where: { id: taxEvent.id } })).financialEventId, null);
       }
+      if (rd) {
+        await grantNidhiFinancialAuthority(checkerActor, { targetUserId: manager.id, authorityRole: 'management_authority',
+          branchId: brHo.id, reason: 'Override authority for synthetic test' });
+        const activateOverride = async (verified: boolean) => {
+          const deviation = await overrides.createStatutoryOverrideDraft(makerActor, {
+            overrideCode: 'RD-DEVIATION', scopeType: 'PRODUCT_CATEGORY', scopeTargetRef: 'RD',
+            statutoryRuleCode: 'RULE_13_6_RATE_REDUCTION', statutorySourceRef: 'WP29-CLAUSE-D-10',
+            overrideSubject: 'PREMATURE_CLOSURE_STATUTORY', overrideType: verified ? 'REGULATORY_AMENDMENT' : 'COMPANY_EXCEPTION',
+            legalRegulatoryBasis: verified ? 'Synthetic reviewed amendment' : null,
+            originalStatutoryValue: { penaltyRateReductionPct: '2.00' }, proposedOverrideValue: { penaltyRateReductionPct: '1.00' },
+            reason: 'Verify the settlement compliance hold', businessJustification: 'Synthetic lifecycle test',
+            effectiveFrom: day, effectiveTo: '2027-01-01',
+          });
+          await overrides.submitStatutoryOverride(makerActor, deviation.id);
+          await overrides.recordStatutoryOverrideProfessionalReview(makerActor, {
+            overrideId: deviation.id, slot: 'CS_OR_LEGAL', discipline: 'CS', mode: 'EXTERNAL_UPLOADED_EVIDENCE',
+            reviewerName: 'Synthetic CS', decision: verified ? 'APPROVED' : 'CONDITIONAL', opinionSupportsLegality: verified,
+            summaryNotes: verified ? 'Verified amendment fixture' : 'Internal exception only', evidenceRef: 'TEST-CS', evidenceHash: sha('CS'),
+          });
+          await overrides.approveStatutoryOverrideCompanyAuthority(managerActor, {
+            overrideId: deviation.id, boardResolutionRef: 'TEST-BOARD', authorityEvidenceHash: sha('board'),
+          });
+          await overrides.approveStatutoryOverrideChecker(checkerActor, deviation.id);
+          return overrides.activateStatutoryOverride(checkerActor, deviation.id);
+        };
+        const deviation = await activateOverride(false);
+        const blocked = await quoteNidhiSettlement(makerActor, { ...request, requestKey: 'blocked-deviation' });
+        assert.equal(blocked.status, 'REVIEW_REQUIRED');
+        assert.equal(blocked.comparison?.liveTransactionEligible, false);
+        await assert.rejects(quoteV2DepositSettlementPosting(makerActor, blocked.id, fixture.valueDate), /STALE_QUOTE/);
+        await overrides.revokeStatutoryOverride(checkerActor, deviation.id, 'End exception test');
+        const amendment = await activateOverride(true);
+        const approvedQuote = await quoteNidhiSettlement(makerActor, { ...request, requestKey: 'approved-amendment' });
+        assert.equal(approvedQuote.status, 'QUOTED');
+        assert.equal(approvedQuote.overrides[0].id, amendment.id);
+        assert.equal(approvedQuote.comparison?.complianceStatus, 'VERIFIED_STATUTORY_EXCEPTION');
+        await overrides.revokeStatutoryOverride(checkerActor, amendment.id, 'Verify revocation before posting');
+        await assert.rejects(quoteV2DepositSettlementPosting(makerActor, approvedQuote.id, fixture.valueDate), /STALE_QUOTE/);
+        await activateOverride(true);
+        const original = await quoteNidhiSettlement(makerActor, { ...request, requestKey: 'stale-policy' });
+        assert.equal(original.control?.versions[0].id, activeLimits.id);
+        await activate('OPERATIONAL_APPROVAL_LIMITS', { ...limits, escalationThreshold: '9999.99', requiredDocuments: ['Closure request'] });
+        await assert.rejects(quoteV2DepositSettlementPosting(makerActor, original.id, fixture.valueDate), /STALE_QUOTE/);
+      }
       const settlement = await quoteNidhiSettlement(makerActor, request);
+      assert.equal(settlement.control?.mandate, rd ? 'management_authority' : 'checker');
+      assert.equal(settlement.overrides.length, rd ? 1 : 0);
+      assert.equal(settlement.comparison?.finalSettlementAmount, settlement.netPayable.toFixed(2));
       assert.equal(settlement.status, 'QUOTED');
       assert.equal(settlement.grossEarnedInterest.toFixed(2), fixture.expected);
       assert.equal(settlement.taxWithheld.toFixed(2), fixture.tax);
@@ -1025,10 +1173,16 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
         assert.equal(settlement.excessInterestRecovery.toFixed(2), '67.95');
       }
       const evidence = await seedPhase2DocumentEvidence(makerActor, account.id, 'v2-preclosure-evidence');
-      const approval = await approveWorkflow({ kind: 'approveSettlement', settlementId: settlement.id, businessDate: fixture.valueDate }, [evidence.id]);
+      const approval = await approveWorkflow({ kind: 'approveSettlement', settlementId: settlement.id,
+        ...(!rd && { businessDate: fixture.valueDate }) }, [evidence.id], rd ? { expectedQuoteHash: settlement.quoteHash, amount: settlement.netPayable.toFixed(2) } : undefined);
       const liabilityTarget = { kind: 'settlementLiability', settlementId: settlement.id, businessDate: fixture.valueDate, postingKind: 'matured' };
       assert.equal((await previewWorkflow(makerActor, liabilityTarget)).intent.decisionRef, nidhiPostingIntentRef(makerActor, matrix, draft));
       const ledger = await approveWorkflow(liabilityTarget, [evidence.id]);
+      const reviewed = await previewWorkflow(checkerActor, liabilityTarget);
+      assert.equal(reviewed.activeRequest?.policyDecisionId, ledger.decisionId);
+      assert.equal(reviewed.compliance.summary.missingEvidence, 0);
+      const alternate = await previewWorkflow(checkerActor, { ...liabilityTarget, postingKind: 'unclaimed' });
+      assert.equal(alternate.activeRequest, null);
       const executeClosure = () => runNidhiLedgerTransaction(tx => executeNidhiSettlementInTx(tx, checkerActor, matrix, {
         settlementId: settlement.id, expectedQuoteHash: settlement.quoteHash, businessDate: fixture.valueDate,
         decisionId: ledger.decisionId, approvalDecisionId: approval.decisionId,
@@ -1057,7 +1211,16 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
       const pay = () => settleNidhiMaturityPayout(checkerActor, matrix, {
         businessDate: fixture.valueDate, settlementId: settlement.id, decisionId: paymentDecision.decisionId, settlementLineId: bankDebit.id,
       });
+      if (rd) {
+        const priorTime = Date.now();
+        t.mock.timers.setTime(date('2027-01-01').getTime());
+        await assert.rejects(settleNidhiMaturityPayout(checkerActor, matrix, {
+          businessDate: '2027-01-01', settlementId: settlement.id, decisionId: paymentDecision.decisionId, settlementLineId: bankDebit.id,
+        }), /NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE/);
+        t.mock.timers.setTime(priorTime);
+      }
       const payout = await pay();
+      if (rd) await activate('OPERATIONAL_APPROVAL_LIMITS', { ...limits, requiredDocuments: ['Closure request'] });
       assert.equal(payout.settlement.status, 'PAID');
       assert.equal((await pay()).replayed, true);
       assert.equal(await prisma.$transaction(tx => computeEffectiveDepositLiabilityInTx(tx, tenantId, scope.appType, date(fixture.valueDate))), before);

@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import ClosureQueue, { signoffLabel } from './ClosureQueue';
+import type { ClosureSignoff } from '@/lib/nidhi/governanceOperationalPolicies';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  ActionLink,
   DashboardIllustration,
   ModalDialog,
   FilterBar,
@@ -168,6 +171,7 @@ type WorkflowDetail = {
   returnReason: string | null;
   reviewNotes: string | null;
   remediationPath: string | null;
+  policyEvidenceId?: string | null;
   expiresAt: string | null;
   revisions: WorkflowTimelineItem[];
   artifacts?: WorkflowArtifact[];
@@ -176,7 +180,7 @@ type WorkflowDetail = {
 type InboxTab = 'ALL' | 'MY_TASKS' | 'AWAITING_REVIEW' | 'RETURNED' | 'AUTHORIZED' | 'COMPLETED' | 'EXCEPTIONS';
 
 export default function CustomerApprovalsClient({
-  copy,
+  copy, delegate, signoffs,
   language,
   activeBranchId,
   scopeQuery,
@@ -187,6 +191,8 @@ export default function CustomerApprovalsClient({
   search,
 }: {
   copy: typeof en.nidhi;
+  delegate: boolean;
+  signoffs: ClosureSignoff[];
   language: string;
   activeBranchId: string;
   scopeQuery: string;
@@ -203,6 +209,8 @@ export default function CustomerApprovalsClient({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; message: string }>();
   const [selectedDetail, setSelectedDetail] = useState<WorkflowDetail | null>(null);
+  const selectedSignoff = signoffs.find(row => row.requestId === selectedDetail?.id);
+  const queue = delegate && <ClosureQueue ready={ready} copy={copy} branch={activeBranchId} rows={signoffs.filter(row => row.eligible)} />;
   const [clauseDrawerReqId, setClauseDrawerReqId] = useState<string | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
   const numbers = new Intl.NumberFormat('en-IN');
@@ -353,6 +361,12 @@ export default function CustomerApprovalsClient({
     },
   ];
 
+  if (delegate && !reviewerRole) return <div className="workspace-stack">
+    <PageHeader as="h1" variant="banner" size="sm" title={copy.customerNavApprovals}
+      leading={<DashboardIllustration variant="vault-shield" size="sm" />} />
+    {queue}
+  </div>;
+
   return (
     <div className="workspace-stack">
       <PageHeader
@@ -367,6 +381,7 @@ export default function CustomerApprovalsClient({
 
       {notice && <InlineNotice tone={notice.error ? 'danger' : 'success'} message={notice.message} />}
 
+      {queue}
       <MetricStrip variant="wave-compact" size="sm" items={metrics} ariaLabel={copy.opsQueueSummary} />
 
       <SectionTabs
@@ -443,6 +458,9 @@ export default function CustomerApprovalsClient({
                           status={req.stage}
                           label={localizedStage(copy, req.stage)}
                         />
+                        {signoffs.filter(row => row.requestId === req.id).map(row =>
+                          <StatusBadge key={row.requestId} status={row.mandate} tone={row.signedBy ? 'success' : 'warning'}
+                            label={signoffLabel(copy, row)} />)}
                         <span className="workspace-cell-secondary">{localizedExecution(copy, req.executionStatus)}</span>
                       </div>
                     </td>
@@ -564,6 +582,8 @@ export default function CustomerApprovalsClient({
               )}
             </dl>
 
+            {selectedSignoff && <InlineNotice tone={selectedSignoff.canReview ? 'success' : 'warning'}
+              message={signoffLabel(copy, selectedSignoff)} />}
             <ComplianceCheckPanel
               copy={copy}
               checks={selectedDetail.checksJson}
@@ -597,6 +617,21 @@ export default function CustomerApprovalsClient({
             />
 
             {reviewerRole === 'checker' && ['SUBMITTED', 'IN_REVIEW'].includes(selectedDetail.stage) && (
+              selectedDetail.operationKind === 'publishDepositProduct' && !selectedDetail.policyEvidenceId ? (
+                <div className="workspace-panel nidhi-grid-gap-sm">
+                  <InlineNotice tone="info" message={copy.wp28ReviewInDepositWorkspaceNotice} />
+                  <div className="workspace-form-actions">
+                    <ActionLink
+                      href={`${selectedDetail.remediationPath ?? `${NIDHI_CUSTOMER_DEPOSITS_PATH}?tab=schemes&sub=review`}${(selectedDetail.remediationPath ?? `${NIDHI_CUSTOMER_DEPOSITS_PATH}?tab=schemes&sub=review`).includes('?') ? '&' : '?'}${new URLSearchParams({ branch: activeBranchId, lang: language, workflowRequestId: selectedDetail.id }).toString()}`}
+                      variant="primary-pill"
+                      size="sm"
+                      icon="open_in_new"
+                    >
+                      {copy.wp28OpenWorkspaceBtn}
+                    </ActionLink>
+                  </div>
+                </div>
+              ) : (
               <div className="workspace-panel nidhi-grid-gap-md">
                 {notice?.error && (
                   <InlineNotice tone="danger" message={notice.message} />
@@ -617,7 +652,7 @@ export default function CustomerApprovalsClient({
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={busy || reviewNotes.trim().length < 8}
+                    disabled={busy || reviewNotes.trim().length < 8 || selectedSignoff?.canReview === false}
                     onClick={() => void reviewWorkflow('APPROVE')}
                   >
                     {copy.wp28ApproveAndVerifyBtn}
@@ -640,6 +675,7 @@ export default function CustomerApprovalsClient({
                   </button>
                 </div>
               </div>
+              )
             )}
           </div>
         )}

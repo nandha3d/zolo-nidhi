@@ -261,14 +261,7 @@ export async function previewWorkflow(
 }> {
   const target = rawTarget as CustomerDecisionTarget;
   const intent = await resolveIntentForTarget(actor, target);
-  const compliance = await evaluateWorkflowCompliance(actor, {
-    command: intent.command,
-    subjectRef: intent.subjectRef,
-    targetKind: target.kind,
-    targetPayload: rawTarget,
-    evidenceArtifactIds,
-  });
-
+  const closure = ['approveSettlement', 'settlementLiability', 'maturityPayout', 'loanV2BankPayment'].includes(target.kind);
   const existing = await prisma.nidhiWorkflowRequest.findFirst({
     where: {
       tenantId: actor.tenantId,
@@ -276,7 +269,7 @@ export async function previewWorkflow(
       branchId: actor.branchId,
       operationKind: target.kind,
       subjectRef: intent.subjectRef,
-      ...(target.kind === 'loanV2BankPayment' || target.kind === 'loanV2BankReturn' || (target.kind === 'sanctionLoan' && target.v2)
+      ...(closure || target.kind === 'loanV2BankReturn' || (target.kind === 'sanctionLoan' && target.v2)
         ? { payloadHash: canonicalJsonHash(target) } : {}),
       stage: { notIn: ['CANCELLED', 'EXPIRED'] },
     },
@@ -293,7 +286,19 @@ export async function previewWorkflow(
       makerId: true,
       checkerId: true,
       expiresAt: true,
+      evidenceArtifactIds: true,
     },
+  });
+
+  // Review the evidence actually submitted for this exact target, even on a fresh checker session.
+  const savedEvidence = existing?.evidenceArtifactIds;
+  const lockedEvidence = closure && existing && ['SUBMITTED', 'IN_REVIEW', 'AUTHORIZED'].includes(existing.stage);
+  const compliance = await evaluateWorkflowCompliance(actor, {
+    command: intent.command,
+    subjectRef: intent.subjectRef,
+    targetKind: target.kind,
+    targetPayload: rawTarget,
+    evidenceArtifactIds: lockedEvidence && Array.isArray(savedEvidence) ? savedEvidence.map(String) : evidenceArtifactIds,
   });
 
   return {
@@ -305,7 +310,9 @@ export async function previewWorkflow(
     compliance,
     activeRequest: existing
       ? {
-        ...existing,
+        id: existing.id, stage: existing.stage, revision: existing.revision,
+        policyEvidenceId: existing.policyEvidenceId, policyReviewId: existing.policyReviewId, policyDecisionId: existing.policyDecisionId,
+        returnReason: existing.returnReason, reviewNotes: existing.reviewNotes, makerId: existing.makerId, checkerId: existing.checkerId,
         expiresAt: existing.expiresAt?.toISOString() ?? null,
       }
       : null,
@@ -768,7 +775,7 @@ export async function reviewWorkflowRequest(
     if (canonicalJsonHash(targetPayload) !== request.payloadHash) {
       throw new Error('NIDHI_STALE_APPROVAL_PAYLOAD_MODIFIED');
     }
-    const liveIntent = await resolveIntentForTarget(actor, targetPayload as CustomerDecisionTarget);
+    const liveIntent = await resolveIntentForTarget(actor, targetPayload as CustomerDecisionTarget, request.id);
     liveSubjectRef = liveIntent.subjectRef;
     const liveCompliance = await evaluateWorkflowCompliance(actor, {
       command: liveIntent.command,

@@ -1,7 +1,11 @@
+import { closureTransactionOptions } from '@/lib/accounting/nidhiLedger';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '@/lib/db';
+import { nidhiReference } from './approvalIntent';
+import { assertSandboxOnlyFeatureAllowed } from './execution/router';
+import { overrideBranchFilter } from './regulatory/statutoryOverride';
 import {
   resolveNidhiProfessionalDesignationsInTx,
   resolveNidhiStaffAuthoritiesInTx,
@@ -140,6 +144,46 @@ function parsePolicyRow(value: string): OperationalPolicyRecord | null {
   } catch {
     return null;
   }
+}
+
+/** Category C is company-wide. Never guess between competing active codes. */
+export async function readClosurePoliciesInTx(
+  tx: Prisma.TransactionClient, tenantId: string,
+  operation: 'PREMATURE_CLOSURE' | 'MATURITY' | 'LOAN_FORECLOSURE',
+) {
+  const types: OperationalPolicyType[] = ['OPERATIONAL_APPROVAL_LIMITS'];
+  if (operation === 'MATURITY') types.push('MATURITY_CLOSURE_POLICY');
+  if (operation === 'LOAN_FORECLOSURE') types.push('LOAN_FORECLOSURE_POLICY');
+  const rows = await tx.appSetting.findMany({
+    where: { tenantId, group: OP_POLICY_GROUP, OR: types.map(type => ({ key: { startsWith: 'op_policy:' + type + ':' } })) },
+    select: { key: true, value: true }, orderBy: { key: 'asc' },
+  });
+  const active = new Map<OperationalPolicyType, OperationalPolicyRecord>();
+  for (const row of rows) {
+    const record = parsePolicyRow(row.value);
+    if (!record || record.key !== row.key || !types.includes(record.policyType) ||
+        row.key !== opPolicyKey(record.policyType, record.policyCode, record.versionNumber)) {
+      throw new Error('NIDHI_OP_POLICY_INVALID_STATE');
+    }
+    if (record.status !== 'ACTIVE') continue;
+    if (active.has(record.policyType) || !record.activatedAt || !record.approvedAt || !record.checkerId ||
+        record.checkerId === record.makerId || record.revokedAt) throw new Error('NIDHI_OP_POLICY_INVALID_STATE');
+    const payload = validatePayload(record.policyType, record.payload);
+    const digest = createHash('sha256').update(JSON.stringify({
+      policyType: record.policyType, code: record.policyCode, versionNumber: record.versionNumber, payload,
+    })).digest('hex');
+    if (digest !== record.digest) throw new Error('NIDHI_OP_POLICY_INVALID_STATE');
+    active.set(record.policyType, record);
+  }
+  const limits = active.get('OPERATIONAL_APPROVAL_LIMITS');
+  const maturity = active.get('MATURITY_CLOSURE_POLICY');
+  const loan = active.get('LOAN_FORECLOSURE_POLICY');
+  return {
+    versions: Array.from(active.values(), ({ id, digest, policyType, versionNumber }) => ({ id, digest, policyType, versionNumber })),
+    limits: limits && operationalApprovalLimitsPayloadSchema.parse(limits.payload),
+    maturity: maturity && maturityClosurePolicyPayloadSchema.parse(maturity.payload),
+    loan: loan && loanForeclosurePolicyPayloadSchema.parse(loan.payload),
+  };
 }
 
 export async function listOperationalPolicies(
@@ -505,6 +549,7 @@ export function evaluateOperationalApprovalAuthority(
   amount: string,
 ): { authorized: boolean; escalateToManagement: boolean; effectiveLimit: string; reason: string } {
   const txAmt = new DepositDecimal(amount);
+  if (!txAmt.isFinite() || txAmt.isNegative() || txAmt.decimalPlaces() > 2) throw new Error('NIDHI_OP_POLICY_INVALID_STATE');
   const escalation = new DepositDecimal(limits.escalationThreshold);
 
   if (txAmt.gt(escalation)) {
@@ -532,9 +577,10 @@ export function evaluateOperationalApprovalAuthority(
         ? limits.branchManagerPrematureClosureLimit
         : limits.branchManagerForeclosureLimit,
     );
-    const personalLimit = actor.branchApprovalLimit
-      ? new DepositDecimal(actor.branchApprovalLimit)
-      : policyLimit;
+    if (!actor.branchApprovalLimit) {
+      return { authorized: false, escalateToManagement: true, effectiveLimit: '0.00', reason: 'APPROVAL_ROLE_REQUIRED' };
+    }
+    const personalLimit = new DepositDecimal(actor.branchApprovalLimit);
     const effective = DepositDecimal.min(policyLimit, personalLimit);
     return {
       authorized: txAmt.lte(effective),
@@ -568,8 +614,9 @@ export async function getComplianceGovernanceDashboard(
 
   const [overrides, opSettings] = await Promise.all([
     prisma.nidhiStatutoryOverride.findMany({
-      where: { tenantId: actor.tenantId, appType: actor.appType },
+      where: { tenantId: actor.tenantId, appType: actor.appType, ...overrideBranchFilter(actor.branchId) },
       select: {
+        effectiveFrom: true,
         id: true,
         overrideCode: true,
         workflowStatus: true,
@@ -584,7 +631,9 @@ export async function getComplianceGovernanceDashboard(
     }),
   ]);
 
-  const activeOverrides = overrides.filter((o) => o.workflowStatus === 'ACTIVE');
+  const activeOverrides = overrides.filter((o) => o.workflowStatus === 'ACTIVE' &&
+    o.effectiveFrom.toISOString().slice(0, 10) <= asOfDate &&
+    (!o.effectiveTo || asOfDate < o.effectiveTo.toISOString().slice(0, 10)));
   const expiringSoon = activeOverrides.filter((o) => {
     if (!o.effectiveTo) return false;
     const iso = o.effectiveTo.toISOString().slice(0, 10);
@@ -617,4 +666,191 @@ export async function getComplianceGovernanceDashboard(
     activeOperationalPolicies: opPolicies.filter((p) => p.status === 'ACTIVE').length,
     pendingOperationalPolicies: opPolicies.filter((p) => p.status === 'SUBMITTED').length,
   };
+}
+
+type ClosureOperation = Parameters<typeof readClosurePoliciesInTx>[2];
+type ClosurePolicies = Awaited<ReturnType<typeof readClosurePoliciesInTx>>;
+const signoffAction = 'nidhi_closure_limit_signoff';
+
+function closureMandate(policies: ClosurePolicies, operation: ClosureOperation, amount: string) {
+  const amountDecimal = new DepositDecimal(amount);
+  if (!amountDecimal.isFinite() || amountDecimal.lt(0)) throw new Error('NIDHI_OP_POLICY_INVALID_STATE');
+  const limits = policies.limits;
+  const hierarchy = policies.loan?.approvalHierarchy;
+  const management = hierarchy === 'MANAGEMENT_ESCALATION' ||
+    (policies.maturity && amountDecimal.gt(policies.maturity.approvalLimit)) ||
+    (limits && amountDecimal.gt(limits.escalationThreshold));
+  const checker = !limits || (operation === 'MATURITY' ? amountDecimal.lte(limits.checkerRoutineLimit) :
+    evaluateOperationalApprovalAuthority(limits, { reviewerRole: 'checker', isBranchManager: false, branchApprovalLimit: null },
+      operation, amount).authorized);
+  if (management) return 'management_authority';
+  if (hierarchy === 'BRANCH_MANAGER_WITHIN_LIMIT' || (!checker && operation === 'PREMATURE_CLOSURE')) {
+    if (limits && amountDecimal.lte(operation === 'LOAN_FORECLOSURE'
+      ? limits.branchManagerForeclosureLimit : limits.branchManagerPrematureClosureLimit)) return 'branch_manager';
+    return 'management_authority';
+  }
+  return checker ? 'checker' : 'management_authority';
+}
+
+export function closureControlSnapshot(policies: ClosurePolicies, operation: ClosureOperation, amount: string) {
+  if (!policies.versions.length) return undefined;
+  return {
+    operation, amount, versions: policies.versions, mandate: closureMandate(policies, operation, amount),
+    requiredDocuments: [...new Set([...(policies.limits?.requiredDocuments ?? []), ...(policies.loan?.settlementDocuments ?? [])])],
+    maturity: policies.maturity,
+  };
+}
+
+type Control = NonNullable<ReturnType<typeof closureControlSnapshot>>;
+
+async function delegateRole(tx: Prisma.TransactionClient, actor: OperationalPolicyActor, control: Control) {
+  const auth = await resolveNidhiStaffAuthoritiesInTx(tx, actor);
+  if (auth.isManagementAuthority) return 'management_authority';
+  if (control.mandate === 'branch_manager' && auth.isBranchManager && auth.branchApprovalLimit &&
+      control.operation !== 'MATURITY') {
+    const { limits } = await readClosurePoliciesInTx(tx, actor.tenantId, control.operation);
+    if (limits && evaluateOperationalApprovalAuthority(limits, { ...auth, reviewerRole: null },
+        control.operation, control.amount).authorized) return 'branch_manager';
+  }
+  return null;
+}
+
+function signoffEvidence(request: { policyEvidenceId: string | null; payloadHash: string; evidenceArtifactIds: unknown },
+  quoteHash: string, amount: string) {
+  if (!request.policyEvidenceId) throw new Error('NIDHI_CUSTOMER_EVIDENCE_REQUIRED');
+  return JSON.stringify({ policyEvidenceId: request.policyEvidenceId, payloadHash: request.payloadHash,
+    evidence: request.evidenceArtifactIds, quoteHash, amount });
+}
+
+type ClosureRequest = Prisma.NidhiWorkflowRequestGetPayload<object>;
+const pendingClosure = {
+  stage: { in: ['SUBMITTED', 'IN_REVIEW'] },
+  operationKind: { in: ['approveSettlement', 'loanV2BankPayment'] },
+};
+
+async function closureFacts(tx: Prisma.TransactionClient, actor: OperationalPolicyActor, request: ClosureRequest) {
+  const payload = z.object({ settlementId: z.string().optional(), businessDate: z.string().optional(),
+    expectedQuoteHash: z.string().optional(), quote: z.unknown().optional() }).parse(request.payloadJson);
+  if (request.operationKind === 'approveSettlement') {
+    const { readSettlementForApproval } = await import('./deposits/settlement');
+    const { row, computed } = await readSettlementForApproval(tx, actor,
+      nidhiReference.parse(payload.settlementId), payload.businessDate);
+    if (row.accountId !== request.subjectRef) throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+    return { control: computed.control, quoteHash: row.quoteHash, reference: computed.account.accountNumber };
+  }
+  const { readForeclosureForApproval } = await import('./loanV2Servicing');
+  const { control, quoteHash, reference } = await readForeclosureForApproval(tx, actor, request.subjectRef, payload.quote);
+  if (payload.expectedQuoteHash !== quoteHash) throw new Error('NIDHI_LOAN_V2_PAYMENT_STALE');
+  return { control, quoteHash, reference };
+}
+
+async function activeSigner(tx: Prisma.TransactionClient, actor: OperationalPolicyActor,
+  request: ClosureRequest, control: Control, quoteHash: string) {
+  const { tenantId, appType, branchId } = actor;
+  const approval = await tx.auditLog.findFirst({ where: { tenantId, action: signoffAction,
+    entityType: 'nidhi_workflow_request', entityId: request.id,
+    newValue: signoffEvidence(request, quoteHash, control.amount) }, orderBy: { createdAt: 'desc' } });
+  if (!approval?.userId || approval.userId === request.makerId ||
+      approval.newValue !== signoffEvidence(request, quoteHash, control.amount)) return null;
+  const user = await tx.user.findFirst({ where: { id: approval.userId, tenantId, appType, status: 'active', deletedAt: null },
+    select: { id: true, username: true, branchId: true, role: true } });
+  if (!user || (user.branchId !== branchId && (user.role !== 'superadmin' || !await tx.branch.findFirst({
+    where: { id: branchId, tenantId, superadminId: user.id, status: 'active', deletedAt: null },
+  })))) return null;
+  const role = await delegateRole(tx, { ...actor, userId: user.id, role: user.role }, control);
+  return role ? user : null;
+}
+
+export async function listClosureSignoffs(actor: OperationalPolicyActor, visibleIds: string[], language: string) {
+  if (actor.isReadOnlyViewer || isProductionFinancialExecutionEnabled()) return [];
+  const { tenantId, appType, branchId } = actor;
+  const auth = await resolveNidhiStaffAuthoritiesInTx(prisma, actor);
+  const delegate = auth.isBranchManager || auth.isManagementAuthority;
+  if (!delegate && !visibleIds.length) return [];
+  const requests = await prisma.nidhiWorkflowRequest.findMany({ where: {
+    tenantId, appType, branchId, ...pendingClosure,
+    ...(delegate ? {} : { id: { in: visibleIds } }),
+    OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+  }, orderBy: { createdAt: 'asc' } });
+  const items = [];
+  for (const request of requests) {
+    if (!request.policyEvidenceId || (request.operationKind === 'loanV2BankPayment' &&
+        !z.object({ quote: z.object({ operation: z.literal('FORECLOSURE') }) }).safeParse(request.payloadJson).success)) continue;
+    try {
+      const { control, reference, quoteHash } = await closureFacts(prisma, actor, request);
+      if (!control || control.mandate === 'checker') continue;
+      const eligible = delegate && request.makerId !== actor.userId && !!await delegateRole(prisma, actor, control);
+      if (!eligible && !visibleIds.includes(request.id)) continue;
+      const signer = await activeSigner(prisma, actor, request, control, quoteHash);
+      const maker = await prisma.user.findFirst({ where: { tenantId, appType, id: request.makerId }, select: { username: true } });
+      items.push({ requestId: request.id, reference, maker: maker?.username ?? null,
+        operation: control.operation, mandate: control.mandate, amount: control.amount,
+        documents: control.requiredDocuments, signedBy: signer?.username ?? null,
+        eligible, canReview: !!signer && signer.id !== actor.userId, expectedQuoteHash: quoteHash,
+        expectedRevision: request.revision, expires: request.expiresAt?.toLocaleString(language, { timeZone: 'Asia/Kolkata' }) });
+    } catch (error) {
+      // A stale quote cannot be signed. Keep the remaining requests accessible.
+      if (!(error instanceof z.ZodError) && !(error instanceof Error && error.message.startsWith('NIDHI_'))) throw error;
+    }
+  }
+  return items;
+}
+
+export type ClosureSignoff = Awaited<ReturnType<typeof listClosureSignoffs>>[number];
+
+/** Additional sign-off never substitutes for the independent ledger checker. */
+export async function signOffClosureLimit(actor: OperationalPolicyActor, input: {
+  requestId: string; expectedQuoteHash: string; amount: string; expectedRevision?: number;
+}) {
+  assertSandboxOnlyFeatureAllowed();
+  if (actor.isReadOnlyViewer) throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
+  const { tenantId, branchId, appType } = actor;
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${tenantId} FOR UPDATE`;
+    const request = await tx.nidhiWorkflowRequest.findFirst({ where: {
+      id: input.requestId, tenantId, branchId, appType, ...pendingClosure,
+    } });
+    if (!request) throw new Error('NIDHI_APPROVAL_REQUEST_NOT_FOUND');
+    if (request.makerId === actor.userId) throw new Error('NIDHI_SELF_APPROVAL_PROHIBITED');
+    if ((request.expiresAt && request.expiresAt <= new Date()) ||
+        (input.expectedRevision !== undefined && request.revision !== input.expectedRevision)) {
+      throw new Error('NIDHI_OP_POLICY_INVALID_STATE');
+    }
+    const { control, quoteHash } = await closureFacts(tx, actor, request);
+    const amount = new DepositDecimal(input.amount).toFixed(2);
+    if (input.expectedQuoteHash !== quoteHash || (control && amount !== control.amount)) {
+      throw new Error(request.operationKind === 'approveSettlement' ? 'NIDHI_SETTLEMENT_STALE_QUOTE' : 'NIDHI_LOAN_V2_PAYMENT_STALE');
+    }
+    if (!control || control.mandate === 'checker') throw new Error('NIDHI_OP_POLICY_INVALID_STATE');
+    const role = await delegateRole(tx, actor, control);
+    if (!role) throw new Error('NIDHI_GOVERNANCE_PERMISSION_DENIED:closure.approve');
+    if (await activeSigner(tx, actor, request, control, quoteHash)) throw new Error('NIDHI_OP_POLICY_INVALID_STATE');
+    await tx.auditLog.create({ data: { tenantId, userId: actor.userId, action: signoffAction,
+      entityType: 'nidhi_workflow_request', entityId: request.id,
+      newValue: signoffEvidence(request, input.expectedQuoteHash, amount) } });
+    return { requestId: request.id, role };
+  }, closureTransactionOptions);
+}
+
+export async function enforceClosureControl(tx: Prisma.TransactionClient, actor: OperationalPolicyActor,
+  control: Control | undefined, quoteHash: string, binding: { requestId: string } | { decisionId: string }) {
+  if (!control) return;
+  assertSandboxOnlyFeatureAllowed();
+  const { tenantId, branchId, appType } = actor;
+  const authority = await resolveNidhiStaffAuthoritiesInTx(tx, actor);
+  if (authority.reviewerRole !== 'checker') throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
+  if (!control.requiredDocuments.length && control.mandate === 'checker') return;
+  const request = await tx.nidhiWorkflowRequest.findFirst({ where: { tenantId, branchId, appType,
+    ...('requestId' in binding ? { id: binding.requestId, stage: { in: ['SUBMITTED', 'IN_REVIEW'] } }
+      : { policyDecisionId: binding.decisionId, stage: 'AUTHORIZED' }),
+    operationKind: control.operation === 'LOAN_FORECLOSURE' ? 'loanV2BankPayment' : 'approveSettlement',
+  } });
+  if (!request || request.makerId === actor.userId) throw new Error('NIDHI_WORKFLOW_COMPLIANCE_BLOCKED');
+  const ids = z.array(z.string()).parse(request.evidenceArtifactIds ?? []);
+  if (control.requiredDocuments.length && await tx.nidhiEncryptedEvidence.count({
+    where: { tenantId, branchId, appType, subjectRef: request.subjectRef, id: { in: ids } },
+  }) < control.requiredDocuments.length) throw new Error('NIDHI_WORKFLOW_EVIDENCE_NOT_FOUND');
+  if (control.mandate === 'checker') return;
+  const signer = await activeSigner(tx, actor, request, control, quoteHash);
+  if (!signer || signer.id === actor.userId) throw new Error('NIDHI_GOVERNANCE_PERMISSION_DENIED:closure.approve');
 }

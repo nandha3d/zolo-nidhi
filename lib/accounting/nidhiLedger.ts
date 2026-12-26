@@ -425,12 +425,15 @@ export async function reverseNidhiSandboxEventInTx(
   return { event, replayed: false };
 }
 
+// Closure checks reconstruct the signed quote and verify delegated authority under the tenant lock.
+export const closureTransactionOptions = { timeout: 20_000 } as const;
+
 /** Retries the complete caller-owned transaction. Keep external effects in the outbox. */
-export async function runNidhiLedgerTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+export async function runNidhiLedgerTransaction<T>(work: (tx: Tx) => Promise<T>, options?: { timeout: number }): Promise<T> {
   if (!isNidhiSandboxLedgerWriteAllowed()) throw new Error('NIDHI_LEDGER_DISABLED');
   for (let attempt = 1; ; attempt++) {
     try {
-      return await prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+      return await prisma.$transaction(work, { ...options, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     } catch (error) {
       if (error instanceof NidhiBranchAuthorityRequired) await queueNidhiBranchAuthorityReview(error.request);
       if (attempt === 3 || !(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034') throw error;

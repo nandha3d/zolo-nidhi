@@ -88,6 +88,12 @@ function isLoopback(host: string): boolean {
   return ['localhost', '127.0.0.1', '[::1]'].includes(host);
 }
 
+function isLocalDevOriginHost(host: string, env: NodeJS.ProcessEnv): boolean {
+  if (isLoopback(host)) return true;
+  if (env.NODE_ENV === 'production') return false;
+  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.test$/i.test(host);
+}
+
 function configurationError(): never {
   throw new Error('NIDHI_EDITION_CONFIG_INVALID');
 }
@@ -192,7 +198,7 @@ export function getNidhiEdition(env: NodeJS.ProcessEnv = process.env): NidhiEdit
   } catch {
     configurationError();
   }
-  if (!['http:', 'https:'].includes(origin.protocol) || !isLoopback(origin.hostname) ||
+  if (!['http:', 'https:'].includes(origin.protocol) || !isLocalDevOriginHost(origin.hostname, env) ||
       origin.origin !== NIDHI_ORIGIN || !isLoopback(database.hostname) ||
       database.protocol !== 'mysql:' || !/^\/nidhi_sandbox_[a-z0-9_]+$/.test(database.pathname)) {
     configurationError();

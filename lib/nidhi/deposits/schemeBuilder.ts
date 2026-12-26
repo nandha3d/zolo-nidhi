@@ -311,13 +311,35 @@ export function submitDepositSchemeVersion(actor: Actor, versionId: string) {
         terms: parsedTerms,
       },
     });
-    const workflowChecks = statSubmit.clauseResults.map((clause) => ({
-      ruleId: clause.clauseCode,
-      category: 'STATUTORY',
-      label: clause.title,
+    const effectiveFromIso = version.effectiveFrom.toISOString().slice(0, 10);
+    const observedAtIso = new Date().toISOString();
+    const workflowChecks = statSubmit.clauseResults.map((clause, idx) => ({
+      checkId: `${clause.clauseCode}:${idx}`,
+      ruleCode: /^N(?:0[1-9]|1[0-3])$/.test(clause.legacyGroup) ? clause.legacyGroup : 'N01',
+      titleKey: clause.title,
       status: mapClauseStatusToWorkflowStatus(clause.status),
-      detail: clause.observed || clause.formulaTrace || clause.status,
-      sourceRef: clause.citation || null,
+      severity: clause.severity,
+      sourceType: 'MACHINE',
+      sourceRef: clause.citation || clause.sourceCode,
+      observedAt: observedAtIso,
+      businessDate: effectiveFromIso,
+      expected: clause.expected,
+      observed: clause.observed || clause.formulaTrace || clause.status,
+      evidenceIds: clause.evidenceIds,
+      reviewRequired: clause.reviewRequired,
+      messageKey: clause.messageKey,
+      remediationPath: clause.remediationPath ?? `/nidhi/app/deposits?tab=schemes&sub=review&versionId=${encodeURIComponent(version.id)}`,
+      policyVersionId: statSubmit.policyVersionId ?? null,
+      validUntil: null,
+      clauseCode: clause.clauseCode,
+      controlClass: clause.controlClass,
+      citation: clause.citation,
+      sourceCode: clause.sourceCode,
+      sourcePage: clause.sourcePage,
+      formulaTrace: clause.formulaTrace,
+      applicable: clause.applicable,
+      applicabilityReason: clause.applicabilityReason,
+      unit: clause.unit,
     }));
 
     const workflow = await tx.nidhiWorkflowRequest.create({

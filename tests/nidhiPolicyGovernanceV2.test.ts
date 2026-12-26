@@ -243,6 +243,17 @@ test('Override workflow state machine and compliance status stay separated', () 
   assert.equal(areRequiredProfessionalReviewsComplete(['CS_OR_LEGAL', 'CA'], [validCsReview]).complete, false);
   assert.equal(areRequiredProfessionalReviewsComplete(['CS_OR_LEGAL'], [validCsReview]).complete, true);
 
+  for (const slots of [[], ['CS_OR_LEGAL']] as const) {
+    assert.equal(evaluateOverrideComplianceStatus({
+      overrideType: 'REGULATORY_AMENDMENT', workflowStatus: 'ACTIVE',
+      requiredSlots: [...slots], recordedReviews: [{ ...validCsReview, decision: 'CONDITIONAL' }],
+      legalRegulatoryBasis: 'Gazette', effectiveFrom: '2026-01-01', effectiveTo: null, asOfDate: '2026-06-15',
+    }).liveTransactionEligible, false);
+  }
+  assert.throws(() => assertSettlementOverrideLiveEligible({
+    workflowStatus: 'ACTIVE', complianceStatus: 'NON_COMPLIANT_DEVIATION', liveTransactionEligible: true,
+  }), /NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE/);
+
   const companyException = evaluateOverrideComplianceStatus({
     overrideType: 'COMPANY_EXCEPTION',
     workflowStatus: 'ACTIVE',
@@ -393,6 +404,15 @@ test('Policy resolver enforces tenant isolation, expiration, revocation, and sco
     '2026-06-15',
   );
   assert.equal(pickedBranch?.id, 'o2');
+
+  const scope = { tenantId: base.tenantId, appType: base.appType, branchId: 'branch-1', productCategory: 'FD' };
+  for (const restricted of [
+    { ...branchOverride, scopeTargetRef: 'branch-2' },
+    { ...base, applicableBranchesJson: ['branch-2'] },
+    { ...base, applicableProductTypesJson: ['RD'] },
+  ]) {
+    assert.equal(selectApplicableOverride([restricted], scope, base.statutoryRuleCode, '2026-06-15'), null);
+  }
 
   const pickedExpired = selectApplicableOverride(
     [base, branchOverride],

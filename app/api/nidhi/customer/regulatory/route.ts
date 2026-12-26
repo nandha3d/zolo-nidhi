@@ -48,6 +48,7 @@ import {
   authorityApprovalInputSchema,
   cancelStatutoryOverride,
   createOverrideInputSchema,
+  overridePatchSchema,
   createStatutoryOverrideDraft,
   listStatutoryOverrides,
   OVERRIDE_SCOPE_TYPES,
@@ -272,7 +273,7 @@ const commandSchema = z.discriminatedUnion('command', [
   z.object({
     command: z.literal('updateOverrideDraft'),
     overrideId: nidhiReference,
-    patch: z.record(z.string(), z.unknown()),
+    patch: overridePatchSchema,
   }).strict(),
   z.object({
     command: z.literal('submitOverride'),
@@ -565,7 +566,27 @@ export async function POST(request: Request) {
     'submitSourceForReview',
     'publishSourceVersion',
   ]);
-  if (!allRoleCommands.has(input.command) && !reviewer) {
+  const overrideCommands = new Set([
+    'listOverrides',
+    'createOverride',
+    'updateOverrideDraft',
+    'submitOverride',
+    'recordOverrideProfessionalReview',
+    'approveOverrideCompanyAuthority',
+    'approveOverrideChecker',
+    'activateOverride',
+    'rejectOverride',
+    'revokeOverride',
+    'cancelOverride',
+    'checkClosureConflicts',
+    'simulateOverrideImpact',
+    'getGovernanceDashboard',
+  ]);
+  if (overrideCommands.has(input.command)) {
+    if (!result.workspace.capabilities.viewGovernance) {
+      return withNoStore(fail('NIDHI_POLICY_AUTHORITY_DENIED', 403));
+    }
+  } else if (!allRoleCommands.has(input.command) && !reviewer) {
     return withNoStore(fail('NIDHI_POLICY_AUTHORITY_DENIED', 403));
   }
 
@@ -749,7 +770,7 @@ export async function POST(request: Request) {
       const updated = await updateStatutoryOverrideDraft(
         { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
         input.overrideId,
-        input.patch as Parameters<typeof updateStatutoryOverrideDraft>[2],
+        input.patch,
       );
       return withNoStore(ok({ override: updated }));
     }
@@ -788,7 +809,6 @@ export async function POST(request: Request) {
       const updated = await activateStatutoryOverride(
         { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
         input.overrideId,
-        input.asOfDate,
       );
       return withNoStore(ok({ override: updated }));
     }

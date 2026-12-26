@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { NIDHI_APP_TYPE } from '@/lib/nidhi/edition';
-import { resolveEffectivePolicyContextInTx } from './effectiveContext';
+import { parseBusinessDateUtc, resolveEffectivePolicyContextInTx } from './effectiveContext';
 import {
   evaluateOverrideComplianceStatus,
   type ProfessionalReviewEvidenceEntry,
@@ -45,6 +45,8 @@ export type ResolvedGovernancePolicy = {
     workflowStatus: StatutoryOverrideWorkflowStatus;
     complianceStatus: StatutoryOverrideComplianceStatus;
     overrideValue: unknown;
+    originalValue: unknown;
+    subject: string | undefined;
   } | null;
   configurationApproved: boolean;
   simulationEligible: boolean;
@@ -64,6 +66,9 @@ export type OverrideMatchCandidate = {
   scopeTargetRef: string | null;
   statutoryRuleCode: string;
   overrideType: string;
+  overrideSubject?: string;
+  applicableBranchesJson?: unknown;
+  applicableProductTypesJson?: unknown;
   originalStatutoryValueJson: unknown;
   proposedOverrideValueJson: unknown;
   legalRegulatoryBasis: string | null;
@@ -101,12 +106,19 @@ export function selectApplicableOverride(
     if (valueDate < fromIso) return false;
     if (toIso !== null && valueDate >= toIso) return false;
 
+    if (row.branchId && row.branchId !== scope.branchId) return false;
+    for (const [limits, value] of [
+      [row.applicableBranchesJson, scope.branchId],
+      [row.applicableProductTypesJson, scope.productCategory],
+    ] as const) {
+      if (limits != null && (!Array.isArray(limits) || (limits.length && (!value || !limits.includes(value))))) return false;
+    }
     const st = row.scopeType as StatutoryOverrideScopeType;
     if (st === 'COMPANY') return true;
     if (st === 'POLICY_VERSION') return Boolean(scope.policyVersionId && row.scopeTargetRef === scope.policyVersionId);
     if (st === 'PRODUCT_CATEGORY') return Boolean(scope.productCategory && row.scopeTargetRef === scope.productCategory);
     if (st === 'PRODUCT') return Boolean(scope.productId && row.scopeTargetRef === scope.productId);
-    if (st === 'BRANCH') return Boolean(scope.branchId && (row.scopeTargetRef === scope.branchId || row.branchId === scope.branchId));
+    if (st === 'BRANCH') return Boolean(scope.branchId && (row.scopeTargetRef ?? row.branchId) === scope.branchId);
     if (st === 'TRANSACTION') return Boolean(scope.transactionId && row.scopeTargetRef === scope.transactionId);
     return false;
   });
@@ -165,20 +177,28 @@ export async function resolveGovernancePolicyInTx(
   );
   auditTrace.push(`EFFECTIVE_CONTEXT:${effectiveCtx.effectiveStatus}:${effectiveCtx.operationalEligibility}`);
 
+  const policyVersionId = scope.policyVersionId ?? effectiveCtx.policy?.id ?? null;
+  const valueDate = parseBusinessDateUtc(input.valueDate);
+  const approved = effectiveCtx.effectiveStatus === 'ACTIVE' && policyVersionId === effectiveCtx.policy?.id;
+  const professional = approved && effectiveCtx.operationalEligibility === 'ELIGIBLE_PROFESSIONAL';
+  const simulationEligible = professional || (approved && effectiveCtx.operationalEligibility === 'ELIGIBLE_SANDBOX_SIMULATION');
+  const liveEligible = professional && input.mode === 'PROFESSIONAL' && input.contractualTermsPreserved !== false;
+
   const overrides = await db.nidhiStatutoryOverride.findMany({
     where: {
       tenantId: scope.tenantId,
       appType,
       statutoryRuleCode: input.statutoryRuleCode,
       workflowStatus: 'ACTIVE',
+      effectiveFrom: { lte: valueDate },
+      OR: [{ effectiveTo: null }, { effectiveTo: { gt: valueDate } }],
     },
-    orderBy: [{ effectiveFrom: 'desc' }, { versionNumber: 'desc' }],
-    take: 50,
+    orderBy: [{ effectiveFrom: 'desc' }, { versionNumber: 'desc' }, { id: 'asc' }],
   });
 
   const matched = selectApplicableOverride(
     overrides,
-    { ...scope, appType },
+    { ...scope, appType, policyVersionId },
     input.statutoryRuleCode,
     input.valueDate,
   );
@@ -190,15 +210,13 @@ export async function resolveGovernancePolicyInTx(
       statutoryRuleCode: input.statutoryRuleCode,
       originalStatutoryValue: input.originalStatutoryValue,
       effectiveValue: input.companyPolicyValue ?? input.originalStatutoryValue,
-      companyPolicyVersionId: scope.policyVersionId ?? effectiveCtx.policy?.id ?? null,
+      companyPolicyVersionId: policyVersionId,
       productVersionId: scope.productId ?? null,
       contractualTermsPreserved: input.contractualTermsPreserved ?? true,
       appliedOverride: null,
-      configurationApproved: effectiveCtx.effectiveStatus === 'ACTIVE',
-      simulationEligible: effectiveCtx.effectiveStatus === 'ACTIVE',
-      liveTransactionEligible:
-        effectiveCtx.operationalEligibility === 'ELIGIBLE_PROFESSIONAL' ||
-        effectiveCtx.operationalEligibility === 'ELIGIBLE_SANDBOX_SIMULATION',
+      configurationApproved: approved,
+      simulationEligible,
+      liveTransactionEligible: liveEligible,
       complianceStatus: 'COMPLIANT',
       auditTrace,
     };
@@ -228,7 +246,7 @@ export async function resolveGovernancePolicyInTx(
     statutoryRuleCode: input.statutoryRuleCode,
     originalStatutoryValue: input.originalStatutoryValue,
     effectiveValue: matched.proposedOverrideValueJson,
-    companyPolicyVersionId: scope.policyVersionId ?? effectiveCtx.policy?.id ?? null,
+    companyPolicyVersionId: policyVersionId,
     productVersionId: scope.productId ?? null,
     contractualTermsPreserved: input.contractualTermsPreserved ?? true,
     appliedOverride: {
@@ -243,10 +261,12 @@ export async function resolveGovernancePolicyInTx(
       workflowStatus: matched.workflowStatus as StatutoryOverrideWorkflowStatus,
       complianceStatus: compliance.complianceStatus,
       overrideValue: matched.proposedOverrideValueJson,
+      originalValue: matched.originalStatutoryValueJson,
+      subject: matched.overrideSubject,
     },
-    configurationApproved: true,
-    simulationEligible: compliance.simulationEligible,
-    liveTransactionEligible: compliance.liveTransactionEligible,
+    configurationApproved: approved,
+    simulationEligible: simulationEligible && compliance.simulationEligible,
+    liveTransactionEligible: liveEligible && compliance.liveTransactionEligible,
     complianceStatus: compliance.complianceStatus,
     auditTrace,
   };

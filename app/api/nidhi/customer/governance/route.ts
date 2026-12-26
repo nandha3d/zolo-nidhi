@@ -76,6 +76,7 @@ import {
   listOperationalPolicies,
   OPERATIONAL_POLICY_TYPES,
   proposeOperationalPolicy,
+  signOffClosureLimit,
   rejectOperationalPolicy,
   revokeOperationalPolicy,
 } from '@/lib/nidhi/governanceOperationalPolicies';
@@ -318,6 +319,11 @@ const commandSchema = z.discriminatedUnion('command', [
   z.object({
     command: z.literal('listOperationalPolicies'),
     policyType: z.enum(OPERATIONAL_POLICY_TYPES).optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('signOffClosureLimit'),
+    expectedRevision: z.number().int().positive().optional(),
+    requestId: nidhiReference, expectedQuoteHash: nidhiEvidenceHash, amount: nidhiMoney,
   }).strict(),
   z.object({
     command: z.literal('proposeOperationalPolicy'),
@@ -865,6 +871,11 @@ export async function POST(request: Request) {
       );
       return withNoStore(ok({ policies, policyTypes: OPERATIONAL_POLICY_TYPES }));
     }
+    if (input.command === 'signOffClosureLimit') {
+      return withNoStore(ok(await signOffClosureLimit(
+        { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer }, input,
+      )));
+    }
     if (input.command === 'proposeOperationalPolicy') {
       const policy = await proposeOperationalPolicy(
         { ...result.staff, isReadOnlyViewer: result.workspace.isReadOnlyViewer },
@@ -920,6 +931,9 @@ export async function POST(request: Request) {
     const approved = await approveNidhiStatutoryInput(result.staff, input.statutoryInputId, statutoryEvidenceHash);
     return withNoStore(ok({ id: approved.id, approvedAt: approved.approvedAt }));
   } catch (err) {
+    if (parsed.data.command === 'signOffClosureLimit' && (!(err instanceof Error) || !err.message.startsWith('NIDHI_'))) {
+      return withNoStore(fail('NIDHI_GOVERNANCE_COMMAND_FAILED', 500));
+    }
     const code = err instanceof Error ? err.message : 'NIDHI_GOVERNANCE_COMMAND_FAILED';
     if (['NIDHI_APPROVAL_ALREADY_DECIDED', 'NIDHI_STALE_APPROVAL_PAYLOAD_MODIFIED', 'NIDHI_POLICY_ALREADY_APPROVED', 'NIDHI_POLICY_ALREADY_REJECTED', 'NIDHI_POLICY_INTERVAL_OVERLAP', 'NIDHI_POLICY_DIGEST_MISMATCH'].includes(code)) return withNoStore(fail(code, 409));
     if (['NIDHI_APPROVAL_REQUEST_NOT_FOUND', 'NIDHI_POLICY_VERSION_NOT_FOUND'].includes(code)) return withNoStore(fail(code, 404));

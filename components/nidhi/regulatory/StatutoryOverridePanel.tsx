@@ -98,9 +98,11 @@ export default function StatutoryOverridePanel({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; message: string }>();
+  const [modalNotice, setModalNotice] = useState<string>();
   const [createOpen, setCreateOpen] = useState(false);
   const [selected, setSelected] = useState<StatutoryOverrideDTO | null>(null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewMode, setReviewMode] = useState<'IN_APP_REVIEWER' | 'EXTERNAL_UPLOADED_EVIDENCE'>('EXTERNAL_UPLOADED_EVIDENCE');
   const [authorityModalOpen, setAuthorityModalOpen] = useState(false);
   const [revokeModalOpen, setRevokeModalOpen] = useState(false);
   const [rejectOrCancelMode, setRejectOrCancelMode] = useState<'rejectOverride' | 'cancelOverride' | null>(null);
@@ -168,6 +170,7 @@ export default function StatutoryOverridePanel({
   async function runAction(payload: Record<string, unknown>, onDone?: () => void) {
     setBusy(true);
     setNotice(undefined);
+    setModalNotice(undefined);
     try {
       const data = await postRegulatory(payload);
       if (data?.override) {
@@ -181,7 +184,9 @@ export default function StatutoryOverridePanel({
       onDone?.();
       await refresh();
     } catch (err) {
-      setNotice({ error: true, message: err instanceof Error ? err.message : copy.approvalError });
+      const message = err instanceof Error ? err.message : copy.approvalError;
+      setNotice({ error: true, message });
+      setModalNotice(message);
     } finally {
       setBusy(false);
     }
@@ -377,6 +382,7 @@ export default function StatutoryOverridePanel({
           size="sm"
           icon="visibility"
           onClick={() => {
+            setModalNotice(undefined);
             setSimulation(null);
             setSelected(row);
           }}
@@ -410,7 +416,7 @@ export default function StatutoryOverridePanel({
             size="sm"
             icon="add"
             disabled={busy}
-            onClick={() => setCreateOpen(true)}
+            onClick={() => { setModalNotice(undefined); setCreateOpen(true); }}
           >
             {copy.govNewOverrideBtn}
           </ActionButton>
@@ -432,7 +438,7 @@ export default function StatutoryOverridePanel({
 
       <ModalDialog
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => { setModalNotice(undefined); setCreateOpen(false); }}
         title={copy.govNewOverrideBtn}
         subtitle={copy.govOverrideListSubtitle}
         icon="gavel"
@@ -440,6 +446,16 @@ export default function StatutoryOverridePanel({
         closeLabel={copy.customerCloseBtn}
       >
         <form className="nidhi-compact-form-grid nidhi-compact-form-grid--2" onSubmit={(e) => void handleCreate(e)}>
+          {modalNotice && (
+            <div className="workspace-field workspace-field--full">
+              <InlineNotice
+                tone="danger"
+                message={modalNotice}
+                onDismiss={() => setModalNotice(undefined)}
+                dismissLabel={copy.customerCloseBtn}
+              />
+            </div>
+          )}
           <label className="workspace-field">
             <span>{copy.govOverrideCodeLabel}</span>
             <input name="overrideCode" className="form-control" required placeholder="OVR-RULE13-6-01" />
@@ -525,7 +541,7 @@ export default function StatutoryOverridePanel({
 
       <ModalDialog
         open={Boolean(selected)}
-        onClose={() => setSelected(null)}
+        onClose={() => { setModalNotice(undefined); setSelected(null); }}
         title={selected ? `${selected.overrideCode} v${selected.versionNumber}` : ''}
         subtitle={selected ? `${selected.statutoryRuleCode} · ${selected.statutorySourceRef}` : undefined}
         icon="policy"
@@ -534,6 +550,14 @@ export default function StatutoryOverridePanel({
       >
         {selected && (
           <div className="workspace-stack">
+            {modalNotice && (
+              <InlineNotice
+                tone="danger"
+                message={modalNotice}
+                onDismiss={() => setModalNotice(undefined)}
+                dismissLabel={copy.customerCloseBtn}
+              />
+            )}
             <div className="nidhi-row-gap-sm">
               <StatusBadge status={statusTone(selected.workflowStatus)} label={selected.workflowStatus} />
               <StatusBadge status={statusTone(selected.complianceStatus)} label={selected.complianceStatus} />
@@ -604,12 +628,12 @@ export default function StatutoryOverridePanel({
                 </ActionButton>
               )}
               {selected.workflowStatus === 'PROFESSIONAL_REVIEW' && (
-                <ActionButton type="button" variant="primary-pill" size="sm" disabled={busy} onClick={() => setReviewModalOpen(true)}>
+                <ActionButton type="button" variant="primary-pill" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setReviewMode('EXTERNAL_UPLOADED_EVIDENCE'); setReviewModalOpen(true); }}>
                   {copy.govRecordReviewBtn}
                 </ActionButton>
               )}
               {selected.workflowStatus === 'COMPANY_AUTHORITY_APPROVAL' && (
-                <ActionButton type="button" variant="primary-pill" size="sm" disabled={busy} onClick={() => setAuthorityModalOpen(true)}>
+                <ActionButton type="button" variant="primary-pill" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setAuthorityModalOpen(true); }}>
                   {copy.govAuthorityApproveBtn}
                 </ActionButton>
               )}
@@ -624,17 +648,17 @@ export default function StatutoryOverridePanel({
                 </ActionButton>
               )}
               {selected.workflowStatus === 'ACTIVE' && (
-                <ActionButton type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setRevokeModalOpen(true)}>
+                <ActionButton type="button" variant="secondary" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setRevokeModalOpen(true); }}>
                   {copy.govRevokeBtn}
                 </ActionButton>
               )}
               {['PROFESSIONAL_REVIEW', 'COMPANY_AUTHORITY_APPROVAL', 'AUTHORIZED_CHECKER_APPROVAL'].includes(selected.workflowStatus) && (
-                <ActionButton type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setRejectOrCancelMode('rejectOverride')}>
+                <ActionButton type="button" variant="secondary" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setRejectOrCancelMode('rejectOverride'); }}>
                   {copy.rejectButton}
                 </ActionButton>
               )}
               {['DRAFT', 'PROFESSIONAL_REVIEW', 'COMPANY_AUTHORITY_APPROVAL', 'AUTHORIZED_CHECKER_APPROVAL', 'APPROVED'].includes(selected.workflowStatus) && (
-                <ActionButton type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setRejectOrCancelMode('cancelOverride')}>
+                <ActionButton type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setRejectOrCancelMode('cancelOverride'); }}>
                   {copy.uiCancelBtn}
                 </ActionButton>
               )}
@@ -648,7 +672,7 @@ export default function StatutoryOverridePanel({
 
       <ModalDialog
         open={reviewModalOpen}
-        onClose={() => setReviewModalOpen(false)}
+        onClose={() => { setModalNotice(undefined); setReviewModalOpen(false); }}
         title={copy.govRecordReviewBtn}
         icon="fact_check"
         size="md"
@@ -656,6 +680,16 @@ export default function StatutoryOverridePanel({
       >
         {selected && (
           <form className="workspace-form-grid" onSubmit={(e) => void handleReview(e)}>
+            {modalNotice && (
+              <div className="workspace-field workspace-field--full">
+                <InlineNotice
+                  tone="danger"
+                  message={modalNotice}
+                  onDismiss={() => setModalNotice(undefined)}
+                  dismissLabel={copy.customerCloseBtn}
+                />
+              </div>
+            )}
             <label className="workspace-field">
               <span>{copy.govReviewSlotLabel}</span>
               <select name="slot" className="form-control" defaultValue={selected.requiredReviews[0] ?? 'CS_OR_LEGAL'}>
@@ -675,7 +709,12 @@ export default function StatutoryOverridePanel({
             </label>
             <label className="workspace-field">
               <span>{copy.govReviewModeLabel}</span>
-              <select name="mode" className="form-control" defaultValue="EXTERNAL_UPLOADED_EVIDENCE">
+              <select
+                name="mode"
+                className="form-control"
+                value={reviewMode}
+                onChange={(e) => setReviewMode(e.target.value as 'IN_APP_REVIEWER' | 'EXTERNAL_UPLOADED_EVIDENCE')}
+              >
                 <option value="IN_APP_REVIEWER">IN_APP_REVIEWER</option>
                 <option value="EXTERNAL_UPLOADED_EVIDENCE">EXTERNAL_UPLOADED_EVIDENCE</option>
               </select>
@@ -698,11 +737,22 @@ export default function StatutoryOverridePanel({
             </label>
             <label className="workspace-field workspace-field--full">
               <span>{copy.govEvidenceRefLabel}</span>
-              <input name="evidenceRef" className="form-control" />
+              <input
+                name="evidenceRef"
+                className="form-control"
+                required={reviewMode === 'EXTERNAL_UPLOADED_EVIDENCE'}
+              />
             </label>
             <label className="workspace-field workspace-field--full">
               <span>{copy.govEvidenceHashLabel}</span>
-              <input name="evidenceHash" className="form-control" maxLength={64} />
+              <input
+                name="evidenceHash"
+                className="form-control"
+                required={reviewMode === 'EXTERNAL_UPLOADED_EVIDENCE'}
+                minLength={64}
+                maxLength={64}
+                pattern="[a-fA-F0-9]{64}"
+              />
             </label>
             <label className="workspace-field workspace-field--full">
               <span>{copy.govOpinionLegalityLabel}</span>
@@ -723,13 +773,23 @@ export default function StatutoryOverridePanel({
 
       <ModalDialog
         open={authorityModalOpen}
-        onClose={() => setAuthorityModalOpen(false)}
+        onClose={() => { setModalNotice(undefined); setAuthorityModalOpen(false); }}
         title={copy.govAuthorityApproveBtn}
         icon="verified"
         size="md"
         closeLabel={copy.customerCloseBtn}
       >
         <form className="workspace-form-grid" onSubmit={(e) => void handleAuthorityApprove(e)}>
+          {modalNotice && (
+            <div className="workspace-field workspace-field--full">
+              <InlineNotice
+                tone="danger"
+                message={modalNotice}
+                onDismiss={() => setModalNotice(undefined)}
+                dismissLabel={copy.customerCloseBtn}
+              />
+            </div>
+          )}
           <label className="workspace-field workspace-field--full">
             <span>{copy.govBoardResolutionRefLabel}</span>
             <input name="boardResolutionRef" className="form-control" placeholder="BR-2026-04-12" />
@@ -740,7 +800,7 @@ export default function StatutoryOverridePanel({
           </label>
           <label className="workspace-field workspace-field--full">
             <span>{copy.govEvidenceHashLabel}</span>
-            <input name="authorityEvidenceHash" className="form-control" required minLength={64} maxLength={64} />
+            <input name="authorityEvidenceHash" className="form-control" required minLength={64} maxLength={64} pattern="[a-fA-F0-9]{64}" />
           </label>
           <label className="workspace-field workspace-field--full">
             <span>{copy.govSummaryNotesLabel}</span>
@@ -756,13 +816,23 @@ export default function StatutoryOverridePanel({
 
       <ModalDialog
         open={revokeModalOpen}
-        onClose={() => setRevokeModalOpen(false)}
+        onClose={() => { setModalNotice(undefined); setRevokeModalOpen(false); }}
         title={copy.govRevokeBtn}
         icon="block"
         size="md"
         closeLabel={copy.customerCloseBtn}
       >
         <form className="workspace-form-grid" onSubmit={(e) => void handleRevoke(e)}>
+          {modalNotice && (
+            <div className="workspace-field workspace-field--full">
+              <InlineNotice
+                tone="danger"
+                message={modalNotice}
+                onDismiss={() => setModalNotice(undefined)}
+                dismissLabel={copy.customerCloseBtn}
+              />
+            </div>
+          )}
           <label className="workspace-field workspace-field--full">
             <span>{copy.govReasonLabel}</span>
             <input name="reason" className="form-control" required minLength={8} />
@@ -777,7 +847,7 @@ export default function StatutoryOverridePanel({
 
       <ModalDialog
         open={Boolean(rejectOrCancelMode)}
-        onClose={() => setRejectOrCancelMode(null)}
+        onClose={() => { setModalNotice(undefined); setRejectOrCancelMode(null); }}
         title={rejectOrCancelMode === 'rejectOverride' ? copy.rejectButton : copy.uiCancelBtn}
         subtitle={selected ? `${selected.overrideCode} v${selected.versionNumber}` : undefined}
         icon="cancel"
@@ -785,6 +855,16 @@ export default function StatutoryOverridePanel({
         closeLabel={copy.customerCloseBtn}
       >
         <form className="workspace-form-grid" onSubmit={(e) => void handleRejectOrCancel(e)}>
+          {modalNotice && (
+            <div className="workspace-field workspace-field--full">
+              <InlineNotice
+                tone="danger"
+                message={modalNotice}
+                onDismiss={() => setModalNotice(undefined)}
+                dismissLabel={copy.customerCloseBtn}
+              />
+            </div>
+          )}
           <label className="workspace-field workspace-field--full">
             <span>{copy.govReasonLabel}</span>
             <input

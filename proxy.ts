@@ -325,7 +325,12 @@ export async function proxy(request: NextRequest) {
     }
     const origin = new URL(edition.origin);
     const incomingHost = request.headers.get('host') ?? request.nextUrl.host;
-    if (incomingHost !== origin.host || host !== origin.host) {
+    const isLocalTestProxy =
+      !hosted &&
+      process.env.NODE_ENV !== 'production' &&
+      origin.hostname.toLowerCase().endsWith('.test') &&
+      isInternalHost(incomingHost);
+    if (host !== origin.host || (!isLocalTestProxy && incomingHost !== origin.host)) {
       return new NextResponse(null, { status: 404 });
     }
     if (!isNidhiSandboxRoute(pathname, request.method) ||

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '@/lib/db';
 import { NIDHI_APP_TYPE } from '@/lib/nidhi/edition';
@@ -167,7 +167,7 @@ export function areRequiredProfessionalReviewsComplete(
     }
   }
   return {
-    complete: missingSlots.length === 0 && rejectedSlots.length === 0,
+    complete: requiredSlots.length > 0 && missingSlots.length === 0 && rejectedSlots.length === 0,
     missingSlots,
     rejectedSlots,
   };
@@ -349,7 +349,7 @@ export function computeOverrideCanonicalDigest(input: {
   return createHash('sha256').update(JSON.stringify(sortDeep(input))).digest('hex');
 }
 
-export const createOverrideInputSchema = z.object({
+const overrideFields = z.object({
   overrideCode: z.string().trim().regex(/^[A-Z0-9][A-Z0-9_.-]{2,63}$/i),
   supersedesOverrideId: z.string().trim().min(1).max(128).nullable().optional(),
   scopeType: z.enum(OVERRIDE_SCOPE_TYPES),
@@ -382,7 +382,13 @@ export const createOverrideInputSchema = z.object({
     .max(20)
     .nullable()
     .optional(),
-}).strict().refine(
+}).strict();
+
+export const overridePatchSchema = overrideFields.omit({
+  overrideCode: true, supersedesOverrideId: true,
+}).partial();
+
+export const createOverrideInputSchema = overrideFields.refine(
   (v) => !v.effectiveTo || v.effectiveTo > v.effectiveFrom,
   { message: 'NIDHI_OVERRIDE_EFFECTIVE_WINDOW_INVALID' },
 );
@@ -414,15 +420,41 @@ export const authorityApprovalInputSchema = z.object({
 
 type DbLike = PrismaClient | Prisma.TransactionClient;
 
+export function overrideBranchFilter(branchId: string): Prisma.NidhiStatutoryOverrideWhereInput {
+  return {
+    AND: [
+      { OR: [{ branchId: null }, { branchId }] },
+      { OR: [{ scopeType: { not: 'BRANCH' } }, { scopeTargetRef: branchId }, { scopeTargetRef: null, branchId }] },
+      { OR: [
+        { applicableBranchesJson: { equals: Prisma.AnyNull } },
+        { applicableBranchesJson: { equals: [] } },
+        { applicableBranchesJson: { array_contains: [branchId] } },
+      ] },
+    ],
+  };
+}
+
+function normalizeTarget(branchId: string, type: string, target?: string | null, branches?: string[] | null) {
+  if (branches?.some((id) => id !== branchId) || (type === 'BRANCH' && target && target !== branchId)) {
+    throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
+  }
+  if (type === 'BRANCH') return branchId;
+  if (type === 'COMPANY') return null;
+  if (!target) throw new Error('NIDHI_OVERRIDE_SCOPE_TARGET_REQUIRED');
+  return target;
+}
+
 async function resolveActorPermissions(
   db: DbLike,
   actor: StatutoryOverrideActor,
-): Promise<NidhiGovernancePermissionMap> {
+): Promise<NidhiGovernancePermissionMap & { disciplines: ProfessionalReviewEvidenceEntry['discipline'][] }> {
   const [auth, prof] = await Promise.all([
     resolveNidhiStaffAuthoritiesInTx(db, actor),
     resolveNidhiProfessionalDesignationsInTx(db, actor),
   ]);
-  return resolveNidhiGovernancePermissions({
+  const isProductionMode = isProductionFinancialExecutionEnabled();
+  const designations = isProductionMode ? prof.verifiedDesignations : prof.designations;
+  const permissions = resolveNidhiGovernancePermissions({
     staffRole: actor.role,
     isReadOnlyViewer: Boolean(actor.isReadOnlyViewer),
     reviewerRole: auth.reviewerRole,
@@ -432,15 +464,25 @@ async function resolveActorPermissions(
     branchApprovalLimit: auth.branchApprovalLimit,
     designations: prof.designations,
     verifiedDesignations: prof.verifiedDesignations,
-    isProductionMode: isProductionFinancialExecutionEnabled(),
+    isProductionMode,
   });
+  const disciplines: ProfessionalReviewEvidenceEntry['discipline'][] = [];
+  if (permissions['statutory_override.financial_review']) disciplines.push('CA');
+  if (permissions['statutory_override.legal_review']) disciplines.push('LEGAL');
+  if (permissions['statutory_override.compliance_review']) {
+    if (designations.includes('company_secretary')) disciplines.push('CS');
+    if (designations.includes('compliance_officer')) disciplines.push('COMPLIANCE');
+  }
+  return { ...permissions, disciplines };
 }
 
 function parseJsonArray<T>(raw: unknown): T[] {
   return Array.isArray(raw) ? (raw as T[]) : [];
 }
 
-function formatOverrideRecord(row: Prisma.NidhiStatutoryOverrideGetPayload<object>) {
+function formatOverrideRecord(row: Prisma.NidhiStatutoryOverrideGetPayload<object>, asOfDate = formatIndiaBusinessDate()) {
+  const expired = row.workflowStatus === 'ACTIVE' && row.effectiveTo != null &&
+    row.effectiveTo.toISOString().slice(0, 10) <= asOfDate;
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -472,10 +514,10 @@ function formatOverrideRecord(row: Prisma.NidhiStatutoryOverrideGetPayload<objec
     requiredReviews: parseJsonArray<RequiredProfessionalReviewSlot>(row.requiredReviewsJson),
     professionalReviews: parseJsonArray<ProfessionalReviewEvidenceEntry>(row.professionalReviewsJson),
     supportingDocuments: parseJsonArray<SupportingDocumentRef>(row.supportingDocumentsJson),
-    workflowStatus: row.workflowStatus as StatutoryOverrideWorkflowStatus,
-    complianceStatus: row.complianceStatus as StatutoryOverrideComplianceStatus,
-    simulationEligible: row.simulationEligible,
-    liveTransactionEligible: row.liveTransactionEligible,
+    workflowStatus: (expired ? 'EXPIRED' : row.workflowStatus) as StatutoryOverrideWorkflowStatus,
+    complianceStatus: (expired ? 'EXPIRED_EXCEPTION' : row.complianceStatus) as StatutoryOverrideComplianceStatus,
+    simulationEligible: !expired && row.simulationEligible,
+    liveTransactionEligible: !expired && row.liveTransactionEligible,
     initiatorId: row.initiatorId,
     companyAuthorityApproverId: row.companyAuthorityApproverId,
     checkerApproverId: row.checkerApproverId,
@@ -509,19 +551,32 @@ export async function listStatutoryOverrides(
   const perms = await resolveActorPermissions(prisma, actor);
   assertNidhiGovernancePermission(perms, 'statutory_rule.view');
 
+  const today = formatIndiaBusinessDate();
+  const expired: Prisma.NidhiStatutoryOverrideWhereInput = {
+    workflowStatus: 'ACTIVE', effectiveTo: { not: null, lte: parseBusinessDateUtc(today) },
+  };
+  // Apply the same derived expiry as the DTO before pagination.
+  const conditions = [overrideBranchFilter(actor.branchId)];
+  for (const [field, requested, expiredValue] of [
+    ['workflowStatus', filters?.workflowStatus, 'EXPIRED'],
+    ['complianceStatus', filters?.complianceStatus, 'EXPIRED_EXCEPTION'],
+  ] as const) {
+    if (requested) conditions.push(requested === expiredValue
+      ? { OR: [{ [field]: requested }, expired] }
+      : { [field]: requested, NOT: expired });
+  }
   const rows = await prisma.nidhiStatutoryOverride.findMany({
     where: {
       tenantId: actor.tenantId,
       appType: actor.appType || NIDHI_APP_TYPE,
+      AND: conditions,
       ...(filters?.statutoryRuleCode ? { statutoryRuleCode: filters.statutoryRuleCode } : {}),
-      ...(filters?.workflowStatus ? { workflowStatus: filters.workflowStatus } : {}),
-      ...(filters?.complianceStatus ? { complianceStatus: filters.complianceStatus } : {}),
       ...(filters?.scopeType ? { scopeType: filters.scopeType } : {}),
     },
     orderBy: [{ updatedAt: 'desc' }, { versionNumber: 'desc' }],
     take: 200,
   });
-  return rows.map(formatOverrideRecord);
+  return rows.map((row) => formatOverrideRecord(row, today));
 }
 
 export async function createStatutoryOverrideDraft(
@@ -529,6 +584,7 @@ export async function createStatutoryOverrideDraft(
   rawInput: z.input<typeof createOverrideInputSchema>,
 ): Promise<StatutoryOverrideDTO> {
   const input = createOverrideInputSchema.parse(rawInput);
+  input.scopeTargetRef = normalizeTarget(actor.branchId, input.scopeType, input.scopeTargetRef, input.applicableBranches);
   const appType = actor.appType || NIDHI_APP_TYPE;
   const asOfDate = formatIndiaBusinessDate();
   const requiredSlots = resolveRequiredProfessionalReviews(input.overrideSubject);
@@ -636,8 +692,9 @@ export async function createStatutoryOverrideDraft(
 export async function updateStatutoryOverrideDraft(
   actor: StatutoryOverrideActor,
   overrideId: string,
-  patch: Partial<z.input<typeof createOverrideInputSchema>>,
+  rawPatch: z.input<typeof overridePatchSchema>,
 ): Promise<StatutoryOverrideDTO> {
+  const patch = overridePatchSchema.parse(rawPatch);
   const appType = actor.appType || NIDHI_APP_TYPE;
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${actor.tenantId} FOR UPDATE`;
@@ -645,7 +702,7 @@ export async function updateStatutoryOverrideDraft(
     assertNidhiGovernancePermission(perms, 'statutory_override.create');
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: overrideId, tenantId: actor.tenantId, appType },
+      where: { id: overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
     if (!['DRAFT', 'REJECTED'].includes(current.workflowStatus)) {
@@ -674,7 +731,9 @@ export async function updateStatutoryOverrideDraft(
     const nextOriginal = patch.originalStatutoryValue ?? current.originalStatutoryValueJson;
     const nextProposed = patch.proposedOverrideValue ?? current.proposedOverrideValueJson;
     const nextScopeType = patch.scopeType ?? current.scopeType;
-    const nextScopeTarget = patch.scopeTargetRef === undefined ? current.scopeTargetRef : patch.scopeTargetRef;
+    const nextScopeTarget = normalizeTarget(actor.branchId, nextScopeType,
+      patch.scopeTargetRef === undefined && nextScopeType === current.scopeType ? current.scopeTargetRef : patch.scopeTargetRef,
+      patch.applicableBranches);
     const nextRuleCode = patch.statutoryRuleCode ?? current.statutoryRuleCode;
     const nextSourceRef = patch.statutorySourceRef ?? current.statutorySourceRef;
 
@@ -708,6 +767,10 @@ export async function updateStatutoryOverrideDraft(
     const updated = await tx.nidhiStatutoryOverride.update({
       where: { id: current.id },
       data: {
+        branchId: nextScopeType === 'BRANCH' ? actor.branchId : null,
+        applicableBranchesJson: patch.applicableBranches === undefined ? undefined : patch.applicableBranches ?? [],
+        applicableProductTypesJson: patch.applicableProductTypes === undefined ? undefined : patch.applicableProductTypes ?? [],
+        supportingDocumentsJson: patch.supportingDocuments === undefined ? undefined : patch.supportingDocuments ?? [],
         scopeType: nextScopeType,
         scopeTargetRef: nextScopeTarget,
         statutoryRuleCode: nextRuleCode,
@@ -763,7 +826,7 @@ export async function submitStatutoryOverride(
     assertNidhiGovernancePermission(perms, 'statutory_override.submit');
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: overrideId, tenantId: actor.tenantId, appType },
+      where: { id: overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
     if (!validateOverrideTransition(current.workflowStatus as StatutoryOverrideWorkflowStatus, 'SUBMITTED')) {
@@ -820,7 +883,7 @@ export async function recordStatutoryOverrideProfessionalReview(
     const perms = await resolveActorPermissions(tx, actor);
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: input.overrideId, tenantId: actor.tenantId, appType },
+      where: { id: input.overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
     if (current.workflowStatus !== 'PROFESSIONAL_REVIEW') {
@@ -831,11 +894,8 @@ export async function recordStatutoryOverrideProfessionalReview(
     }
 
     if (input.mode === 'IN_APP_REVIEWER') {
-      if (input.discipline === 'CA') assertNidhiGovernancePermission(perms, 'statutory_override.financial_review');
-      else if (input.discipline === 'CS' || input.discipline === 'COMPLIANCE') {
-        assertNidhiGovernancePermission(perms, 'statutory_override.compliance_review');
-      } else {
-        assertNidhiGovernancePermission(perms, 'statutory_override.legal_review');
+      if (!perms.disciplines.includes(input.discipline)) {
+        throw new Error('NIDHI_GOVERNANCE_PERMISSION_DENIED:statutory_override.review');
       }
       if (current.initiatorId === actor.userId) {
         throw new Error('NIDHI_OVERRIDE_SELF_REVIEW_FORBIDDEN');
@@ -934,7 +994,7 @@ export async function approveStatutoryOverrideCompanyAuthority(
     assertNidhiGovernancePermission(perms, 'statutory_override.authority_approve');
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: input.overrideId, tenantId: actor.tenantId, appType },
+      where: { id: input.overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
     if (current.workflowStatus !== 'COMPANY_AUTHORITY_APPROVAL') {
@@ -999,7 +1059,7 @@ export async function approveStatutoryOverrideChecker(
     assertNidhiGovernancePermission(perms, 'statutory_override.checker_approve');
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: overrideId, tenantId: actor.tenantId, appType },
+      where: { id: overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
     if (current.workflowStatus !== 'AUTHORIZED_CHECKER_APPROVAL') {
@@ -1073,11 +1133,16 @@ export async function activateStatutoryOverride(
     assertNidhiGovernancePermission(perms, 'statutory_override.activate');
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: overrideId, tenantId: actor.tenantId, appType },
+      where: { id: overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
     if (current.workflowStatus !== 'APPROVED') {
       throw new Error('NIDHI_OVERRIDE_NOT_APPROVED');
+    }
+
+    if (asOfDate < current.effectiveFrom.toISOString().slice(0, 10) ||
+        (current.effectiveTo && asOfDate >= current.effectiveTo.toISOString().slice(0, 10))) {
+      throw new Error('NIDHI_OVERRIDE_EFFECTIVE_WINDOW_INVALID');
     }
 
     // Supersede any existing active override for the same rule and exact scope.
@@ -1088,6 +1153,9 @@ export async function activateStatutoryOverride(
         statutoryRuleCode: current.statutoryRuleCode,
         scopeType: current.scopeType,
         scopeTargetRef: current.scopeTargetRef,
+        branchId: current.branchId,
+        applicableBranchesJson: { equals: current.applicableBranchesJson ?? Prisma.AnyNull },
+        applicableProductTypesJson: { equals: current.applicableProductTypesJson ?? Prisma.AnyNull },
         workflowStatus: 'ACTIVE',
         id: { not: current.id },
       },
@@ -1143,7 +1211,7 @@ export async function activateStatutoryOverride(
       },
     });
 
-    return formatOverrideRecord(reloaded);
+    return formatOverrideRecord(reloaded, asOfDate);
   });
 }
 
@@ -1169,9 +1237,18 @@ export async function rejectStatutoryOverride(
     }
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: overrideId, tenantId: actor.tenantId, appType },
+      where: { id: overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
+    const canReject =
+      (current.workflowStatus === 'AUTHORIZED_CHECKER_APPROVAL' && perms['statutory_override.checker_approve']) ||
+      (current.workflowStatus === 'COMPANY_AUTHORITY_APPROVAL' && perms['statutory_override.authority_approve']) ||
+      (current.workflowStatus === 'PROFESSIONAL_REVIEW' &&
+        parseJsonArray<RequiredProfessionalReviewSlot>(current.requiredReviewsJson).some((slot) =>
+          perms.disciplines.some((discipline) => isSlotSatisfiedByDiscipline(slot, discipline))));
+    if (!canReject || current.initiatorId === actor.userId || current.companyAuthorityApproverId === actor.userId) {
+      throw new Error('NIDHI_GOVERNANCE_PERMISSION_DENIED:statutory_override.review');
+    }
     if (!validateOverrideTransition(current.workflowStatus as StatutoryOverrideWorkflowStatus, 'REJECTED')) {
       throw new Error('NIDHI_OVERRIDE_INVALID_TRANSITION');
     }
@@ -1216,7 +1293,7 @@ export async function revokeStatutoryOverride(
     assertNidhiGovernancePermission(perms, 'statutory_override.revoke');
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: overrideId, tenantId: actor.tenantId, appType },
+      where: { id: overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
     if (!validateOverrideTransition(current.workflowStatus as StatutoryOverrideWorkflowStatus, 'REVOKED')) {
@@ -1274,7 +1351,7 @@ export async function cancelStatutoryOverride(
     assertNidhiGovernancePermission(perms, 'statutory_override.create');
 
     const current = await tx.nidhiStatutoryOverride.findFirst({
-      where: { id: overrideId, tenantId: actor.tenantId, appType },
+      where: { id: overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
     });
     if (!current) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
     if (current.initiatorId !== actor.userId && !perms['statutory_override.revoke']) {
@@ -1321,7 +1398,7 @@ export async function simulateStatutoryOverrideImpact(
   assertNidhiGovernancePermission(perms, 'statutory_rule.view');
 
   const row = await prisma.nidhiStatutoryOverride.findFirst({
-    where: { id: overrideId, tenantId: actor.tenantId, appType },
+    where: { id: overrideId, tenantId: actor.tenantId, appType, ...overrideBranchFilter(actor.branchId) },
   });
   if (!row) throw new Error('NIDHI_OVERRIDE_NOT_FOUND');
 

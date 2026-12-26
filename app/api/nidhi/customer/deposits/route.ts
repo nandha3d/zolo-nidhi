@@ -985,6 +985,7 @@ export async function POST(request: Request) {
         id: settlement.id,
         status: settlement.status,
         quoteHash: settlement.quoteHash,
+        control: settlement.control, comparison: settlement.comparison, overrides: settlement.overrides,
         netPayable: settlement.netPayable.toFixed(2),
         ...(rest.deathClaimId ? { reviewReason: settlement.reviewReason } : {}),
       }));
@@ -1007,7 +1008,7 @@ export async function POST(request: Request) {
         decisionId: rawApprovalDecisionId,
         operationKind: 'settlementLiability',
         subjectRef: settlementRow.accountId,
-        ...(settlementRow.deathClaimId ? { expectedTarget: { settlementId: rest.settlementId, businessDate: rest.businessDate, postingKind: 'matured' } } : {}),
+        expectedTarget: { settlementId: rest.settlementId, businessDate: rest.businessDate, postingKind: 'matured' },
       });
       const unclaimedDecisionId = rest.unclaimed
         ? await resolveDecisionIdForOperation(actor, {
@@ -1018,8 +1019,9 @@ export async function POST(request: Request) {
         : rawUnclaimedDecisionId;
       const res = await executeNidhiSettlement(actor, matrix, {
         ...rest,
-        decisionId,
-        approvalDecisionId,
+        // API decisionId identifies the closure. The ledger consumes the liability decision.
+        approvalDecisionId: decisionId,
+        decisionId: approvalDecisionId,
         ...(unclaimedDecisionId ? { unclaimedDecisionId } : {}),
       });
       await markWorkflowExecuted(actor, {
@@ -1027,9 +1029,9 @@ export async function POST(request: Request) {
         policyDecisionId: decisionId,
         operationKind: 'approveSettlement',
         subjectRef: settlementRow.accountId,
-        ...(settlementRow.deathClaimId ? { financialEventId: res.settlement.liabilityEventId } : {}),
+        financialEventId: res.settlement.liabilityEventId,
       });
-      if (settlementRow.deathClaimId) await markWorkflowExecuted(actor, {
+      await markWorkflowExecuted(actor, {
         policyDecisionId: approvalDecisionId, financialEventId: res.settlement.liabilityEventId,
       });
       return withNoStore(ok({ id: res.settlement.id, status: res.settlement.status, replayed: res.replayed }));
@@ -1045,7 +1047,7 @@ export async function POST(request: Request) {
         decisionId: rawDecisionId,
         workflowRequestId,
         operationKind: 'maturityPayout',
-        expectedTarget: { settlementId: rest.settlementId, ...(claimId
+        expectedTarget: { settlementId: rest.settlementId, ...(claimId || workflowRequestId
           ? { settlementLineId: rest.settlementLineId, businessDate: rest.businessDate } : {}) },
       });
       const res = await settleNidhiMaturityPayout(actor, matrix, { ...rest, decisionId });
@@ -1053,8 +1055,8 @@ export async function POST(request: Request) {
         requestId: workflowRequestId,
         policyDecisionId: decisionId,
         operationKind: 'maturityPayout',
-        subjectRef: rest.settlementId,
-        ...(claimId ? { financialEventId: res.payoutEventId } : {}),
+        subjectRef: res.settlement.accountId,
+        financialEventId: res.payoutEventId,
       });
       return withNoStore(ok({ id: res.settlement.id, status: res.settlement.status, replayed: res.replayed }));
     }
@@ -1342,7 +1344,8 @@ export async function POST(request: Request) {
       replayed: renewed.replayed,
     }));
   } catch (err) {
-    const code = err instanceof Error ? err.message : 'NIDHI_DEPOSIT_COMMAND_FAILED';
+    const code = err instanceof Error && err.message.startsWith('NIDHI_') ? err.message : 'NIDHI_DEPOSIT_COMMAND_FAILED';
+    if (code === 'NIDHI_DEPOSIT_COMMAND_FAILED') return withNoStore(fail(code, 500));
     return withNoStore(fail(code, code === 'NIDHI_CLAIM_TAX_REALLOCATION_NOT_FOUND' ? 404 : code.startsWith('NIDHI_') ? 400 : 500));
   }
 }

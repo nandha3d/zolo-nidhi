@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { InlineNotice, StatusBadge } from '@/components/nidhi/ui';
+import { ActionButton, InlineNotice, StatusBadge } from '@/components/nidhi/ui';
 import type { en } from '@/i18n/en';
 import { NIDHI_CUSTOMER_APPROVALS_PATH, NIDHI_CUSTOMER_WORKFLOWS_API_PATH } from '@/lib/nidhi/edition';
 import type { NidhiEvidenceCategory } from '@/lib/nidhi/evidenceStorage';
@@ -97,6 +97,9 @@ export default function EmbeddedComplianceSubmitter({
   compact?: boolean;
   onRecorded?: (decision: RecordedPolicyDecisionResult) => void;
 }) {
+  const closure = ['approveSettlement', 'settlementLiability', 'maturityPayout', 'loanV2BankPayment'].includes(targetKind);
+  const [previewFailure, setPreviewFailure] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [previewState, setPreviewState] = useState<{ key: string; data: PreviewResponse } | null>(null);
   const [artifacts, setArtifacts] = useState<UploadedWorkflowArtifact[]>([]);
   const [reason, setReason] = useState('');
@@ -137,7 +140,9 @@ export default function EmbeddedComplianceSubmitter({
           }),
         });
         const json = await res.json();
-        if (!cancelled && res.ok && json.data) {
+        if (!res.ok || !json.data) throw new Error();
+        if (!cancelled) {
+          setPreviewFailure(null);
           const data = json.data as PreviewResponse;
           setPreviewState({ key: targetKey, data });
           if (data.activeRequest?.policyDecisionId) {
@@ -154,14 +159,14 @@ export default function EmbeddedComplianceSubmitter({
           }
         }
       } catch {
-        // Keep preview silent on transient network errors
+        if (!cancelled && closure) setPreviewFailure(targetKey);
       }
     })();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeBranchId, targetKey, artifactIdsKey, reviewerRole]);
+  }, [activeBranchId, targetKey, artifactIdsKey, reviewerRole, closure, retry]);
 
   if (!reviewerRole) return null;
 
@@ -227,6 +232,12 @@ export default function EmbeddedComplianceSubmitter({
           />
         </div>
 
+        {closure && previewFailure === targetKey && <>
+          <InlineNotice tone="danger" message={copy.readError} />
+          <ActionButton size="sm" variant="secondary" onClick={() => { setPreviewFailure(null); setRetry(value => value + 1); }}>
+            {copy.closureRefresh}
+          </ActionButton>
+        </>}
         {activePreview && (
           <ComplianceCheckPanel
             copy={copy}
@@ -237,7 +248,7 @@ export default function EmbeddedComplianceSubmitter({
           />
         )}
 
-        {reviewerRole === 'maker' && (stage === 'DRAFT' || stage === 'RETURNED') && (
+        {reviewerRole === 'maker' && (!closure || (activePreview && previewFailure !== targetKey)) && (stage === 'DRAFT' || stage === 'RETURNED') && (
           <>
             {activeRequest?.returnReason && (
               <InlineNotice tone="danger" message={`${copy.wp28ReturnedMsg} (${activeRequest.returnReason})`} />

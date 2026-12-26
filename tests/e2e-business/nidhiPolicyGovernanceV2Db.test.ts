@@ -156,10 +156,26 @@ test('NIDHI-52 DB & trigger lifecycle: RBAC, segregation, triggers, cross-tenant
       assert.equal(draft.workflowStatus, 'DRAFT');
       assert.equal(draft.liveTransactionEligible, false);
 
+      await assert.rejects(() => ovMod.updateStatutoryOverrideDraft(maker, draft.id, {
+        scopeType: 'BRANCH', scopeTargetRef: 'other-branch',
+      }), /NIDHI_OVERRIDE_NOT_FOUND/);
+      await assert.rejects(() => ovMod.updateStatutoryOverrideDraft(maker, draft.id, { reason: '' }));
+      await ovMod.updateStatutoryOverrideDraft(maker, draft.id, { scopeType: 'BRANCH' });
+      const elsewhere = { ...maker, branchId: 'other-branch' };
+      assert.equal((await ovMod.listStatutoryOverrides(elsewhere)).length, 0);
+      await assert.rejects(() => ovMod.submitStatutoryOverride(elsewhere, draft.id), /NIDHI_OVERRIDE_NOT_FOUND/);
+      const restored = await ovMod.updateStatutoryOverrideDraft(maker, draft.id, { scopeType: 'COMPANY' });
+      assert.equal(restored.branchId, null);
+      assert.equal(restored.scopeTargetRef, null);
+
       // CA cannot activate override
       await assert.rejects(() => ovMod.activateStatutoryOverride(ca, draft.id), /NIDHI_GOVERNANCE_PERMISSION_DENIED:statutory_override\.activate/);
 
       const submitted = await ovMod.submitStatutoryOverride(maker, draft.id);
+      for (const actor of [ca, checker]) {
+        await assert.rejects(() => ovMod.rejectStatutoryOverride(actor, draft.id, 'Out of scope'),
+          /NIDHI_GOVERNANCE_PERMISSION_DENIED/);
+      }
       assert.equal(submitted.workflowStatus, 'PROFESSIONAL_REVIEW');
       assert.equal(submitted.complianceStatus, 'PENDING_COMPLIANCE_REVIEW');
 
@@ -206,10 +222,21 @@ test('NIDHI-52 DB & trigger lifecycle: RBAC, segregation, triggers, cross-tenant
       assert.equal(checkerApproved.workflowStatus, 'APPROVED');
       assert.equal(checkerApproved.liveTransactionEligible, false);
 
+      await assert.rejects(() => ovMod.activateStatutoryOverride(checker, draft.id, '2027-12-31'),
+        /NIDHI_OVERRIDE_EFFECTIVE_WINDOW_INVALID/);
       const active = await ovMod.activateStatutoryOverride(checker, draft.id, '2026-06-15');
       assert.equal(active.workflowStatus, 'ACTIVE');
       assert.equal(active.complianceStatus, 'VERIFIED_STATUTORY_EXCEPTION');
       assert.equal(active.liveTransactionEligible, true);
+      const { resolveGovernancePolicyInTx } = await import('@/lib/nidhi/regulatory/policyResolver');
+      const resolved = await resolveGovernancePolicyInTx(tmpPrisma, scopeBase, {
+        statutoryRuleCode: active.statutoryRuleCode,
+        originalStatutoryValue: active.originalStatutoryValue,
+        valueDate: '2026-06-15',
+      });
+      assert.equal(resolved.appliedOverride?.id, active.id);
+      assert.equal(resolved.configurationApproved, false);
+      assert.equal(resolved.liveTransactionEligible, false);
 
       // Cross-company isolation: tenant B cannot see or revoke tenant A override
       const listB = await ovMod.listStatutoryOverrides(tenantBMaker);
@@ -315,6 +342,9 @@ test('NIDHI-52 DB & trigger lifecycle: RBAC, segregation, triggers, cross-tenant
       assert.equal(allOps.find((p) => p.id === op2.id)?.status, 'ACTIVE');
 
       const dash = await opMod.getComplianceGovernanceDashboard(checker, '2026-06-15');
+      const expiredDashboard = await opMod.getComplianceGovernanceDashboard(checker, '2027-12-31');
+      assert.equal(expiredDashboard.activeOverrides, 0);
+      assert.equal(expiredDashboard.liveEligibleOverrides, 0);
       assert.equal(dash.activeOverrides, 1);
       assert.equal(dash.liveEligibleOverrides, 0);
       assert.equal(dash.nonCompliantDeviations, 1);

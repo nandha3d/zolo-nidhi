@@ -113,11 +113,11 @@
   },
   {
     "id": "approvals",
-    "title": "Chapter 15: Approvals & Governance (Maker-Checker)",
+    "title": "Chapter 15: Approvals, Policy Governance & Statutory Overrides",
     "category": "Module Guide",
     "url": "guides/approvals/index.html",
-    "keywords": "Chapter 15 Maker, Checker, Branch Manager, Compliance Officer, Admin, Auditor (view) Request Status Filter Subject / Entity Requested By (Maker) Decision Review Notes Pending → Approved OR Returned (Maker revises & resubmits) OR Rejected (Closed).",
-    "snippet": "Operate the centralized Approvals Queue: review pending submissions, compare changes, approve, reject, or return items for correction, and verify full audit trails. Maker-Checker (four-eyes) control is enforced across NidhiCore on the server. The Approvals Queue (/nidhi/app/approvals) shows pending, approved, rejected, and returned requests, while Compliance (/nidhi/app/compliance) surfaces statutory snapshots and au"
+    "keywords": "Chapter 15 System Admin (grants only), Authorized Management (MD/Board), Maker, Checker, CA, CS/Compliance, Legal, Branch Manager, Auditor (view) Override Code & Rule Code Override Subject Override Type Original vs Proposed Value Board Resolution / Delegation Ref Professional Review Evidence Approval Limit (INR) Compliance Status & Live Settlement Override: DRAFT → SUBMITTED → PROFESSIONAL_REVIEW → COMPANY_AUTHORITY_APPROVAL → AUTHORIZED_CHECKER_APPROVAL → APPROVED → ACTIVE → EXPIRED / REVOKED / SUPERSEDED (plus REJECTED / CANCELLED). Operational Policy: SUBMITTED → ACTIVE → SUPERSEDED / REVOKED / REJECTED.",
+    "snippet": "Operate the centralized Approvals Queue, manage Category A–D policies (Statutory, Company Financial, Operational, Compliance), and run controlled Statutory Override workflows with separate compliance tracking. Maker-Checker (four-eyes) control and granular policy governance are enforced on the server. Use Approvals (/nidhi/app/approvals) for routine reviews, Compliance → Statutory Overrides (/nidhi/app/compliance?tab"
   },
   {
     "id": "reports",
@@ -304,11 +304,35 @@
     "snippet": "Idle timeout or logout in another tab/window. Sign in again on /nidhi/login and verify whether your draft saved before continuing."
   },
   {
+    "id": "ts-16",
+    "title": "Statutory conflict warning in Closure Policy",
+    "category": "Troubleshooting",
+    "url": "troubleshooting/index.html#ts-16",
+    "keywords": "Phase 3 / Compliance error issue fix",
+    "snippet": "Proposed lock-in (< 3m), 0% interest window (< 6m), penalty (< 2%), overlapping slab, or rate exceeds Rule 13(6) / Rule 13(5) defaults. Either adjust values back inside statutory bounds OR click \"Initiate Statutory Override\" to follow the controlled override workflow."
+  },
+  {
+    "id": "ts-17",
+    "title": "NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE",
+    "category": "Troubleshooting",
+    "url": "troubleshooting/index.html#ts-17",
+    "keywords": "Statutory Overrides / Closure error issue fix",
+    "snippet": "Referenced override is a COMPANY_EXCEPTION without legal exemption, unverified, expired, or revoked. Use the standard statutory rule or obtain a verified statutory exemption/amendment override with full approvals."
+  },
+  {
+    "id": "ts-18",
+    "title": "NIDHI_GOVERNANCE_PERMISSION_DENIED",
+    "category": "Troubleshooting",
+    "url": "troubleshooting/index.html#ts-18",
+    "keywords": "RBAC / Governance error issue fix",
+    "snippet": "Active user lacks the required granular permission (e.g., System Admin attempting to approve/activate an override, or CA attempting activation). Hand off the action to the properly designated Maker, CA/CS/Legal Reviewer, Authorized Management, or independent Checker."
+  },
+  {
     "id": "faq",
     "title": "Frequently Asked Questions (FAQ)",
     "category": "Help",
     "url": "faq/index.html",
-    "keywords": "Getting Started Administration Member Management Deposits Loans Collections Cash Management Accounting Approvals Reports Troubleshooting",
+    "keywords": "Getting Started Administration Member Management Deposits Loans Collections Cash Management Accounting Approvals Reports Troubleshooting Policy Governance",
     "snippet": "Which browser should I use for NidhiCore? Does NidhiCore support multiple languages? What does \"DEMO / NOT FOR FINANCIAL USE\" mean? Why must Phase 1 setup be completed before Phase 4 products? Can I edit an already approved legal entity or policy snapshot? Can a member be admitted without KYC documents? How can a member view their own balance? Can a Fixed Deposit be closed before 3 months? What happens if an RD insta"
   },
   {
@@ -316,8 +340,8 @@
     "title": "Business & Financial Glossary (A–Z)",
     "category": "Reference",
     "url": "glossary/index.html",
-    "keywords": "Accrual Audit Trail Balance Sheet Branch Scope Chart of Accounts (COA) Checker Collateral Day-Count Convention Double-Entry Accounting EMI (Equated Monthly Instalment) Fixed Deposit (FD) Foreclosure General Ledger (GL) Idempotency Interest-Only Schedule KYC (Know Your Customer) LTV (Loan-to-Value) Maker Maker-Checker Maturity Net Owned Funds (NOF) Nominee NPA (Non-Performing Asset) Premature Closure Reconciliation Recurring Deposit (RD) Reversal Rule 13(6) Rule 14 Reserve Sandbox Mode Share Certificate Subledger Trial Balance Unencumbered Term Deposit",
-    "snippet": "Accrual: Recording interest earned or owed over time before cash is actually paid out or received. | Audit Trail: A permanent, chronological, read-only record showing who created, modified, approved, or reversed every entry and when. | Balance Sheet: A financial statement showing what the company owns (Assets), owes (Liabilities), and member/shareholder Equity on a given date. | Branch Scope: Access boundary ensuring"
+    "keywords": "Accrual Audit Trail Authorized Management Balance Sheet Branch Scope Chart of Accounts (COA) Checker Collateral Day-Count Convention Double-Entry Accounting EMI (Equated Monthly Instalment) External Professional Evidence Fixed Deposit (FD) Foreclosure General Ledger (GL) Idempotency Interest-Only Schedule KYC (Know Your Customer) LTV (Loan-to-Value) Maker Maker-Checker Maturity Net Owned Funds (NOF) Nominee Non-Compliant Deviation NPA (Non-Performing Asset) Operational Policy (Category C) Premature Closure Reconciliation Recurring Deposit (RD) Reversal Rule 13(6) Rule 14 Reserve Sandbox Mode Share Certificate Statutory Override Subledger Trial Balance Unencumbered Term Deposit",
+    "snippet": "Accrual: Recording interest earned or owed over time before cash is actually paid out or received. | Audit Trail: A permanent, chronological, read-only record showing who created, modified, approved, or reversed every entry and when. | Authorized Management: Delegated company authority (MD / Board representative) authorized to configure operational limits and approve the company-authority stage of statutory overrides"
   },
   {
     "id": "training",
