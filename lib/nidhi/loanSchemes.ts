@@ -18,7 +18,6 @@ import { validateCompanyPolicyAgainstStatutoryBounds } from './regulatory/bundle
 import { requireV2LoanOrigination, reviewV2LoanSchemeEconomics } from './loanV2Contract';
 
 type Actor = NidhiPolicyActor;
-const LOAN_SCHEME_ENTITY = 'nidhi_loan_scheme';
 const LOAN_RETIRE_ENTITY = 'nidhi_loan_scheme_retire';
 const LOAN_SCHEME_GROUP = 'nidhi_loan_schemes';
 
@@ -123,43 +122,68 @@ export async function listApprovedLoanSchemes(tenantId: string): Promise<StoredL
   return result;
 }
 
+const canonicalLoanSchemeDraftFields = {
+  schemeCode: nidhiReference,
+  name: z.string().trim().min(2).max(160),
+  lendingTermsId: nidhiReference,
+  collateralClass: z.enum(['GOLD', 'PROPERTY', 'FD_LIEN']),
+  effectiveFrom: z.iso.date(),
+  effectiveTo: z.iso.date(),
+  minPrincipal: nidhiMoney,
+  maxPrincipal: nidhiMoney,
+  minTenureMonths: z.number().int().positive().max(120),
+  maxTenureMonths: z.number().int().positive().max(120),
+  annualRatePct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
+  pricingMethod: z.enum(['REDUCING_BALANCE_EQUAL_MONTH', 'REDUCING_BALANCE_V2']).default('REDUCING_BALANCE_EQUAL_MONTH'),
+  calculationTerms: nidhiLoanCalculationV2Schema.optional(),
+  maxLtvPct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
+  repaymentFrequency: z.enum(['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'ANNUALLY']).default('MONTHLY'),
+  allocationOrder: z.array(z.enum(['CHARGES', 'INTEREST', 'PRINCIPAL'])).min(1).default(['CHARGES', 'INTEREST', 'PRINCIPAL']),
+  disclosureTemplateId: nidhiReference.optional(),
+};
+
+function refineCanonicalLoanSchemeDraft(
+  terms: {
+    pricingMethod: 'REDUCING_BALANCE_EQUAL_MONTH' | 'REDUCING_BALANCE_V2';
+    calculationTerms?: NidhiLoanCalculationV2Terms;
+    repaymentFrequency: 'MONTHLY' | 'QUARTERLY' | 'HALF_YEARLY' | 'ANNUALLY';
+    allocationOrder: ('CHARGES' | 'INTEREST' | 'PRINCIPAL')[];
+  },
+  ctx: z.RefinementCtx,
+) {
+  const v2 = terms.pricingMethod === 'REDUCING_BALANCE_V2';
+  if (v2 !== Boolean(terms.calculationTerms) ||
+      (v2 ? terms.calculationTerms?.repaymentFrequency !== terms.repaymentFrequency : terms.repaymentFrequency !== 'MONTHLY')) {
+    ctx.addIssue({ code: 'custom', path: ['pricingMethod'], message: 'NIDHI_LOAN_SCHEME_CALCULATION_INVALID' });
+  }
+  if (v2 && !nidhiLoanV2AllocationOrder.safeParse(terms.allocationOrder).success) {
+    ctx.addIssue({ code: 'custom', path: ['allocationOrder'], message: 'NIDHI_LOAN_SCHEME_ALLOCATION_INVALID' });
+  }
+}
+
 export const canonicalLoanSchemeDraftSchema = z
   .object({
-    schemeCode: nidhiReference,
-    name: z.string().trim().min(2).max(160),
-    lendingTermsId: nidhiReference,
-    collateralClass: z.enum(['GOLD', 'PROPERTY', 'FD_LIEN']),
-    effectiveFrom: z.iso.date(),
-    effectiveTo: z.iso.date(),
-    minPrincipal: nidhiMoney,
-    maxPrincipal: nidhiMoney,
-    minTenureMonths: z.number().int().positive().max(120),
-    maxTenureMonths: z.number().int().positive().max(120),
-    annualRatePct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
-    pricingMethod: z.enum(['REDUCING_BALANCE_EQUAL_MONTH', 'REDUCING_BALANCE_V2']).default('REDUCING_BALANCE_EQUAL_MONTH'),
-    calculationTerms: nidhiLoanCalculationV2Schema.optional(),
-    maxLtvPct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,6})?$/),
-    repaymentFrequency: z.enum(['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'ANNUALLY']).default('MONTHLY'),
-    allocationOrder: z.array(z.enum(['CHARGES', 'INTEREST', 'PRINCIPAL'])).min(1).default(['CHARGES', 'INTEREST', 'PRINCIPAL']),
-    disclosureTemplateId: nidhiReference.optional(),
+    ...canonicalLoanSchemeDraftFields,
     evidenceHash: nidhiEvidenceHash,
   })
-  .strict().superRefine((terms, ctx) => {
-    const v2 = terms.pricingMethod === 'REDUCING_BALANCE_V2';
-    if (v2 !== Boolean(terms.calculationTerms) ||
-        (v2 ? terms.calculationTerms?.repaymentFrequency !== terms.repaymentFrequency : terms.repaymentFrequency !== 'MONTHLY')) {
-      ctx.addIssue({ code: 'custom', path: ['pricingMethod'], message: 'NIDHI_LOAN_SCHEME_CALCULATION_INVALID' });
-    }
-    if (v2 && !nidhiLoanV2AllocationOrder.safeParse(terms.allocationOrder).success) {
-      ctx.addIssue({ code: 'custom', path: ['allocationOrder'], message: 'NIDHI_LOAN_SCHEME_ALLOCATION_INVALID' });
-    }
-  });
+  .strict()
+  .superRefine(refineCanonicalLoanSchemeDraft);
+
+export const canonicalLoanSchemeDraftInputSchema = z
+  .object({
+    ...canonicalLoanSchemeDraftFields,
+    evidenceHash: nidhiEvidenceHash.optional(),
+  })
+  .strict()
+  .superRefine(refineCanonicalLoanSchemeDraft);
 
 export async function saveCanonicalLoanSchemeDraft(
   actor: Actor,
   input: z.input<typeof canonicalLoanSchemeDraftSchema>,
+  options?: { draftId?: string },
 ): Promise<CanonicalLoanSchemeRevision> {
   const parsed = canonicalLoanSchemeDraftSchema.parse(input);
+  const draftId = options?.draftId ? nidhiReference.parse(options.draftId) : undefined;
   if (/^(.)\1{63}$/.test(parsed.evidenceHash)) {
     throw new Error('NIDHI_FABRICATED_EVIDENCE_HASH_DENIED');
   }
@@ -195,63 +219,94 @@ export async function saveCanonicalLoanSchemeDraft(
     });
     if (!parsed.calculationTerms && !bounds.valid) throw new Error(bounds.code);
 
-    const latest = await tx.nidhiLoanSchemeVersion.findFirst({
-      where: { tenantId: actor.tenantId, appType: actor.appType, schemeCode: parsed.schemeCode },
-      orderBy: { revisionNumber: 'desc' },
-    });
-    const rev = (latest?.revisionNumber ?? 0) + 1;
-    const created = await tx.nidhiLoanSchemeVersion.create({
-      data: {
-        tenantId: actor.tenantId,
-        appType: actor.appType,
-        branchId: actor.branchId,
-        schemeCode: parsed.schemeCode,
-        name: parsed.name,
-        revisionNumber: rev,
-        lendingTermsId: terms.id,
-        collateralClass: parsed.collateralClass,
-        status: 'DRAFT',
-        effectiveFrom: depositCalendarDay(parsed.effectiveFrom),
-        effectiveTo: depositCalendarDay(parsed.effectiveTo),
-        minPrincipal: parsed.minPrincipal,
-        maxPrincipal: parsed.maxPrincipal,
-        minTenureMonths: parsed.minTenureMonths,
-        maxTenureMonths: parsed.maxTenureMonths,
-        annualRatePct: parsed.annualRatePct,
-        pricingMethod: parsed.pricingMethod,
-        ...(parsed.calculationTerms ? { calculationTermsJson: parsed.calculationTerms as Prisma.InputJsonValue } : {}),
-        maxLtvPct: parsed.maxLtvPct,
-        repaymentFrequency: parsed.repaymentFrequency,
-        allocationOrderJson: parsed.allocationOrder,
-        disclosureTemplateId: parsed.disclosureTemplateId ?? null,
-        evidenceHash: parsed.evidenceHash.toLowerCase(),
-        makerId: actor.userId,
-      },
-    });
+    const payloadData = {
+      name: parsed.name,
+      lendingTermsId: terms.id,
+      collateralClass: parsed.collateralClass,
+      status: 'DRAFT',
+      effectiveFrom: depositCalendarDay(parsed.effectiveFrom),
+      effectiveTo: depositCalendarDay(parsed.effectiveTo),
+      minPrincipal: parsed.minPrincipal,
+      maxPrincipal: parsed.maxPrincipal,
+      minTenureMonths: parsed.minTenureMonths,
+      maxTenureMonths: parsed.maxTenureMonths,
+      annualRatePct: parsed.annualRatePct,
+      pricingMethod: parsed.pricingMethod,
+      maxLtvPct: parsed.maxLtvPct,
+      repaymentFrequency: parsed.repaymentFrequency,
+      allocationOrderJson: parsed.allocationOrder,
+      disclosureTemplateId: parsed.disclosureTemplateId ?? null,
+      evidenceHash: parsed.evidenceHash.toLowerCase(),
+    };
+
+    const saved = draftId
+      ? await (async () => {
+          const existing = await tx.nidhiLoanSchemeVersion.findFirst({
+            where: { id: draftId, tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId },
+          });
+          if (!existing) throw new Error('NIDHI_LOAN_SCHEME_NOT_FOUND');
+          if (
+            existing.approvedAt !== null ||
+            !['DRAFT', 'RETURNED'].includes(existing.status) ||
+            existing.makerId !== actor.userId ||
+            existing.schemeCode !== parsed.schemeCode
+          ) {
+            throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
+          }
+          return tx.nidhiLoanSchemeVersion.update({
+            where: { id: existing.id },
+            data: {
+              ...payloadData,
+              calculationTermsJson: parsed.calculationTerms
+                ? (parsed.calculationTerms as Prisma.InputJsonValue)
+                : Prisma.JsonNull,
+            },
+          });
+        })()
+      : await (async () => {
+          const latest = await tx.nidhiLoanSchemeVersion.findFirst({
+            where: { tenantId: actor.tenantId, appType: actor.appType, schemeCode: parsed.schemeCode },
+            orderBy: { revisionNumber: 'desc' },
+          });
+          const rev = (latest?.revisionNumber ?? 0) + 1;
+          return tx.nidhiLoanSchemeVersion.create({
+            data: {
+              tenantId: actor.tenantId,
+              appType: actor.appType,
+              branchId: actor.branchId,
+              schemeCode: parsed.schemeCode,
+              revisionNumber: rev,
+              ...payloadData,
+              ...(parsed.calculationTerms ? { calculationTermsJson: parsed.calculationTerms as Prisma.InputJsonValue } : {}),
+              makerId: actor.userId,
+            },
+          });
+        })();
+
     return {
-      id: created.id,
-      schemeCode: created.schemeCode,
-      name: created.name,
-      revisionNumber: created.revisionNumber,
-      lendingTermsId: created.lendingTermsId,
-      collateralClass: created.collateralClass,
-      status: created.status,
-      effectiveFrom: created.effectiveFrom.toISOString().slice(0, 10),
-      effectiveTo: created.effectiveTo.toISOString().slice(0, 10),
-      minPrincipal: created.minPrincipal.toFixed(2),
-      maxPrincipal: created.maxPrincipal.toFixed(2),
-      minTenureMonths: created.minTenureMonths,
-      maxTenureMonths: created.maxTenureMonths,
-      annualRatePct: created.annualRatePct.toFixed(created.calculationTermsJson ? 6 : 2),
-      pricingMethod: created.pricingMethod,
+      id: saved.id,
+      schemeCode: saved.schemeCode,
+      name: saved.name,
+      revisionNumber: saved.revisionNumber,
+      lendingTermsId: saved.lendingTermsId,
+      collateralClass: saved.collateralClass,
+      status: saved.status,
+      effectiveFrom: saved.effectiveFrom.toISOString().slice(0, 10),
+      effectiveTo: saved.effectiveTo.toISOString().slice(0, 10),
+      minPrincipal: saved.minPrincipal.toFixed(2),
+      maxPrincipal: saved.maxPrincipal.toFixed(2),
+      minTenureMonths: saved.minTenureMonths,
+      maxTenureMonths: saved.maxTenureMonths,
+      annualRatePct: saved.annualRatePct.toFixed(saved.calculationTermsJson ? 6 : 2),
+      pricingMethod: saved.pricingMethod,
       calculationTerms: parsed.calculationTerms ?? null,
-      maxLtvPct: created.maxLtvPct.toFixed(2),
-      repaymentFrequency: created.repaymentFrequency,
+      maxLtvPct: saved.maxLtvPct.toFixed(2),
+      repaymentFrequency: saved.repaymentFrequency,
       allocationOrder: parsed.allocationOrder,
-      disclosureTemplateId: created.disclosureTemplateId,
-      branchId: created.branchId,
-      makerId: created.makerId,
-      checkerId: created.checkerId,
+      disclosureTemplateId: saved.disclosureTemplateId,
+      branchId: saved.branchId,
+      makerId: saved.makerId,
+      checkerId: saved.checkerId,
       approvedAt: null,
       retiredAt: null,
     };
@@ -350,106 +405,15 @@ export async function reviewCanonicalLoanScheme(
 }
 
 export function proposeNidhiLoanScheme(actor: Actor, input: z.input<typeof loanSchemeInputSchema>) {
-  const parsed = loanSchemeInputSchema.parse(input);
-  return runNidhiLedgerTransaction(async (tx) => {
-    await lockSandboxLedger(tx, actor, 'make');
-    const existingRows = await tx.appSetting.findMany({
-      where: { tenantId: actor.tenantId, group: LOAN_SCHEME_GROUP },
-    });
-    const sameCodeWindows = existingRows
-      .map((r) => {
-        try {
-          return JSON.parse(r.value) as StoredLoanScheme;
-        } catch {
-          return null;
-        }
-      })
-      .filter((s): s is StoredLoanScheme => Boolean(s && s.code === parsed.code && !s.retiredAt));
-
-    if (checkEffectiveWindowOverlap(sameCodeWindows, parsed)) {
-      throw new Error('NIDHI_LOAN_SCHEME_OVERLAP');
-    }
-
-    const schemeId = `${parsed.code}.${parsed.versionCode}`;
-    const approval = await tx.accountingApproval.create({
-      data: {
-        tenantId: actor.tenantId,
-        appType: actor.appType,
-        branchId: actor.branchId,
-        entityType: LOAN_SCHEME_ENTITY,
-        entityId: schemeId,
-        amount: 0,
-        approverRole: 'nidhi_policy_checker',
-        status: 'pending',
-        requestedById: actor.userId,
-        reviewNote: JSON.stringify(parsed),
-      },
-    });
-    return { approvalId: approval.id, schemeId, status: approval.status, ...parsed };
-  });
+  void actor;
+  void input;
+  return Promise.reject(new Error('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED'));
 }
 
 export function approveNidhiLoanScheme(actor: Actor, approvalId: string) {
-  const id = nidhiReference.parse(approvalId);
-  return runNidhiLedgerTransaction(async (tx) => {
-    await lockSandboxLedger(tx, actor, 'check');
-    const req = await tx.accountingApproval.findFirst({
-      where: {
-        id,
-        tenantId: actor.tenantId,
-        appType: actor.appType,
-        entityType: LOAN_SCHEME_ENTITY,
-        approverRole: 'nidhi_policy_checker',
-      },
-    });
-    if (!req || req.requestedById === actor.userId) throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
-    if (req.status !== 'pending') throw new Error('NIDHI_APPROVAL_ALREADY_DECIDED');
-
-    const parsed = loanSchemeInputSchema.parse(JSON.parse(req.reviewNote ?? '{}'));
-    await enforceCompanyPolicy(tx, actor, 'LOAN', new Date(parsed.effectiveFrom), {
-      ...parsed, annualRatePct: new Prisma.Decimal(parsed.annualRatePct),
-    });
-    const existingRows = await tx.appSetting.findMany({
-      where: { tenantId: actor.tenantId, group: LOAN_SCHEME_GROUP },
-    });
-    const sameCodeWindows = existingRows
-      .map((r) => {
-        try {
-          return JSON.parse(r.value) as StoredLoanScheme;
-        } catch {
-          return null;
-        }
-      })
-      .filter((s): s is StoredLoanScheme => Boolean(s && s.code === parsed.code && !s.retiredAt));
-
-    if (checkEffectiveWindowOverlap(sameCodeWindows, parsed)) {
-      throw new Error('NIDHI_LOAN_SCHEME_OVERLAP');
-    }
-
-    const approvedAt = new Date();
-    await tx.accountingApproval.update({
-      where: { id: req.id },
-      data: { status: 'approved', approvedById: actor.userId, reviewedAt: approvedAt },
-    });
-    const stored: StoredLoanScheme = {
-      ...parsed,
-      id: req.entityId,
-      approvalId: req.id,
-      approvedAt: approvedAt.toISOString(),
-      retiredAt: null,
-    };
-    await tx.appSetting.upsert({
-      where: { tenantId_key: { tenantId: actor.tenantId, key: `nidhi_loan_scheme:${req.entityId}` } },
-      create: {
-        tenantId: actor.tenantId,
-        key: `nidhi_loan_scheme:${req.entityId}`,
-        value: JSON.stringify(stored),
-        group: LOAN_SCHEME_GROUP,
-      },
-      update: { value: JSON.stringify(stored) },
-    });
-    return stored;
-  });
+  void actor;
+  void approvalId;
+  return Promise.reject(new Error('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED'));
 }
 
 const retireLoanSchemeInput = z.object({

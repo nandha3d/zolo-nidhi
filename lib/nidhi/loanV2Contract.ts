@@ -5,11 +5,15 @@ import { createHash } from 'node:crypto';
 import type { NidhiLoanSchemeVersion, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
+import { nidhiUpperRef } from './lendingLifecycleRules';
 import { DepositDecimal, depositMonths, depositRate } from './deposits/terms';
 import { depositCalendarDay } from './deposits/calculation';
 import { calculateNidhiLoanV2Schedule, nidhiLoanCalculationV2Schema, nidhiLoanV2AllocationOrder } from './lendingCalculationV2';
+import { illustrateLoanRateSlabs } from './loanRateSlabs';
+import { resolveLoanRateSlabOverrideInTx } from './loanRateGovernance';
 import { evaluateLoanSchemeProposal, highestEffectiveOfferedDepositRate, lendingRateParameters, lendingRateRule } from './loanSchemePreview';
 import { resolveReviewedFinancialClause } from './regulatory/financialClause';
+import { assertLoanV2OnlyOriginationReady, isLoanV2OnlyOriginationEnabled } from './loanV2Readiness';
 import type { NidhiPolicyActor } from './policyStore';
 
 export const NIDHI_V2_LOAN_ORIGINATION_FLAG = 'nidhi_v2_loan_origination';
@@ -46,32 +50,61 @@ export async function reviewV2LoanSchemeEconomics(tx: Tx, actor: NidhiPolicyActo
   });
   if (!company?.checkerId || company.checkerId === company.makerId) throw new Error('NIDHI_LENDING_TERMS_MISMATCH');
   const internal = await internalProductProfile(tx, actor, date);
+  const hasCustomSlab = terms.rateSlabs?.policyMode === 'CLIENT_CUSTOM_SLAB';
+  let slabOverrideId: string | null = null;
+  if (hasCustomSlab && !internal) {
+    const slabResolution = await resolveLoanRateSlabOverrideInTx(
+      tx,
+      {
+        tenantId,
+        appType,
+        branchId: actor.branchId,
+        productCategory: 'LOAN',
+        productId: row.id,
+        policyVersionId: company.policyVersionId,
+      },
+      valueDate,
+      terms.rateSlabs!,
+    );
+    if (!slabResolution.eligible) {
+      throw new Error('NIDHI_LOAN_RATE_SLAB_OVERRIDE_REQUIRED');
+    }
+    slabOverrideId = slabResolution.overrideId;
+  }
+  // Chart approval authorizes the mechanism. Only synthetic training can ignore the ceiling.
+  const allowCustomSlabRates = hasCustomSlab && Boolean(internal);
   const [reviewed, highestRate, unequalClass] = await Promise.all([
     internal ? null : resolveReviewedFinancialClause(tx, actor, valueDate, company.policyVersionId, {
       clauseCode: lendingRateRule.clauseCode, handlerKey: lendingRateRule.handlerKey, command: 'sanctionSecuredLoan',
     }),
     highestEffectiveOfferedDepositRate(tx, actor, date),
     // Rule 16 compares offers of this initial collateral-defined product class across the company.
-    tx.nidhiLoanSchemeVersion.count({
-      where: { tenantId, appType, collateralClass: row.collateralClass, id: { not: row.id },
-        annualRatePct: { not: row.annualRatePct }, approvedAt: { not: null }, retiredAt: null,
-        effectiveFrom: { lt: row.effectiveTo }, effectiveTo: { gt: date } },
-    }),
+    allowCustomSlabRates
+      ? Promise.resolve(0)
+      : tx.nidhiLoanSchemeVersion.count({
+          where: { tenantId, appType, collateralClass: row.collateralClass, id: { not: row.id },
+            annualRatePct: { not: row.annualRatePct }, approvedAt: { not: null }, retiredAt: null,
+            effectiveFrom: { lt: row.effectiveTo }, effectiveTo: { gt: date } },
+        }),
   ]);
   const parameters = lendingRateParameters.safeParse(reviewed?.parameters);
   if ((!internal && (!reviewed || !parameters.success)) || highestRate === null) throw new Error('NIDHI_LOAN_RATE_EVIDENCE_REQUIRED');
   if (unequalClass) throw new Error('NIDHI_LOAN_SAME_CLASS_RATE_MISMATCH');
   const comparison = evaluateLoanSchemeProposal({
+    slabRates: hasCustomSlab ? terms.rateSlabs!.tiers.map(t => t.annualRatePct) : undefined,
     annualRatePct: row.annualRatePct.toFixed(6), maxLtvPct: row.maxLtvPct.toFixed(6), maxTenureMonths: row.maxTenureMonths,
     maxPrincipal: row.maxPrincipal.toFixed(2), collateralClass: row.collateralClass,
     companyMaxLtvPct: company.maxLtvPct.toFixed(6), companyMaxTenureMonths: company.maxTenureMonths,
     companyMaxExposure: company.memberExposureCap.toFixed(2), companyMaxSpreadPct: company.maxRateSpreadPct.toFixed(6),
     highestOfferedDepositRatePct: highestRate, statutoryMaxSpreadPct: parameters.success ? parameters.data.maxSpreadAboveHighestDepositPct : company.maxRateSpreadPct.toFixed(6),
   });
-  if (comparison.diagnostics.length) throw new Error(comparison.diagnostics[0]);
+  const blockingDiagnostics = allowCustomSlabRates
+    ? comparison.diagnostics.filter((code) => code !== 'NIDHI_STATUTORY_RATE_CAP_EXCEEDED')
+    : comparison.diagnostics;
+  if (blockingDiagnostics.length) throw new Error(blockingDiagnostics[0]);
   const evidence = internal ? { mode: INTERNAL_PRODUCT_MODE, profileId: internal.id, lendingTermsId: company.id,
     companyMaxSpreadPct: company.maxRateSpreadPct.toFixed(6) } : reviewed!.evidence;
-  return { terms, company, allocationOrder, evidence, highestRate };
+  return { terms, company, allocationOrder, evidence, highestRate, slabOverrideId };
 }
 
 const contractShape = z.object({
@@ -82,7 +115,7 @@ const contractShape = z.object({
   policyVersionId: nidhiReference,
   customerId: nidhiReference,
   collateralClass: z.enum(['GOLD', 'PROPERTY', 'FD_LIEN']),
-  collateralId: nidhiReference,
+  collateralId: nidhiUpperRef,
   principal: nidhiMoney,
   annualRatePct: depositRate,
   startDate: z.iso.date(),
@@ -96,6 +129,7 @@ const contractShape = z.object({
   }).strict(), z.object({ mode: z.literal(INTERNAL_PRODUCT_MODE), profileId: nidhiReference,
     lendingTermsId: nidhiReference, companyMaxSpreadPct: depositRate }).strict()]),
   highestRate: depositRate,
+  slabOverrideId: nidhiReference.nullable().optional(),
 }).strict();
 export type LoanV2Contract = z.output<typeof contractShape>;
 
@@ -121,7 +155,12 @@ export async function quoteV2LoanContractInTx(tx: Tx, actor: NidhiPolicyActor, i
   schemeVersionId: string; customerId: string; collateralClass: LoanV2Contract['collateralClass'];
   collateralId: string; principal: string; tenureMonths: number; startDate: string;
 }, options?: { existingSanction?: boolean }) {
-  if (!options?.existingSanction) await requireV2LoanOrigination(tx, actor);
+  if (!options?.existingSanction) {
+    await requireV2LoanOrigination(tx, actor);
+    if (await isLoanV2OnlyOriginationEnabled(tx, actor.tenantId)) {
+      await assertLoanV2OnlyOriginationReady(tx, actor, input.startDate, input.collateralClass);
+    }
+  }
   const date = depositCalendarDay(input.startDate);
   const row = await tx.nidhiLoanSchemeVersion.findFirst({
     where: { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId,
@@ -134,7 +173,7 @@ export async function quoteV2LoanContractInTx(tx: Tx, actor: NidhiPolicyActor, i
       new DepositDecimal(input.principal).lt(row.minPrincipal) || new DepositDecimal(input.principal).gt(row.maxPrincipal)) {
     throw new Error('NIDHI_LOAN_SCHEME_RANGE_INVALID');
   }
-  const { terms, company, allocationOrder, evidence, highestRate } = await reviewV2LoanSchemeEconomics(tx, actor, row, input.startDate);
+  const { terms, company, allocationOrder, evidence, highestRate, slabOverrideId } = await reviewV2LoanSchemeEconomics(tx, actor, row, input.startDate);
   if (bankSession() && !options?.existingSanction) {
     await enforceCompanyPolicy(tx,actor,'LOAN',date,row,company.policyVersionId);
   }
@@ -146,7 +185,11 @@ export async function quoteV2LoanContractInTx(tx: Tx, actor: NidhiPolicyActor, i
     policyVersionId: company.policyVersionId, customerId: input.customerId, collateralClass: input.collateralClass,
     collateralId: input.collateralId, principal: projection.principal, annualRatePct: projection.annualRatePct,
     startDate: input.startDate, tenureMonths: input.tenureMonths, terms, allocationOrder, regulatoryEvidence: evidence, highestRate,
+    ...(slabOverrideId ? { slabOverrideId } : {}),
   });
+  const slabIllustration = terms.interestAccrualBasis === 'EQUAL_MONTH' && terms.rateSlabs?.policyMode === 'CLIENT_CUSTOM_SLAB'
+    ? illustrateLoanRateSlabs(terms.rateSlabs, input.principal, terms.rounding)
+    : null;
   return { contract, projection, quoteHash: contractQuoteHash(actor, contract, projection.schedule),
-    maxLtvPct: row.maxLtvPct, maxValuationAgeDays: company.maxValuationAgeDays };
+    maxLtvPct: row.maxLtvPct, maxPrincipal: row.maxPrincipal, maxValuationAgeDays: company.maxValuationAgeDays, slabIllustration };
 }

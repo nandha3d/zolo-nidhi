@@ -157,7 +157,7 @@ export function checkLimits(policy: Pick<NidhiCompanyProductPolicy,'minimumMonth
 }
 
 export async function enforceCompanyPolicy(tx:Tx,actor:Actor,kind:Product,effectiveFrom:Date,
-  terms:NidhiDepositTerms | { minTenureMonths:number;maxTenureMonths:number;annualRatePct:Prisma.Decimal },
+  terms:NidhiDepositTerms | { minTenureMonths:number;maxTenureMonths:number;annualRatePct:Prisma.Decimal;calculationTermsJson?:unknown },
   policyId:string | null = null, now = new Date()) {
   if (!await companyPolicyEnabled(tx,actor.tenantId)) return;
   const active = await tx.nidhiCompanyProductPolicy.findMany({
@@ -181,6 +181,15 @@ export async function enforceCompanyPolicy(tx:Tx,actor:Actor,kind:Product,effect
     }
     checkLimits(row,terms.minimumMonths,terms.maximumMonths,rates);
   } else {
-    checkLimits(row,terms.minTenureMonths,terms.maxTenureMonths,[terms.annualRatePct.toFixed(6)]);
+    const rates = [terms.annualRatePct.toFixed(6)];
+    const calc = terms.calculationTermsJson && typeof terms.calculationTermsJson === 'object'
+      ? (terms.calculationTermsJson as { rateSlabs?: { policyMode?: string; tiers?: Array<{ annualRatePct?: string }> } }).rateSlabs
+      : undefined;
+    if (calc?.policyMode === 'CLIENT_CUSTOM_SLAB' && Array.isArray(calc.tiers)) {
+      for (const tier of calc.tiers) {
+        if (typeof tier.annualRatePct === 'string') rates.push(tier.annualRatePct);
+      }
+    }
+    checkLimits(row,terms.minTenureMonths,terms.maxTenureMonths,rates);
   }
 }
