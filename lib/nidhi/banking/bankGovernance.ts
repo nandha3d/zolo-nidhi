@@ -241,9 +241,14 @@ export async function approveBankAccountRegistration(
 
 export async function manualMatchBankStatementLine(
   actor: Actor,
-  input: z.input<typeof manualBankMatchSchema>,
+  input: z.input<typeof manualBankMatchSchema> & { journalLineId?: string },
 ) {
-  const parsed = manualBankMatchSchema.parse(input);
+  const { journalLineId: rawJournalLineId, ...baseInput } = input;
+  const parsed = manualBankMatchSchema.parse(baseInput);
+  const journalLineId = nidhiReference.safeParse(rawJournalLineId);
+  if (!journalLineId.success) {
+    throw new Error('NIDHI_BANK_MATCH_JOURNAL_LINE_REQUIRED');
+  }
   return runNidhiLedgerTransaction(async (tx) => {
     await lockSandboxLedger(tx, actor, 'check');
     const line = await tx.bankStatementLine.findFirst({
@@ -257,10 +262,31 @@ export async function manualMatchBankStatementLine(
       throw new Error('NIDHI_BANK_LINE_ALREADY_MATCHED');
     }
 
+    const journalLine = await tx.journalLine.findFirst({
+      where: {
+        id: journalLineId.data,
+        entry: {
+          tenantId: actor.tenantId,
+          appType: actor.appType,
+          branchId: actor.branchId,
+          status: 'posted',
+        },
+        bankStatementLine: { is: null },
+      },
+      select: { id: true, debit: true, credit: true },
+    });
+    if (!journalLine) throw new Error('NIDHI_BANK_MATCH_JOURNAL_LINE_INVALID');
+    const matchesCredit = line.credit.gt(0) && line.debit.isZero() && journalLine.debit.eq(line.credit) && journalLine.credit.isZero();
+    const matchesDebit = line.debit.gt(0) && line.credit.isZero() && journalLine.credit.eq(line.debit) && journalLine.debit.isZero();
+    if (!matchesCredit && !matchesDebit) {
+      throw new Error('NIDHI_BANK_MATCH_JOURNAL_AMOUNT_MISMATCH');
+    }
+
     const updated = await tx.bankStatementLine.update({
       where: { id: line.id },
       data: {
         status: 'matched',
+        matchedJournalLineId: journalLine.id,
         matchedAt: new Date(),
         matchedById: actor.userId,
       },
@@ -272,7 +298,7 @@ export async function manualMatchBankStatementLine(
         action: 'NIDHI_BANK_LINE_MANUALLY_MATCHED',
         entityType: 'bank_statement_line',
         entityId: line.id,
-        newValue: JSON.stringify(parsed),
+        newValue: JSON.stringify({ ...parsed, journalLineId: journalLine.id }),
       },
     });
     return updated;

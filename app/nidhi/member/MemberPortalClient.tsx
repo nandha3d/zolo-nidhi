@@ -24,10 +24,40 @@ type PortalOverview = {
   serviceRequests: { requestId: string; kind: string; status: string; createdAt: string }[];
   grievances: { caseId: string; category: string; description: string; status: string }[];
   payments: {
-    paymentRef: string; targetRef: string; amount: string; receiptRef: string | null;
-    status: 'PENDING_SANDBOX_COLLECTION' | 'SETTLED_SANDBOX' | 'REVERSED';
+    paymentRef: string;
+    targetRef: string;
+    amount: string;
+    receiptRef: string | null;
+    generation?: 'LOAN_V2';
+    quoteDigest?: string;
+    expiresAt?: string;
+    businessDate?: string;
+    status: 'PENDING_SANDBOX_COLLECTION' | 'PENDING_V2_EVIDENCE' | 'SETTLED_SANDBOX' | 'REVERSED';
   }[];
 };
+
+type V2QuoteMetadata = {
+  paymentRef: string;
+  targetRef: string;
+  amount: string;
+  quoteDigest: string;
+  expiresAt: string;
+  businessDate: string;
+  receiptRef: string | null;
+  status: string;
+};
+
+function resolvePortalPaymentError(code: string | undefined, copy: typeof en.nidhi): string {
+  if (!code) return copy.readError;
+  if (code === 'NIDHI_MEMBER_V2_PAYMENT_CHANNEL_DISABLED') return copy.mpV2ChannelDisabled;
+  if (code === 'NIDHI_MEMBER_PAYMENT_CHANNEL_DISABLED') return copy.lv2ErrChannelDisabled;
+  if (code === 'NIDHI_MEMBER_PAYMENT_REPLAY_CONFLICT' || code === 'NIDHI_PAYMENT_INTENT_IDEMPOTENCY_CONFLICT') {
+    return copy.lv2ErrIntentConflict;
+  }
+  if (code === 'NIDHI_PAYMENT_EVIDENCE_CONFLICT') return copy.lv2ErrEvidenceConflict;
+  if (code.startsWith('NIDHI_CASH_POLICY_')) return copy.lv2ErrCashPolicyBlocked;
+  return code;
+}
 
 export default function MemberPortalClient({
   copy,
@@ -46,6 +76,7 @@ export default function MemberPortalClient({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; message: string } | null>(null);
   const [paymentRef, setPaymentRef] = useState<string | null>(null);
+  const [v2Quote, setV2Quote] = useState<V2QuoteMetadata | null>(null);
   const [myShares, setMyShares] = useState<{
     memberNumber: string;
     shareCount: number;
@@ -63,7 +94,7 @@ export default function MemberPortalClient({
       .catch(() => undefined);
     return () => { active = false; };
   }, []);
-  const payableLoans = data.loans.filter(({ status }) => ['active', 'overdue'].includes(status));
+  const payableLoans = data.loans.filter(({ status }) => ['active', 'overdue', 'npa'].includes(status));
   const accountLabel = copy.customerTargetAccountLabel;
   const typeLabel = copy.collectionTargetTypeLabel;
   const amountLabel = copy.memberAccountAmountLabel;
@@ -88,7 +119,7 @@ export default function MemberPortalClient({
     { id: 'requests', label: copy.memberServiceRequestAction, value: String(data.serviceRequests.length), icon: 'assignment' },
   ];
 
-  async function postMember(payload: Record<string, unknown>, successMsg: string) {
+  async function postMember(payload: Record<string, unknown>, successMsg: string): Promise<{ ok: boolean; data?: Record<string, unknown> }> {
     setBusy(true);
     setNotice(null);
     try {
@@ -98,13 +129,18 @@ export default function MemberPortalClient({
         body: JSON.stringify(payload),
       });
       const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(payload.command === 'initiatePayment' ? copy.readError : json?.error || copy.readError);
+      if (!res.ok) {
+        const message = payload.command === 'initiatePayment'
+          ? resolvePortalPaymentError(typeof json?.error === 'string' ? json.error : undefined, copy)
+          : (typeof json?.error === 'string' ? json.error : copy.readError);
+        throw new Error(message);
+      }
       setNotice({ error: false, message: successMsg });
       router.refresh();
-      return true;
+      return { ok: true, data: (json?.data as Record<string, unknown>) ?? undefined };
     } catch (err) {
       setNotice({ error: true, message: err instanceof Error ? err.message : copy.readError });
-      return false;
+      return { ok: false };
     } finally {
       setBusy(false);
     }
@@ -116,11 +152,25 @@ export default function MemberPortalClient({
     const fields = new FormData(form);
     const reference = paymentRef ?? crypto.randomUUID();
     setPaymentRef(reference);
-    const queued = await postMember({
+    setV2Quote(null);
+    const result = await postMember({
       command: 'initiatePayment', paymentRef: reference,
       targetRef: String(fields.get('targetRef') ?? ''), amount: String(fields.get('amount') ?? ''),
     }, copy.memberPaymentPending);
-    if (queued) {
+    if (result.ok) {
+      const resData = result.data;
+      if (resData?.generation === 'LOAN_V2' && typeof resData.quoteDigest === 'string' && typeof resData.expiresAt === 'string') {
+        setV2Quote({
+          paymentRef: String(resData.paymentRef ?? reference),
+          targetRef: String(resData.targetRef ?? ''),
+          amount: String(resData.amount ?? ''),
+          quoteDigest: resData.quoteDigest,
+          expiresAt: resData.expiresAt,
+          businessDate: String(resData.businessDate ?? ''),
+          receiptRef: typeof resData.receiptRef === 'string' ? resData.receiptRef : null,
+          status: String(resData.status ?? 'PENDING_V2_EVIDENCE'),
+        });
+      }
       setPaymentRef(null);
       form.reset();
     }
@@ -135,7 +185,7 @@ export default function MemberPortalClient({
     e.preventDefault();
     const form = e.currentTarget;
     const fd = new FormData(form);
-    const saved = await postMember(
+    const result = await postMember(
       {
         command: 'submitServiceRequest',
         requestId: formRequestKey(form),
@@ -144,14 +194,14 @@ export default function MemberPortalClient({
       },
       copy.memberServiceRequestAction,
     );
-    if (saved) form.reset();
+    if (result.ok) form.reset();
   }
 
   async function handleGrievance(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const fd = new FormData(form);
-    const saved = await postMember(
+    const result = await postMember(
       {
         command: 'submitGrievance',
         caseId: formRequestKey(form),
@@ -161,7 +211,7 @@ export default function MemberPortalClient({
       },
       copy.memberGrievanceAction,
     );
-    if (saved) form.reset();
+    if (result.ok) form.reset();
   }
 
   return (
@@ -235,19 +285,19 @@ export default function MemberPortalClient({
           </div>
           <form method="post" className="workspace-form-grid" onSubmit={handleRequest}>
             <label className="workspace-field">
-              <span>Type</span>
+              <span>{copy.mpFieldType}</span>
               <select name="kind" className="form-control" defaultValue="STATEMENT_COPY">
-                <option value="STATEMENT_COPY">STATEMENT_COPY</option>
-                <option value="SHARE_CERTIFICATE_COPY">SHARE_CERTIFICATE_COPY</option>
-                <option value="SHARE_TRANSFER_REQUEST">SHARE_TRANSFER_REQUEST</option>
-                <option value="CONTACT_UPDATE">CONTACT_UPDATE</option>
-                <option value="NOMINEE_CHANGE">NOMINEE_CHANGE</option>
-                <option value="CLOSURE_REQUEST">CLOSURE_REQUEST</option>
+                <option value="STATEMENT_COPY">{copy.mpRequestTypeStatement}</option>
+                <option value="SHARE_CERTIFICATE_COPY">{copy.customerCertificateLabel}</option>
+                <option value="SHARE_TRANSFER_REQUEST">{copy.caMemberMySharesTitle}</option>
+                <option value="CONTACT_UPDATE">{copy.mpRequestTypeAddress}</option>
+                <option value="NOMINEE_CHANGE">{copy.mpRequestTypeNominee}</option>
+                <option value="CLOSURE_REQUEST">{copy.mpRequestTypeOther}</option>
               </select>
             </label>
             <label className="workspace-field workspace-field--full">
-              <span>Details</span>
-              <input name="details" className="form-control" required placeholder="Request details..." />
+              <span>{copy.mpFieldDetails}</span>
+              <input name="details" className="form-control" required placeholder={copy.mpFieldDetailsPlaceholder} />
             </label>
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {copy.memberServiceRequestAction}
@@ -256,17 +306,17 @@ export default function MemberPortalClient({
 
           <form method="post" className="workspace-form-grid" onSubmit={handleGrievance}>
             <label className="workspace-field">
-              <span>Category</span>
+              <span>{copy.mpFieldCategory}</span>
               <select name="category" className="form-control" defaultValue="SERVICE">
-                <option value="SERVICE">SERVICE</option>
-                <option value="STATEMENT">STATEMENT</option>
-                <option value="PAYMENT">PAYMENT</option>
-                <option value="PRIVACY">PRIVACY</option>
+                <option value="SERVICE">{copy.mpGrievanceCatService}</option>
+                <option value="STATEMENT">{copy.mpRequestTypeStatement}</option>
+                <option value="PAYMENT">{copy.mpGrievanceCatPayment}</option>
+                <option value="PRIVACY">{copy.mpGrievanceCatOther}</option>
               </select>
             </label>
             <label className="workspace-field workspace-field--full">
-              <span>Description</span>
-              <input name="description" className="form-control" required placeholder="Describe issue..." />
+              <span>{copy.mpFieldDescription}</span>
+              <input name="description" className="form-control" required placeholder={copy.mpFieldDescriptionPlaceholder} />
             </label>
             <button type="submit" className="btn btn-secondary" disabled={busy}>
               {copy.memberGrievanceAction}
@@ -330,14 +380,31 @@ export default function MemberPortalClient({
               <button type="submit" className="btn btn-primary" disabled={busy}>{copy.memberPaymentAction}</button>
             </form>
           )}
+          {v2Quote && (
+            <div className="workspace-subtable workspace-stack">
+              <InlineNotice tone="info" message={`${copy.mpV2QuoteTitle} · ${copy.mpV2PendingStatus}`} />
+              <dl className="workspace-kv-list">
+                <div><dt>{copy.mpV2PaymentRef}</dt><dd><code>{v2Quote.paymentRef}</code></dd></div>
+                <div><dt>{copy.customerTargetAccountLabel}</dt><dd><code>{v2Quote.targetRef}</code></dd></div>
+                <div><dt>{copy.memberAccountAmountLabel}</dt><dd>{v2Quote.amount}</dd></div>
+                <div><dt>{copy.mpV2QuoteExpiry}</dt><dd>{v2Quote.expiresAt}</dd></div>
+                <div><dt>{copy.mpV2FinalReceipt}</dt><dd>{v2Quote.receiptRef ?? copy.mpV2PendingStatus}</dd></div>
+              </dl>
+            </div>
+          )}
           {data.payments.length > 0 && (
             <ul className="workspace-stack">
               {data.payments.map((payment) => (
                 <li key={payment.paymentRef}>
                   {payment.targetRef} · {payment.amount} · {payment.receiptRef ?? payment.paymentRef} · {
-                    payment.status === 'SETTLED_SANDBOX' ? copy.memberPaymentSettled
-                      : payment.status === 'REVERSED' ? copy.memberPaymentReversed : copy.memberPaymentPending
-                  }
+                    payment.status === 'SETTLED_SANDBOX'
+                      ? (payment.generation === 'LOAN_V2' ? copy.mpV2FinalReceipt : copy.memberPaymentSettled)
+                      : payment.status === 'REVERSED'
+                        ? copy.memberPaymentReversed
+                        : payment.status === 'PENDING_V2_EVIDENCE'
+                          ? copy.mpV2PendingStatus
+                          : copy.memberPaymentPending
+                  }{payment.expiresAt ? ` · ${copy.mpV2QuoteExpiry}: ${payment.expiresAt}` : ''}
                 </li>
               ))}
             </ul>

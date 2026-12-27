@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { loanV2Acceptance } from './loanV2Contract';
-import { loanV2PaymentInput, loanV2ReturnInput, quoteV2LoanPayment, quoteV2LoanReturn } from './loanV2Servicing';
+import { loanV2PaymentInput, loanV2ReturnInput, quoteV2LoanPayment, quoteV2LoanReturn, resolveV2LoanReceiptMatrix } from './loanV2Servicing';
+import { ALL_V2_BANK_RECEIPT_KINDS, ALL_V2_CASH_RECEIPT_KINDS, ALL_V2_LOAN_RECEIPT_KINDS } from './loanV2ReceiptReader';
+import { loanV2TrancheQuoteInput, quoteV2LoanTranche } from './loanV2Tranches';
 import type { WP29ClauseResult } from './regulatory/clauseEvaluators';
 import {
   nidhiPostingIntentRef,
@@ -16,6 +18,7 @@ import { planNidhiPosting } from '@/lib/accounting/nidhiPostingPlan';
 import prisma from '@/lib/db';
 import { buildSandboxLedgerMatrixSummary } from './activation';
 import { nidhiCount, nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
+import { nidhiUpperRef } from './lendingLifecycleRules';
 import {
   nidhiAccrualCorrectionIntentRef,
   quoteNidhiAccrualCorrection,
@@ -198,17 +201,17 @@ const targetSchema = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({
     kind: z.literal('sanctionLoan'),
-    loanCode: nidhiReference,
+    loanCode: nidhiUpperRef,
     customerId: nidhiReference,
     collateralClass: z.enum(['GOLD', 'PROPERTY', 'FD_LIEN']),
-    collateralId: nidhiReference,
+    collateralId: nidhiUpperRef,
     requestedPrincipal: nidhiMoney,
     tenureMonths: z.number().int().positive().max(120),
     annualRatePct: z.number().nonnegative().max(50),
     startDate: z.iso.date(),
     lendingTermsId: nidhiReference,
     policyVersionId: nidhiReference,
-    v2: loanV2Acceptance.optional(),
+    v2: loanV2Acceptance,
   }).strict(),
   z.object({
     kind: z.literal('loanV2BankPayment'),
@@ -216,7 +219,40 @@ const targetSchema = z.discriminatedUnion('kind', [
     expectedQuoteHash: nidhiEvidenceHash,
     settlementLineId: nidhiReference,
   }).strict(),
+  z.object({
+    kind: z.literal('disburseLoanTranche'),
+    quote: loanV2TrancheQuoteInput.omit({ settlementLineId: true }),
+    expectedQuoteHash: nidhiEvidenceHash,
+    settlementLineId: nidhiReference,
+  }).strict(),
   loanV2ReturnInput.extend({ kind: z.literal('loanV2BankReturn') }),
+  z.object({
+    kind: z.literal('loanV2InterestAccrual'),
+    loanId: nidhiReference,
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    businessDate: z.iso.date(),
+    amount: nidhiMoney,
+    direction: z.enum(['ACCRUE', 'REVERSE']),
+  }).strict(),
+  z.object({
+    kind: z.literal('loanV2PenaltyAssess'),
+    loanId: nidhiReference,
+    chargeKind: z.enum(['PENALTY', 'FEE']),
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    businessDate: z.iso.date(),
+    amount: nidhiMoney,
+  }).strict(),
+  z.object({
+    kind: z.literal('loanV2PenaltyWaive'),
+    loanId: nidhiReference,
+    chargeKind: z.enum(['PENALTY', 'FEE']),
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    businessDate: z.iso.date(),
+    amount: nidhiMoney,
+  }).strict(),
   z.object({
     kind: z.literal('fundLoanApproval'),
     loanId: nidhiReference,
@@ -328,9 +364,13 @@ const KIND_COMMAND_META: Record<CustomerDecisionTargetKind, {
   sanctionLoan: { command: 'sanctionSecuredLoan', rules: commandRules.sanctionSecuredLoan, existingObligationRequired: existingObligationCommands.has('sanctionSecuredLoan') },
   fundLoanApproval: { command: 'fundSecuredLoan', rules: commandRules.fundSecuredLoan, existingObligationRequired: existingObligationCommands.has('fundSecuredLoan') },
   fundLoanLedger: { command: 'fundSecuredLoan', rules: commandRules.fundSecuredLoan, existingObligationRequired: existingObligationCommands.has('fundSecuredLoan') },
+  disburseLoanTranche: { command: 'fundSecuredLoan', rules: commandRules.fundSecuredLoan, existingObligationRequired: true },
   settleLoan: { command: 'recoverLoan', rules: commandRules.recoverLoan, existingObligationRequired: existingObligationCommands.has('recoverLoan') },
   loanV2BankPayment: { command: 'repayLoan', rules: commandRules.repayLoan, existingObligationRequired: true },
   loanV2BankReturn: { command: 'correctFinancialEvent', rules: commandRules.correctFinancialEvent, existingObligationRequired: true },
+  loanV2InterestAccrual: { command: 'repayLoan', rules: commandRules.repayLoan, existingObligationRequired: true },
+  loanV2PenaltyAssess: { command: 'recoverLoan', rules: commandRules.recoverLoan, existingObligationRequired: true },
+  loanV2PenaltyWaive: { command: 'correctFinancialEvent', rules: commandRules.correctFinancialEvent, existingObligationRequired: true },
   collectionLoanRepayment: { command: 'repayLoan', rules: commandRules.repayLoan, existingObligationRequired: existingObligationCommands.has('repayLoan') },
   reverseEvent: { command: 'correctFinancialEvent', rules: commandRules.correctFinancialEvent, existingObligationRequired: existingObligationCommands.has('correctFinancialEvent') },
   chequeClear: { command: 'repayLoan', rules: commandRules.repayLoan, existingObligationRequired: existingObligationCommands.has('repayLoan') },
@@ -769,9 +809,9 @@ export async function resolveIntentForTarget(
     }
     case 'sanctionLoan': {
       const startDate = new Date(`${target.startDate}T00:00:00.000Z`);
-      const quote = await quoteNidhiSecuredLoanFromServer(actor, { ...target, startDate, schemeVersionId: target.v2?.schemeVersionId });
+      const quote = await quoteNidhiSecuredLoanFromServer(actor, { ...target, startDate, schemeVersionId: target.v2.schemeVersionId });
       if (quote.lendingTermsId !== target.lendingTermsId || quote.policyVersionId !== target.policyVersionId ||
-          (target.v2 && target.v2.expectedQuoteHash !== quote.quoteHash)) {
+          target.v2.expectedQuoteHash !== quote.quoteHash) {
         throw new Error('NIDHI_LENDING_TERMS_MISMATCH');
       }
       return {
@@ -788,11 +828,67 @@ export async function resolveIntentForTarget(
       if (!quote.decisionRef || quote.quoteHash !== target.expectedQuoteHash) throw new Error('NIDHI_LOAN_V2_PAYMENT_STALE');
       return { command: 'repayLoan', subjectRef: target.quote.loanId, decisionRef: quote.decisionRef };
     }
+    case 'disburseLoanTranche': {
+      const quote = await quoteV2LoanTranche(actor, matrix, { ...target.quote, settlementLineId: target.settlementLineId });
+      if (!quote.decisionRef || quote.quoteHash !== target.expectedQuoteHash) throw new Error('NIDHI_LOAN_TRANCHE_STALE');
+      return { command: 'fundSecuredLoan', subjectRef: target.quote.loanId, decisionRef: quote.decisionRef };
+    }
     case 'loanV2BankReturn': {
       const { kind: _kind, ...input } = target;
       void _kind;
       const quote = await quoteV2LoanReturn(actor, input);
       return { command: 'correctFinancialEvent', subjectRef: input.loanId, decisionRef: quote.decisionRef };
+    }
+    case 'loanV2InterestAccrual': {
+      const approvedMatrix = await prisma.$transaction((tx) => resolveV2LoanReceiptMatrix(tx, actor, matrix));
+      const kind = target.direction === 'REVERSE' ? ('loan_v2_interest_accrual_reversal' as const) : ('loan_v2_interest_accrued' as const);
+      const command = target.direction === 'REVERSE' ? ('correctFinancialEvent' as const) : ('repayLoan' as const);
+      return {
+        command,
+        subjectRef: target.loanId,
+        decisionRef: nidhiPostingIntentRef(actor, approvedMatrix, {
+          kind,
+          subjectRef: target.loanId,
+          sourceRef: target.sourceRef,
+          sequence: target.sequence,
+          businessDate: target.businessDate,
+          components: { interest: target.amount },
+        }),
+      };
+    }
+    case 'loanV2PenaltyAssess': {
+      const kind = target.chargeKind === 'FEE' ? ('loan_v2_fee_assessed' as const) : ('loan_v2_penalty_assessed' as const);
+      const components: Record<string, string> =
+        target.chargeKind === 'FEE' ? { fee: target.amount } : { penalty: target.amount };
+      return {
+        command: 'recoverLoan',
+        subjectRef: target.loanId,
+        decisionRef: nidhiPostingIntentRef(actor, matrix, {
+          kind,
+          subjectRef: target.loanId,
+          sourceRef: target.sourceRef,
+          sequence: target.sequence,
+          businessDate: target.businessDate,
+          components,
+        }),
+      };
+    }
+    case 'loanV2PenaltyWaive': {
+      const kind = target.chargeKind === 'FEE' ? ('loan_v2_fee_waived' as const) : ('loan_v2_penalty_waived' as const);
+      const components: Record<string, string> =
+        target.chargeKind === 'FEE' ? { fee: target.amount } : { penalty: target.amount };
+      return {
+        command: 'correctFinancialEvent',
+        subjectRef: target.loanId,
+        decisionRef: nidhiPostingIntentRef(actor, matrix, {
+          kind,
+          subjectRef: target.loanId,
+          sourceRef: target.sourceRef,
+          sequence: target.sequence,
+          businessDate: target.businessDate,
+          components,
+        }),
+      };
     }
     case 'fundLoanApproval': {
       const [loan, secured] = await Promise.all([
@@ -1114,16 +1210,30 @@ async function readVerifiedObligation(
       select: { closureEventId: true },
     });
     return Boolean(secured?.closureEventId && await prisma.nidhiFinancialEvent.findFirst({
-      where: { ...scope, id: secured.closureEventId, subjectRef, kind: 'loan_v2_bank_receipt',
-        reversal: { is: null }, bankEvidenceId: { not: null } },
+      where: {
+        ...scope,
+        id: secured.closureEventId,
+        subjectRef,
+        reversal: { is: null },
+        OR: [
+          { kind: { in: [...ALL_V2_BANK_RECEIPT_KINDS] }, bankEvidenceId: { not: null } },
+          { kind: { in: [...ALL_V2_CASH_RECEIPT_KINDS] } },
+        ],
+      },
       select: { id: true },
     }));
   }
   if (target.kind === 'reverseEvent' || target.kind === 'loanV2BankReturn') {
     return Boolean(await prisma.nidhiFinancialEvent.findFirst({
       where: { ...scope, id: target.kind === 'reverseEvent' ? target.originalEventId : target.receiptEventId,
-        ...(target.kind === 'loanV2BankReturn' ? { subjectRef, kind: 'loan_v2_bank_receipt' } : {}),
+        ...(target.kind === 'loanV2BankReturn' ? { subjectRef, kind: { in: [...ALL_V2_LOAN_RECEIPT_KINDS] } } : {}),
         reversesEventId: null, reversal: null },
+      select: { id: true },
+    }));
+  }
+  if (target.kind === 'loanV2InterestAccrual' || target.kind === 'loanV2PenaltyAssess' || target.kind === 'loanV2PenaltyWaive') {
+    return Boolean(await prisma.nidhiSecuredLoan.findFirst({
+      where: { ...scope, loanId: subjectRef, schemeVersionId: { not: null } },
       select: { id: true },
     }));
   }

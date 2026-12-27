@@ -23,6 +23,115 @@ export const PROVISION_RATES_PCT: Record<NidhiAssetClass, string> = {
   LOSS: '100.00',
 };
 
+/**
+ * Policy-driven NPA provisioning schedule (Phase 3). Callers must supply
+ * reviewed company/statutory policy parameters; no cross-module defaults
+ * are silently applied when classifying under `computeUnifiedNidhiNpaClassification`.
+ */
+export interface NidhiNpaPolicyTable {
+  policyRef: string;
+  npaDaysThreshold: number;
+  standardRatePct: string;
+  subStandardRatePct: string;
+  doubtful1MonthsThreshold: number;
+  doubtful1SecuredRatePct: string;
+  doubtful1UnsecuredRatePct: string;
+  doubtful2MonthsThreshold: number;
+  doubtful2SecuredRatePct: string;
+  doubtful2UnsecuredRatePct: string;
+  doubtful3MonthsThreshold: number;
+  doubtful3RatePct: string;
+  lossDaysThreshold?: number;
+  lossRatePct: string;
+  suspendIncomeOnNpa: boolean;
+}
+
+export function computeMonthsInNpa(npaSinceIso: string | null, asOfIso: string): number {
+  if (!npaSinceIso || asOfIso <= npaSinceIso) return 0;
+  const [sy, sm, sd] = npaSinceIso.split('-').map(Number);
+  const [ay, am, ad] = asOfIso.split('-').map(Number);
+  let months = (ay - sy) * 12 + (am - sm);
+  if (ad < sd) months -= 1;
+  return Math.max(0, months);
+}
+
+export function shouldSuspendLoanIncome(input: {
+  daysPastDue: number;
+  policy: Pick<NidhiNpaPolicyTable, 'npaDaysThreshold' | 'suspendIncomeOnNpa'>;
+  curePolicyHold?: boolean;
+}): boolean {
+  if (input.curePolicyHold && input.daysPastDue > input.policy.npaDaysThreshold) return true;
+  return input.policy.suspendIncomeOnNpa && input.daysPastDue > input.policy.npaDaysThreshold;
+}
+
+export function computeUnifiedNidhiNpaClassification(input: {
+  daysPastDue: number;
+  monthsInNpa?: number;
+  isSecured: boolean;
+  outstandingPrincipal: string;
+  policy: NidhiNpaPolicyTable;
+  curePolicyHold?: boolean;
+}) {
+  const { policy, isSecured } = input;
+  const days = Math.max(0, Math.trunc(input.daysPastDue));
+  const months = Math.max(0, Math.trunc(input.monthsInNpa ?? 0));
+  const principal = new RecDecimal(input.outstandingPrincipal);
+  const agingBucket = computeArrearsAgingBucket(days);
+
+  if (principal.lte(0)) {
+    return {
+      assetClass: 'STANDARD' as NidhiAssetClass,
+      agingBucket,
+      provisionRatePct: '0.00',
+      provisionAmount: '0.00',
+      isNpa: false,
+      incomeSuspended: false,
+      curePolicyHold: false,
+      policyRef: policy.policyRef,
+    };
+  }
+
+  let assetClass: NidhiAssetClass = 'STANDARD';
+  let provisionRatePct = policy.standardRatePct;
+  const isNpa = days > policy.npaDaysThreshold;
+
+  if (isNpa) {
+    if (policy.lossDaysThreshold !== undefined && days > policy.lossDaysThreshold) {
+      assetClass = 'LOSS';
+      provisionRatePct = policy.lossRatePct;
+    } else if (months >= policy.doubtful3MonthsThreshold) {
+      assetClass = 'DOUBTFUL_3';
+      provisionRatePct = policy.doubtful3RatePct;
+    } else if (months >= policy.doubtful2MonthsThreshold) {
+      assetClass = 'DOUBTFUL_2';
+      provisionRatePct = isSecured ? policy.doubtful2SecuredRatePct : policy.doubtful2UnsecuredRatePct;
+    } else if (months >= policy.doubtful1MonthsThreshold) {
+      assetClass = 'DOUBTFUL_1';
+      provisionRatePct = isSecured ? policy.doubtful1SecuredRatePct : policy.doubtful1UnsecuredRatePct;
+    } else {
+      assetClass = 'SUB_STANDARD';
+      provisionRatePct = policy.subStandardRatePct;
+    }
+  }
+
+  const provisionAmount = principal
+    .times(provisionRatePct)
+    .div(100)
+    .toDecimalPlaces(2, RecDecimal.ROUND_HALF_UP)
+    .toFixed(2);
+  const curePolicyHold = Boolean(input.curePolicyHold && isNpa);
+  return {
+    assetClass,
+    agingBucket,
+    provisionRatePct: new RecDecimal(provisionRatePct).toFixed(2),
+    provisionAmount,
+    isNpa,
+    incomeSuspended: shouldSuspendLoanIncome({ daysPastDue: days, policy, curePolicyHold }),
+    curePolicyHold,
+    policyRef: policy.policyRef,
+  };
+}
+
 export function computeArrearsAgingBucket(daysPastDue: number): AgingBucket {
   if (daysPastDue <= 0) return 'CURRENT';
   if (daysPastDue <= 30) return '1-30';

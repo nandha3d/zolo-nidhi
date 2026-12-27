@@ -70,6 +70,7 @@ const WORKSPACE_ROUTE_BY_TARGET: Record<string, string> = {
   sanctionLoan: '/nidhi/app/lending',
   fundLoanApproval: '/nidhi/app/lending',
   fundLoanLedger: '/nidhi/app/lending',
+  disburseLoanTranche: '/nidhi/app/lending',
   settleLoan: '/nidhi/app/lending',
   loanV2BankPayment: '/nidhi/app/lending',
   loanV2BankReturn: '/nidhi/app/lending',
@@ -262,7 +263,7 @@ export async function previewWorkflow(
 }> {
   const target = rawTarget as CustomerDecisionTarget;
   const intent = await resolveIntentForTarget(actor, target);
-  const closure = ['approveSettlement', 'settlementLiability', 'maturityPayout', 'loanV2BankPayment'].includes(target.kind);
+  const closure = ['approveSettlement', 'settlementLiability', 'maturityPayout', 'loanV2BankPayment', 'disburseLoanTranche'].includes(target.kind);
   const existing = await prisma.nidhiWorkflowRequest.findFirst({
     where: {
       tenantId: actor.tenantId,
@@ -1159,6 +1160,7 @@ const OPERATION_TITLE_KEY_MAP: Record<string, string> = {
   sanctionLoan: 'wp28OpSanctionLoan',
   fundLoanApproval: 'wp28OpFundLoanApproval',
   fundLoanLedger: 'wp28OpFundLoanLedger',
+  disburseLoanTranche: 'wp28OpDisburseLoanTranche',
   settleLoan: 'wp28OpSettleLoan',
   collectionLoanRepayment: 'wp28OpCollectionLoanRepayment',
   loanV2BankPayment: 'wp28OpCollectionLoanRepayment',
