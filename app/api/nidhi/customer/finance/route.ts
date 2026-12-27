@@ -71,6 +71,17 @@ import {
   withholdingPolicyInputSchema,
 } from '@/lib/nidhi/payouts/payoutEngine';
 
+const JOURNAL_INPUT_CLIENT_ERRORS = new Set([
+  'INVALID_JOURNAL_LINES',
+  'INVALID_JOURNAL_AMOUNT',
+  'INVALID_JOURNAL_SIDES',
+  'JOURNAL_TOTAL_OVERFLOW',
+  'UNBALANCED_JOURNAL',
+  'JOURNAL_REVERSAL_SCOPE_MISMATCH',
+  'JOURNAL_NOT_REVERSIBLE',
+  'JOURNAL_SOURCE_TOTAL_MISMATCH',
+]);
+
 const commandSchema = z.discriminatedUnion('command', [
   z.object({ command: z.literal('previewSyntheticStatement'), statement: syntheticBankStatementInput }).strict(),
   z.object({ command: z.literal('stageSyntheticStatement'), statement: syntheticBankStatementInput, expectedHash: nidhiEvidenceHash }).strict(),
@@ -769,7 +780,13 @@ export async function POST(request: Request) {
     if (err instanceof TallyExportLimitError) {
       return withNoStore(fail(err.message, 413));
     }
+    if (err instanceof z.ZodError) {
+      return withNoStore(fail('NIDHI_FINANCE_COMMAND_INVALID', 400));
+    }
     const code = err instanceof Error ? err.message : '';
+    if (JOURNAL_INPUT_CLIENT_ERRORS.has(code)) {
+      return withNoStore(fail(code, 400));
+    }
     return withNoStore(code.startsWith('NIDHI_') ? fail(code, 400) : fail('NIDHI_FINANCE_COMMAND_FAILED', 500));
   }
 }

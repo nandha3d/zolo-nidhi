@@ -26,6 +26,7 @@ import CustomerRecoveryReportsPanel from '@/components/nidhi/CustomerRecoveryRep
 import CustomerGovernanceOpsPanel, { type GovernanceOpsData } from '@/components/nidhi/CustomerGovernanceOpsPanel';
 import CompanyApplicabilityPanel, { type ApplicabilityProfileItem } from '@/components/nidhi/regulatory/CompanyApplicabilityPanel';
 import HistoricalProvenanceBanner, { type ProvenanceAnnotationItem } from '@/components/nidhi/regulatory/HistoricalProvenanceBanner';
+import LegalCertificationGuidePanel from '@/components/nidhi/regulatory/LegalCertificationGuidePanel';
 import OperationalPolicyPanel from '@/components/nidhi/regulatory/OperationalPolicyPanel';
 import PolicyComparisonPanel from '@/components/nidhi/regulatory/PolicyComparisonPanel';
 import RegulatoryLibraryPanel, {
@@ -54,6 +55,7 @@ import {
   NIDHI_CUSTOMER_LENDING_PATH,
   NIDHI_CUSTOMER_MEMBERS_PATH,
   NIDHI_CUSTOMER_SHARES_PATH,
+  NIDHI_CUSTOMER_STAFF_PATH,
 } from '@/lib/nidhi/edition';
 
 const subscribeToHydration = () => () => {};
@@ -61,6 +63,7 @@ const ALL_RULE_IDS = ['N01', 'N02', 'N03', 'N04', 'N05', 'N06', 'N07', 'N08', 'N
 
 type ComplianceTab =
   | 'overview'
+  | 'certificationGuide'
   | 'regulatoryLibrary'
   | 'applicability'
   | 'policyCompare'
@@ -75,6 +78,7 @@ type ComplianceTab =
 
 const VALID_TABS = new Set<ComplianceTab>([
   'overview',
+  'certificationGuide',
   'regulatoryLibrary',
   'applicability',
   'policyCompare',
@@ -307,6 +311,8 @@ type ComplianceData = {
     sourceCompleteness: SourceCompletenessSummary;
     sourceInventory: readonly OfficialRegulatorySourceSpec[];
     sourceArtifacts: RegulatorySourceArtifactItem[];
+    bundles?: Array<{ id: string; bundleCode: string; reviewStatus: string }>;
+    clauseRevisions?: Array<{ id: string; clauseCode: string; reviewStatus: string }>;
     applicabilityProfiles: ApplicabilityProfileItem[];
     provenanceAnnotations: ProvenanceAnnotationItem[];
     evaluationSnapshots: Array<{
@@ -1139,6 +1145,7 @@ export default function CustomerComplianceClient({
         onChange={handleTabChange}
         tabs={[
           { id: 'overview', label: copy.complianceSnapshot, icon: 'gavel' },
+          { id: 'certificationGuide', label: copy.certGuideTabLabel, icon: 'assignment_turned_in' },
           { id: 'regulatoryLibrary', label: copy.wp29TabLibrary, count: data.wp29?.sourceInventory.length, icon: 'menu_book' },
           { id: 'applicability', label: copy.wp29TabApplicability, icon: 'business' },
           { id: 'policyCompare', label: copy.wp29TabCompare, icon: 'compare_arrows' },
@@ -1696,6 +1703,25 @@ export default function CustomerComplianceClient({
             sendGovernanceCommand={async (payload) => {
               await sendGovernanceCommand(payload);
             }}
+          />
+        </div>
+      )}
+
+      {activeTab === 'certificationGuide' && (
+        <div role="tabpanel" id="panel-certificationGuide" aria-labelledby="tab-certificationGuide">
+          <LegalCertificationGuidePanel
+            copy={copy}
+            sourceCompleteness={data.wp29?.sourceCompleteness}
+            bundles={data.wp29?.bundles ?? []}
+            clauseRevisions={data.wp29?.clauseRevisions ?? []}
+            applicabilityProfiles={data.wp29?.applicabilityProfiles ?? []}
+            policyVersions={data.policyVersions}
+            statutoryInputs={data.statutoryInputs}
+            staffHref={workspaceHref(NIDHI_CUSTOMER_STAFF_PATH)}
+            companySetupHref={workspaceHref(NIDHI_CUSTOMER_COMPANY_SETUP_PATH)}
+            depositsHref={workspaceHref(NIDHI_CUSTOMER_DEPOSITS_PATH)}
+            lendingHref={workspaceHref(NIDHI_CUSTOMER_LENDING_PATH)}
+            onSwitchTab={(tab) => handleTabChange(tab)}
           />
         </div>
       )}

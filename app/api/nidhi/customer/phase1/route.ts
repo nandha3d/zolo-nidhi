@@ -196,6 +196,7 @@ const commandSchema = z.discriminatedUnion('command', [
     command: z.literal('certifyApplicabilityRevision'),
     profileId: nidhiReference,
     notes: z.string().trim().min(5).max(500),
+    reviewDomain: z.enum(['STATUTORY_VERIFICATION', 'LEGAL_INTERPRETATION']).optional(),
   }).strict(),
   z.object({
     command: z.literal('certifyFinancialNofRevision'),

@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import RegulatoryLibraryPanel from '@/components/nidhi/regulatory/RegulatoryLibraryPanel';
 import PolicyComparisonPanel from '@/components/nidhi/regulatory/PolicyComparisonPanel';
-import { InlineNotice, StatusBadge } from '@/components/nidhi/ui';
+import { ActionButton, InlineNotice, StatusBadge } from '@/components/nidhi/ui';
 import EvidenceUploader, { type UploadedWorkflowArtifact } from '@/components/nidhi/workflow/EvidenceUploader';
 import { NIDHI_CUSTOMER_REGULATORY_API_PATH } from '@/lib/nidhi/edition';
 import type { Phase1TriState } from '@/lib/nidhi/phase1Calculators';
@@ -91,8 +91,17 @@ export default function Phase1Section02Applicability({
   const [artifacts, setArtifacts] = useState<UploadedWorkflowArtifact[]>([]);
 
   const [reviewNotes, setReviewNotes] = useState('');
+  const [certNotes, setCertNotes] = useState('');
   const [previewCmd, setPreviewCmd] = useState<'admitMember' | 'openDeposit' | 'sanctionSecuredLoan'>('openDeposit');
   const [previewResult, setPreviewResult] = useState<PreviewResult | null>(null);
+
+  const certTarget = pendingApp ?? latestApprovedApp;
+  const canCertifyApp = Boolean(
+    certTarget &&
+    certTarget.professionalReviewStatus !== 'CS_LEGAL_SIGNED' &&
+    certTarget.makerId !== actor.userId &&
+    (actor.canCertifyApplicabilityCs || actor.canCertifyApplicabilityLegal),
+  );
 
   const selectedStatInput = data.statutoryInputs.find((s) => s.id === statutoryInputId) ?? data.statutoryInputs[0] ?? null;
 
@@ -537,6 +546,78 @@ export default function Phase1Section02Applicability({
               <InlineNotice tone="info" message={copy.ph1NoPendingApplicabilityNotice} />
             )}
           </section>
+
+          {certTarget && (
+            <section className="card workspace-panel" data-testid="p1-certify-applicability">
+              <div className="card-header">
+                <div>
+                  <h3>{copy.ph1CertifyApplicabilityTitle}</h3>
+                  <p className="workspace-cell-secondary">{copy.ph1CertifyApplicabilitySubtitle}</p>
+                </div>
+                <StatusBadge
+                  status={certTarget.professionalReviewStatus === 'CS_LEGAL_SIGNED' ? 'APPROVED' : 'PENDING'}
+                  label={certTarget.professionalReviewStatus}
+                />
+              </div>
+              {canCertifyApp ? (
+                <div className="workspace-stack">
+                  <label className="workspace-field workspace-field--full">
+                    <span>{copy.ph1ReviewNotesLabel}</span>
+                    <input
+                      className="form-control"
+                      value={certNotes}
+                      onChange={(e) => setCertNotes(e.target.value)}
+                      minLength={5}
+                    />
+                  </label>
+                  <div className="workspace-row-actions">
+                    {actor.canCertifyApplicabilityCs && (
+                      <ActionButton
+                        variant="primary-pill"
+                        size="sm"
+                        disabled={busy || certNotes.trim().length < 5}
+                        onClick={() =>
+                          void postPhase1(
+                            {
+                              command: 'certifyApplicabilityRevision',
+                              profileId: certTarget.id,
+                              reviewDomain: 'STATUTORY_VERIFICATION',
+                              notes: certNotes,
+                            },
+                            () => setCertNotes(''),
+                          )
+                        }
+                      >
+                        {copy.ph1CertifyApplicabilityCsBtn}
+                      </ActionButton>
+                    )}
+                    {actor.canCertifyApplicabilityLegal && (
+                      <ActionButton
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy || certNotes.trim().length < 5}
+                        onClick={() =>
+                          void postPhase1(
+                            {
+                              command: 'certifyApplicabilityRevision',
+                              profileId: certTarget.id,
+                              reviewDomain: 'LEGAL_INTERPRETATION',
+                              notes: certNotes,
+                            },
+                            () => setCertNotes(''),
+                          )
+                        }
+                      >
+                        {copy.ph1CertifyApplicabilityLegalBtn}
+                      </ActionButton>
+                    )}
+                  </div>
+                </div>
+              ) : certTarget.professionalReviewStatus !== 'CS_LEGAL_SIGNED' ? (
+                <InlineNotice tone="info" message={copy.ph1CertifyApplicabilityRoleNotice} />
+              ) : null}
+            </section>
+          )}
 
           <section className="card workspace-panel">
             <div className="card-header">

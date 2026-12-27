@@ -17,6 +17,7 @@ import {
   type DataColumn,
   type MetricItem,
 } from '@/components/nidhi/ui';
+import EvidenceUploader, { type UploadedWorkflowArtifact } from '@/components/nidhi/workflow/EvidenceUploader';
 import type { en } from '@/i18n/en';
 import type { StaffMfaOverride, StaffMfaPolicy } from '@/lib/mfaPolicy';
 import { NIDHI_CUSTOMER_STAFF_API_PATH } from '@/lib/nidhi/edition';
@@ -126,6 +127,7 @@ export default function CustomerStaffClient({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [grantOpen, setGrantOpen] = useState(false);
   const [profGrantOpen, setProfGrantOpen] = useState(false);
+  const [profCredArtifacts, setProfCredArtifacts] = useState<UploadedWorkflowArtifact[]>([]);
   const [mfaEditStaff, setMfaEditStaff] = useState<StaffRow | null>(null);
   const [selectedStaff, setSelectedStaff] = useState<StaffRow | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
@@ -824,6 +826,18 @@ export default function CustomerStaffClient({
             <span>{copy.authorityReasonLabel}</span>
             <input name="reason" className="form-control" required minLength={2} maxLength={200} />
           </label>
+          <div className="workspace-field workspace-field--full">
+            <EvidenceUploader
+              copy={copy}
+              activeBranchId={activeBranchId}
+              category="DOCUMENT"
+              subjectRef="professional-credential"
+              label={copy.profCredentialEvidenceLabel}
+              disabled={busy}
+              artifacts={profCredArtifacts}
+              onUploaded={(artifact) => setProfCredArtifacts([artifact])}
+            />
+          </div>
           <div className="workspace-form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy || eligibleAuthorityStaff.length === 0}>
               {copy.grantAuthorityBtn}
@@ -992,7 +1006,7 @@ export default function CustomerStaffClient({
 
       <ModalDialog
         open={profGrantOpen}
-        onClose={() => setProfGrantOpen(false)}
+        onClose={() => { setProfCredArtifacts([]); setProfGrantOpen(false); }}
         title={copy.profGrantBtn}
         subtitle={copy.profSeparationNote}
         icon="badge"
@@ -1006,6 +1020,7 @@ export default function CustomerStaffClient({
               e,
               (fd) => {
                 const expiresAt = String(fd.get('expiresAt') ?? '').trim();
+                const evidenceId = profCredArtifacts[profCredArtifacts.length - 1]?.evidenceId ?? null;
                 return {
                   command: 'grantProfessionalDesignation',
                   targetUserId: String(fd.get('targetUserId') ?? ''),
@@ -1014,11 +1029,12 @@ export default function CustomerStaffClient({
                   registrationBody: String(fd.get('registrationBody') ?? 'ICAI'),
                   membershipOrLicenseNo: String(fd.get('membershipOrLicenseNo') ?? '').trim() || null,
                   credentialStatus: String(fd.get('credentialStatus') ?? 'SYNTHETIC'),
+                  credentialEvidenceId: evidenceId,
                   reason: String(fd.get('reason') ?? '').trim(),
                   ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
                 };
               },
-              () => setProfGrantOpen(false),
+              () => { setProfCredArtifacts([]); setProfGrantOpen(false); },
             )
           }
         >
@@ -1084,6 +1100,18 @@ export default function CustomerStaffClient({
             <span>{copy.authorityReasonLabel}</span>
             <input name="reason" className="form-control" required minLength={2} maxLength={200} />
           </label>
+          <div className="workspace-field workspace-field--full">
+            <EvidenceUploader
+              copy={copy}
+              activeBranchId={activeBranchId}
+              category="DOCUMENT"
+              subjectRef="professional-credential"
+              label={copy.profCredentialEvidenceLabel}
+              disabled={busy}
+              artifacts={profCredArtifacts}
+              onUploaded={(artifact) => setProfCredArtifacts([artifact])}
+            />
+          </div>
           <div className="workspace-form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy || eligibleAuthorityStaff.length === 0}>
               {copy.profGrantBtn}

@@ -276,7 +276,8 @@
   min-width: 0;
 }
 
-.workspace-panel>.table-container {
+.workspace-panel>.table-container,
+.nidhi-panel__body>.table-container {
   max-width: 100%;
   overflow-x: auto;
 }
@@ -8659,3 +8660,217 @@
 }
 
 .company-policy-digest { overflow-wrap: anywhere; white-space: normal; }
+
+/* ===== Compliance & Legal Certification Guide Tab ===== */
+.nidhi-cert-meaning-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.nidhi-cert-meaning-card {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.nidhi-cert-meaning-card strong {
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.nidhi-cert-meaning-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.nidhi-cert-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+}
+
+.nidhi-cert-step-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.nidhi-cert-step-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.nidhi-cert-step-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.nidhi-cert-step-card__title-wrap h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.nidhi-cert-step-card__num {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--primary-tint);
+  border: 1px solid var(--primary-border);
+  color: var(--primary-dark);
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.nidhi-cert-step-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.nidhi-cert-step-card__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.nidhi-cert-step-card__meta dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-secondary);
+}
+
+.nidhi-cert-step-card__meta dd {
+  margin: 2px 0 0;
+  font-size: 0.84rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nidhi-cert-step-card__summary {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.nidhi-cert-bullets {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  display: grid;
+  gap: var(--space-xs);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.nidhi-cert-step-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: auto;
+  padding-top: var(--space-xs);
+}
+
+@media (max-width: 1100px) {
+  .nidhi-cert-meaning-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .nidhi-cert-steps-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .nidhi-cert-meaning-grid,
+  .nidhi-cert-step-card__meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Loan Stepped-Rate Slab Builder (zero inline styles, theme tokens only) */
+.nidhi-slab-builder {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.nidhi-slab-builder__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.nidhi-slab-builder__title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.nidhi-slab-builder__row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.4fr) minmax(160px, 1.3fr) minmax(72px, 0.7fr) minmax(88px, 0.8fr) minmax(105px, 0.9fr) auto;
+  gap: var(--space-xs);
+  align-items: end;
+}
+
+.nidhi-slab-builder__row--fd {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(90px, 1fr) minmax(110px, 1.2fr) auto;
+  gap: var(--space-xs);
+  align-items: end;
+}
+
+@media (max-width: 900px) {
+  .nidhi-slab-builder__row,
+  .nidhi-slab-builder__row--fd {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .nidhi-slab-builder__row,
+  .nidhi-slab-builder__row--fd {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

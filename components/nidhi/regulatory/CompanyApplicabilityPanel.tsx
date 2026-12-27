@@ -50,6 +50,7 @@ export type ApplicabilityProfileItem = {
   governanceRecordsJson?: unknown;
   evidenceArtifactIdsJson?: unknown;
   isSyntheticTraining: boolean;
+  professionalReviewStatus?: string | null;
   effectiveFrom: string;
   effectiveTo: string | null;
   approvedAt: string | null;

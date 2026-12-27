@@ -164,9 +164,40 @@ export default function Phase1Section03FinancialNof({
     { key: 'doc', label: copy.customerSourceDocRefLabel, render: (r) => r.sourceDocumentRef },
     { key: 'dividendProfit', label: copy.customerCertifiedDividendProfitLabel, render: (r) => r.dividendFiscalYear && r.dividendDistributableProfit !== null
       ? `${r.dividendFiscalYear} · ₹${r.dividendDistributableProfit}` : copy.wp29NotCalculatedMissingInputs },
-    ...(actor.canCertifyDividendFacts ? [{ key: 'action', label: copy.customerActionsLabel, render: (r: Phase1OverviewData['statutoryInputs'][number]) => r.dividendFiscalYear &&
-      r.reviewStatus === 'SUBMITTED' && r.professionalReviewStatus !== 'CA_PROFESSIONALLY_SIGNED' && r.makerId !== actor.userId && r.checkerId !== actor.userId
-      ? <ActionButton variant="primary-pill" size="sm" onClick={() => { setCertificationNotes(''); setCertifyingRevision(r); }}>{copy.customerCertifyDividendFactsLabel}</ActionButton> : null }] : []),
+    ...(actor.canCertifyDividendFacts || actor.canCertifyFinancialCa
+      ? [{
+          key: 'action',
+          label: copy.customerActionsLabel,
+          render: (r: Phase1OverviewData['statutoryInputs'][number]) => {
+            if (r.dividendFiscalYear) {
+              return actor.canCertifyDividendFacts &&
+                r.reviewStatus === 'SUBMITTED' &&
+                r.professionalReviewStatus !== 'CA_PROFESSIONALLY_SIGNED' &&
+                r.makerId !== actor.userId &&
+                r.checkerId !== actor.userId ? (
+                <ActionButton
+                  variant="primary-pill"
+                  size="sm"
+                  onClick={() => { setCertificationNotes(''); setCertifyingRevision(r); }}
+                >
+                  {copy.customerCertifyDividendFactsLabel}
+                </ActionButton>
+              ) : null;
+            }
+            return actor.canCertifyFinancialCa &&
+              r.professionalReviewStatus !== 'CA_PROFESSIONALLY_SIGNED' &&
+              r.makerId !== actor.userId ? (
+              <ActionButton
+                variant="primary-pill"
+                size="sm"
+                onClick={() => { setCertificationNotes(''); setCertifyingRevision(r); }}
+              >
+                {copy.ph1CertifyFinancialCaBtn}
+              </ActionButton>
+            ) : null;
+          },
+        }]
+      : []),
   ];
 
   return (
@@ -481,6 +512,19 @@ export default function Phase1Section03FinancialNof({
                     <input className="form-control" value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} minLength={5} />
                   </label>
                   <div className="workspace-row-actions">
+                    {actor.canCertifyFinancialCa &&
+                      pendingStat.professionalReviewStatus !== 'CA_PROFESSIONALLY_SIGNED' &&
+                      pendingStat.makerId !== actor.userId &&
+                      (!pendingStat.dividendFiscalYear || (actor.canCertifyDividendFacts && pendingStat.checkerId !== actor.userId)) && (
+                      <ActionButton
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => { setCertificationNotes(''); setCertifyingRevision(pendingStat); }}
+                      >
+                        {pendingStat.dividendFiscalYear ? copy.customerCertifyDividendFactsLabel : copy.ph1CertifyFinancialCaBtn}
+                      </ActionButton>
+                    )}
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -549,17 +593,38 @@ export default function Phase1Section03FinancialNof({
           emptyTitle={copy.customerNoStatutoryInputs}
         />
       </section>
-      <ModalDialog open={Boolean(certifyingRevision)} onClose={() => setCertifyingRevision(null)} title={copy.customerCertifyDividendFactsLabel} size="md" closeLabel={copy.uiClose}>
+      <ModalDialog
+        open={Boolean(certifyingRevision)}
+        onClose={() => setCertifyingRevision(null)}
+        title={certifyingRevision?.dividendFiscalYear ? copy.customerCertifyDividendFactsLabel : copy.ph1CertifyFinancialModalTitle}
+        size="md"
+        closeLabel={copy.uiClose}
+      >
         {certifyingRevision && <div className="workspace-stack">
-          <InlineNotice tone="info" message={copy.customerDividendProfitReviewNotice} />
+          <InlineNotice
+            tone="info"
+            message={certifyingRevision.dividendFiscalYear ? copy.customerDividendProfitReviewNotice : copy.ph1FinancialReviewSubtitle}
+          />
           <dl className="workspace-kv-list">
-            <div><dt>{copy.customerFyCodeLabel}</dt><dd>{certifyingRevision.dividendFiscalYear}</dd></div>
-            <div><dt>{copy.customerCertifiedDividendProfitLabel}</dt><dd>{certifyingRevision.dividendDistributableProfit}</dd></div>
+            {certifyingRevision.dividendFiscalYear ? (
+              <>
+                <div><dt>{copy.customerFyCodeLabel}</dt><dd>{certifyingRevision.dividendFiscalYear}</dd></div>
+                <div><dt>{copy.customerCertifiedDividendProfitLabel}</dt><dd>{certifyingRevision.dividendDistributableProfit}</dd></div>
+              </>
+            ) : (
+              <>
+                <div><dt>{copy.opsValueDate}</dt><dd>{certifyingRevision.asOfDate}</dd></div>
+                <div><dt>{copy.customerNofLabel}</dt><dd>₹{certifyingRevision.netOwnedFunds}</dd></div>
+                <div><dt>{copy.customerReserveHeldLabel}</dt><dd>₹{certifyingRevision.eligibleUnencumberedReserve}</dd></div>
+              </>
+            )}
             <div><dt>{copy.customerSourceDocRefLabel}</dt><dd>{certifyingRevision.sourceDocumentRef}</dd></div>
           </dl>
           {certifyingRevision.evidenceArtifactId && <a href={`${NIDHI_CUSTOMER_WORKFLOWS_API_PATH}?artifactId=${encodeURIComponent(certifyingRevision.evidenceArtifactId)}&branch=${encodeURIComponent(activeBranchId)}`} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">{copy.ph1PreviewDocumentBtn}</a>}
           <label className="workspace-field"><span>{copy.ph1ReviewNotesLabel}</span><input className="form-control" value={certificationNotes} onChange={(e) => setCertificationNotes(e.target.value)} /></label>
-          <ActionButton variant="primary-pill" disabled={busy || certificationNotes.trim().length < 5} onClick={() => void postPhase1({ command: 'certifyFinancialNofRevision', statutoryInputId: certifyingRevision.id, notes: certificationNotes }, () => setCertifyingRevision(null))}>{copy.customerCertifyDividendFactsLabel}</ActionButton>
+          <ActionButton variant="primary-pill" disabled={busy || certificationNotes.trim().length < 5} onClick={() => void postPhase1({ command: 'certifyFinancialNofRevision', statutoryInputId: certifyingRevision.id, notes: certificationNotes }, () => setCertifyingRevision(null))}>
+            {certifyingRevision.dividendFiscalYear ? copy.customerCertifyDividendFactsLabel : copy.ph1CertifyFinancialCaBtn}
+          </ActionButton>
         </div>}
       </ModalDialog>
     </div>

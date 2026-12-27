@@ -13,6 +13,7 @@ import {
   type DataColumn,
   type MetricItem,
 } from '@/components/nidhi/ui';
+import EvidenceUploader, { type UploadedWorkflowArtifact } from '@/components/nidhi/workflow/EvidenceUploader';
 import type { en } from '@/i18n/en';
 import { NIDHI_CUSTOMER_REGULATORY_API_PATH } from '@/lib/nidhi/edition';
 import type {
@@ -103,10 +104,73 @@ export default function StatutoryOverridePanel({
   const [selected, setSelected] = useState<StatutoryOverrideDTO | null>(null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [reviewMode, setReviewMode] = useState<'IN_APP_REVIEWER' | 'EXTERNAL_UPLOADED_EVIDENCE'>('EXTERNAL_UPLOADED_EVIDENCE');
+  const [reviewEvidenceRef, setReviewEvidenceRef] = useState('');
+  const [reviewEvidenceHash, setReviewEvidenceHash] = useState('');
+  const [reviewArtifacts, setReviewArtifacts] = useState<UploadedWorkflowArtifact[]>([]);
   const [authorityModalOpen, setAuthorityModalOpen] = useState(false);
+  const [authorityEvidenceHash, setAuthorityEvidenceHash] = useState('');
+  const [authorityArtifacts, setAuthorityArtifacts] = useState<UploadedWorkflowArtifact[]>([]);
   const [revokeModalOpen, setRevokeModalOpen] = useState(false);
   const [rejectOrCancelMode, setRejectOrCancelMode] = useState<'rejectOverride' | 'cancelOverride' | null>(null);
   const [simulation, setSimulation] = useState<SimulationResult | null>(null);
+  const [rulePreset, setRulePreset] = useState<'CUSTOM' | 'RULE_16_LOAN_STEPPED_RATE_SLAB' | 'RULE_13_6_PRECLOSURE_SLAB_CHART'>('CUSTOM');
+  const [createRuleCode, setCreateRuleCode] = useState('');
+  const [createSourceRef, setCreateSourceRef] = useState('');
+  const [createSubject, setCreateSubject] = useState<StatutoryOverrideSubject>('PREMATURE_CLOSURE_STATUTORY');
+  const [createOriginalJson, setCreateOriginalJson] = useState('');
+  const [createProposedJson, setCreateProposedJson] = useState('');
+  const [nextSlabKey, setNextSlabKey] = useState(2);
+  const [loanSlabDraft, setLoanSlabDraft] = useState<Array<{ key: number; label: string; triggerKind: 'DUE_DAY_WINDOW' | 'OVERDUE_DAYS' | 'OVERDUE_MONTHS'; fromValue: string; toValue: string; annualRatePct: string }>>([
+    { key: 1, label: '', triggerKind: 'DUE_DAY_WINDOW', fromValue: '', toValue: '', annualRatePct: '' },
+  ]);
+  const [fdSlabDraft, setFdSlabDraft] = useState<Array<{ key: number; fromMonths: string; toMonths: string; annualRatePct: string }>>([
+    { key: 1, fromMonths: '', toMonths: '', annualRatePct: '' },
+  ]);
+
+  function applyRulePreset(preset: 'CUSTOM' | 'RULE_16_LOAN_STEPPED_RATE_SLAB' | 'RULE_13_6_PRECLOSURE_SLAB_CHART') {
+    setRulePreset(preset);
+    if (preset === 'RULE_16_LOAN_STEPPED_RATE_SLAB') {
+      setCreateRuleCode('RULE_16_LOAN_STEPPED_RATE_SLAB');
+      setCreateSourceRef('Nidhi Rules, 2014 — Rule 16');
+      setCreateSubject('STATUTORY_INTEREST_ELIGIBILITY');
+      setCreateOriginalJson('"STATUTORY_RULE_16"');
+      syncLoanSlabJson(loanSlabDraft);
+    } else if (preset === 'RULE_13_6_PRECLOSURE_SLAB_CHART') {
+      setCreateRuleCode('RULE_13_6_PRECLOSURE_SLAB_CHART');
+      setCreateSourceRef('Nidhi Rules, 2014 — Rule 13(6)');
+      setCreateSubject('STATUTORY_INTEREST_ELIGIBILITY');
+      setCreateOriginalJson('"STATUTORY_RULE_13_6"');
+      syncFdSlabJson(fdSlabDraft);
+    }
+  }
+
+  function syncLoanSlabJson(rows: typeof loanSlabDraft) {
+    const payload = {
+      policyMode: 'CLIENT_CUSTOM_SLAB',
+      rateInterpretation: 'FINAL_ANNUAL_PCT',
+      tiers: rows.map((r) => ({
+        label: r.label.trim(),
+        triggerKind: r.triggerKind,
+        fromValue: Number(r.fromValue),
+        toValue: r.toValue.trim() === '' ? null : Number(r.toValue),
+        annualRatePct: r.annualRatePct.trim(),
+      })),
+    };
+    setCreateProposedJson(JSON.stringify(payload, null, 2));
+  }
+
+  function syncFdSlabJson(rows: typeof fdSlabDraft) {
+    const payload = {
+      rateInterpretation: 'FINAL_ANNUAL_PCT',
+      boundaryConvention: 'INCLUSIVE_LOWER_FIRST',
+      slabs: rows.map((r) => ({
+        fromMonths: Number(r.fromMonths),
+        toMonths: Number(r.toMonths),
+        annualRatePct: r.annualRatePct.trim(),
+      })),
+    };
+    setCreateProposedJson(JSON.stringify(payload, null, 2));
+  }
 
   const postRegulatory = useCallback(
     async (payload: Record<string, unknown>) => {
@@ -233,8 +297,8 @@ export default function StatutoryOverridePanel({
     e.preventDefault();
     if (!selected) return;
     const fd = new FormData(e.currentTarget);
-    const evidenceHash = String(fd.get('evidenceHash') ?? '').trim();
-    const evidenceRef = String(fd.get('evidenceRef') ?? '').trim();
+    const evidenceHash = reviewEvidenceHash.trim() || String(fd.get('evidenceHash') ?? '').trim();
+    const evidenceRef = reviewEvidenceRef.trim() || String(fd.get('evidenceRef') ?? '').trim();
     await runAction(
       {
         command: 'recordOverrideProfessionalReview',
@@ -250,7 +314,12 @@ export default function StatutoryOverridePanel({
         evidenceRef: evidenceRef || null,
         evidenceHash: evidenceHash || null,
       },
-      () => setReviewModalOpen(false),
+      () => {
+        setReviewEvidenceRef('');
+        setReviewEvidenceHash('');
+        setReviewArtifacts([]);
+        setReviewModalOpen(false);
+      },
     );
   }
 
@@ -264,10 +333,14 @@ export default function StatutoryOverridePanel({
         overrideId: selected.id,
         boardResolutionRef: String(fd.get('boardResolutionRef') ?? '').trim() || null,
         delegatedAuthorityRef: String(fd.get('delegatedAuthorityRef') ?? '').trim() || null,
-        authorityEvidenceHash: String(fd.get('authorityEvidenceHash') ?? '').trim(),
+        authorityEvidenceHash: authorityEvidenceHash.trim() || String(fd.get('authorityEvidenceHash') ?? '').trim(),
         notes: String(fd.get('notes') ?? '').trim() || undefined,
       },
-      () => setAuthorityModalOpen(false),
+      () => {
+        setAuthorityEvidenceHash('');
+        setAuthorityArtifacts([]);
+        setAuthorityModalOpen(false);
+      },
     );
   }
 
@@ -456,21 +529,50 @@ export default function StatutoryOverridePanel({
               />
             </div>
           )}
+          <label className="workspace-field workspace-field--full">
+            <span>{copy.uiLoanRulePresetLabel}</span>
+            <select
+              className="form-control"
+              value={rulePreset}
+              onChange={(e) => applyRulePreset(e.target.value as 'CUSTOM' | 'RULE_16_LOAN_STEPPED_RATE_SLAB' | 'RULE_13_6_PRECLOSURE_SLAB_CHART')}
+            >
+              <option value="CUSTOM">{copy.uiLoanRulePresetCustom}</option>
+              <option value="RULE_16_LOAN_STEPPED_RATE_SLAB">{copy.uiLoanRulePresetLoanSlab}</option>
+              <option value="RULE_13_6_PRECLOSURE_SLAB_CHART">{copy.uiLoanRulePresetFdSlab}</option>
+            </select>
+          </label>
           <label className="workspace-field">
             <span>{copy.govOverrideCodeLabel}</span>
-            <input name="overrideCode" className="form-control" required placeholder="OVR-RULE13-6-01" />
+            <input name="overrideCode" className="form-control" required />
           </label>
           <label className="workspace-field">
             <span>{copy.govStatutoryRuleCodeLabel}</span>
-            <input name="statutoryRuleCode" className="form-control" required placeholder="RULE_13_6_RATE_REDUCTION" />
+            <input
+              name="statutoryRuleCode"
+              className="form-control"
+              required
+              value={createRuleCode}
+              onChange={(e) => setCreateRuleCode(e.target.value)}
+            />
           </label>
           <label className="workspace-field">
             <span>{copy.govStatutorySourceRefLabel}</span>
-            <input name="statutorySourceRef" className="form-control" required placeholder="Nidhi Rules, 2014 — Rule 13(6)" />
+            <input
+              name="statutorySourceRef"
+              className="form-control"
+              required
+              value={createSourceRef}
+              onChange={(e) => setCreateSourceRef(e.target.value)}
+            />
           </label>
           <label className="workspace-field">
             <span>{copy.govOverrideSubjectLabel}</span>
-            <select name="overrideSubject" className="form-control" defaultValue="PREMATURE_CLOSURE_STATUTORY">
+            <select
+              name="overrideSubject"
+              className="form-control"
+              value={createSubject}
+              onChange={(e) => setCreateSubject(e.target.value as StatutoryOverrideSubject)}
+            >
               {OVERRIDE_SUBJECTS.map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
@@ -504,13 +606,213 @@ export default function StatutoryOverridePanel({
             <span>{copy.customerPeriodToLabel}</span>
             <input name="effectiveTo" type="date" className="form-control" />
           </label>
+          {(createRuleCode.trim() === 'RULE_16_LOAN_STEPPED_RATE_SLAB' || rulePreset === 'RULE_16_LOAN_STEPPED_RATE_SLAB') && (
+            <div className="workspace-field workspace-field--full">
+              <div className="nidhi-slab-builder">
+                <div className="nidhi-slab-builder__head">
+                  <h4 className="nidhi-slab-builder__title">{copy.uiLoanSlabBuilderTitle}</h4>
+                  <ActionButton
+                    type="button"
+                    variant="outline-pill"
+                    size="sm"
+                    icon="add"
+                    onClick={() => {
+                      const next = [...loanSlabDraft, { key: nextSlabKey, label: '', triggerKind: 'OVERDUE_MONTHS' as const, fromValue: '', toValue: '', annualRatePct: '' }];
+                      setNextSlabKey((k) => k + 1);
+                      setLoanSlabDraft(next);
+                      syncLoanSlabJson(next);
+                    }}
+                  >
+                    {copy.uiLoanRateSlabAddTier}
+                  </ActionButton>
+                </div>
+                <span className="workspace-cell-secondary">{copy.uiLoanSlabBuilderHint}</span>
+                {loanSlabDraft.map((row) => (
+                  <div key={row.key} className="nidhi-slab-builder__row">
+                    <label className="workspace-field">
+                      <span>{copy.uiLoanRateSlabLabel}</span>
+                      <input
+                        className="form-control"
+                        value={row.label}
+                        onChange={(e) => {
+                          const next = loanSlabDraft.map((r) => (r.key === row.key ? { ...r, label: e.target.value } : r));
+                          setLoanSlabDraft(next);
+                          syncLoanSlabJson(next);
+                        }}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.uiLoanRateSlabTrigger}</span>
+                      <select
+                        className="form-control"
+                        value={row.triggerKind}
+                        onChange={(e) => {
+                          const next = loanSlabDraft.map((r) => (r.key === row.key ? { ...r, triggerKind: e.target.value as 'DUE_DAY_WINDOW' | 'OVERDUE_DAYS' | 'OVERDUE_MONTHS' } : r));
+                          setLoanSlabDraft(next);
+                          syncLoanSlabJson(next);
+                        }}
+                      >
+                        <option value="DUE_DAY_WINDOW">{copy.uiLoanRateSlabTriggerDueDay}</option>
+                        <option value="OVERDUE_DAYS">{copy.uiLoanRateSlabTriggerOverdueDays}</option>
+                        <option value="OVERDUE_MONTHS">{copy.uiLoanRateSlabTriggerOverdueMonths}</option>
+                      </select>
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.uiLoanRateSlabFrom}</span>
+                      <input
+                        type="number"
+                        className="form-control"
+                        value={row.fromValue}
+                        onChange={(e) => {
+                          const next = loanSlabDraft.map((r) => (r.key === row.key ? { ...r, fromValue: e.target.value } : r));
+                          setLoanSlabDraft(next);
+                          syncLoanSlabJson(next);
+                        }}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.uiLoanRateSlabTo}</span>
+                      <input
+                        type="number"
+                        className="form-control"
+                        value={row.toValue}
+                        onChange={(e) => {
+                          const next = loanSlabDraft.map((r) => (r.key === row.key ? { ...r, toValue: e.target.value } : r));
+                          setLoanSlabDraft(next);
+                          syncLoanSlabJson(next);
+                        }}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.uiLoanRateSlabRatePct}</span>
+                      <input
+                        className="form-control"
+                        inputMode="decimal"
+                        value={row.annualRatePct}
+                        onChange={(e) => {
+                          const next = loanSlabDraft.map((r) => (r.key === row.key ? { ...r, annualRatePct: e.target.value } : r));
+                          setLoanSlabDraft(next);
+                          syncLoanSlabJson(next);
+                        }}
+                      />
+                    </label>
+                    <ActionButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={loanSlabDraft.length <= 1}
+                      onClick={() => {
+                        const next = loanSlabDraft.filter((r) => r.key !== row.key);
+                        setLoanSlabDraft(next);
+                        syncLoanSlabJson(next);
+                      }}
+                    >
+                      {copy.uiLoanRateSlabRemoveTier}
+                    </ActionButton>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {(createRuleCode.trim() === 'RULE_13_6_PRECLOSURE_SLAB_CHART' || rulePreset === 'RULE_13_6_PRECLOSURE_SLAB_CHART') && (
+            <div className="workspace-field workspace-field--full">
+              <div className="nidhi-slab-builder">
+                <div className="nidhi-slab-builder__head">
+                  <h4 className="nidhi-slab-builder__title">{copy.uiLoanSlabBuilderTitle}</h4>
+                  <ActionButton
+                    type="button"
+                    variant="outline-pill"
+                    size="sm"
+                    icon="add"
+                    onClick={() => {
+                      const next = [...fdSlabDraft, { key: nextSlabKey, fromMonths: '', toMonths: '', annualRatePct: '' }];
+                      setNextSlabKey((k) => k + 1);
+                      setFdSlabDraft(next);
+                      syncFdSlabJson(next);
+                    }}
+                  >
+                    {copy.uiLoanRateSlabAddTier}
+                  </ActionButton>
+                </div>
+                <span className="workspace-cell-secondary">{copy.uiLoanSlabBuilderHint}</span>
+                {fdSlabDraft.map((row) => (
+                  <div key={row.key} className="nidhi-slab-builder__row--fd">
+                    <label className="workspace-field">
+                      <span>{copy.uiLoanRateSlabFrom}</span>
+                      <input
+                        type="number"
+                        className="form-control"
+                        value={row.fromMonths}
+                        onChange={(e) => {
+                          const next = fdSlabDraft.map((r) => (r.key === row.key ? { ...r, fromMonths: e.target.value } : r));
+                          setFdSlabDraft(next);
+                          syncFdSlabJson(next);
+                        }}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.uiLoanRateSlabTo}</span>
+                      <input
+                        type="number"
+                        className="form-control"
+                        value={row.toMonths}
+                        onChange={(e) => {
+                          const next = fdSlabDraft.map((r) => (r.key === row.key ? { ...r, toMonths: e.target.value } : r));
+                          setFdSlabDraft(next);
+                          syncFdSlabJson(next);
+                        }}
+                      />
+                    </label>
+                    <label className="workspace-field">
+                      <span>{copy.uiLoanRateSlabRatePct}</span>
+                      <input
+                        className="form-control"
+                        inputMode="decimal"
+                        value={row.annualRatePct}
+                        onChange={(e) => {
+                          const next = fdSlabDraft.map((r) => (r.key === row.key ? { ...r, annualRatePct: e.target.value } : r));
+                          setFdSlabDraft(next);
+                          syncFdSlabJson(next);
+                        }}
+                      />
+                    </label>
+                    <ActionButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={fdSlabDraft.length <= 1}
+                      onClick={() => {
+                        const next = fdSlabDraft.filter((r) => r.key !== row.key);
+                        setFdSlabDraft(next);
+                        syncFdSlabJson(next);
+                      }}
+                    >
+                      {copy.uiLoanRateSlabRemoveTier}
+                    </ActionButton>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <label className="workspace-field">
             <span>{copy.govOriginalValueLabel}</span>
-            <input name="originalStatutoryValue" className="form-control" required defaultValue='{"penaltyRateReductionPct":"2.00"}' />
+            <input
+              name="originalStatutoryValue"
+              className="form-control"
+              required
+              value={createOriginalJson}
+              onChange={(e) => setCreateOriginalJson(e.target.value)}
+            />
           </label>
           <label className="workspace-field">
             <span>{copy.govProposedValueLabel}</span>
-            <input name="proposedOverrideValue" className="form-control" required defaultValue='{"penaltyRateReductionPct":"1.00"}' />
+            <input
+              name="proposedOverrideValue"
+              className="form-control"
+              required
+              value={createProposedJson}
+              onChange={(e) => setCreateProposedJson(e.target.value)}
+            />
           </label>
           <label className="workspace-field workspace-field--full">
             <span>{copy.govReasonLabel}</span>
@@ -628,12 +930,12 @@ export default function StatutoryOverridePanel({
                 </ActionButton>
               )}
               {selected.workflowStatus === 'PROFESSIONAL_REVIEW' && (
-                <ActionButton type="button" variant="primary-pill" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setReviewMode('EXTERNAL_UPLOADED_EVIDENCE'); setReviewModalOpen(true); }}>
+                <ActionButton type="button" variant="primary-pill" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setReviewMode('EXTERNAL_UPLOADED_EVIDENCE'); setReviewEvidenceRef(''); setReviewEvidenceHash(''); setReviewArtifacts([]); setReviewModalOpen(true); }}>
                   {copy.govRecordReviewBtn}
                 </ActionButton>
               )}
               {selected.workflowStatus === 'COMPANY_AUTHORITY_APPROVAL' && (
-                <ActionButton type="button" variant="primary-pill" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setAuthorityModalOpen(true); }}>
+                <ActionButton type="button" variant="primary-pill" size="sm" disabled={busy} onClick={() => { setModalNotice(undefined); setAuthorityEvidenceHash(''); setAuthorityArtifacts([]); setAuthorityModalOpen(true); }}>
                   {copy.govAuthorityApproveBtn}
                 </ActionButton>
               )}
@@ -672,7 +974,7 @@ export default function StatutoryOverridePanel({
 
       <ModalDialog
         open={reviewModalOpen}
-        onClose={() => { setModalNotice(undefined); setReviewModalOpen(false); }}
+        onClose={() => { setModalNotice(undefined); setReviewEvidenceRef(''); setReviewEvidenceHash(''); setReviewArtifacts([]); setReviewModalOpen(false); }}
         title={copy.govRecordReviewBtn}
         icon="fact_check"
         size="md"
@@ -735,11 +1037,29 @@ export default function StatutoryOverridePanel({
                 <option value="REJECTED">REJECTED</option>
               </select>
             </label>
+            <div className="workspace-field workspace-field--full">
+              <EvidenceUploader
+                copy={copy}
+                activeBranchId={activeBranchId}
+                category="DOCUMENT"
+                subjectRef={`override-opinion-${selected.overrideCode.toLowerCase().replace(/[^a-z0-9_.-]/g, '-')}`}
+                label={copy.govUploadOpinionPdfLabel}
+                disabled={busy}
+                artifacts={reviewArtifacts}
+                onUploaded={(art) => {
+                  setReviewArtifacts([art]);
+                  setReviewEvidenceRef(art.evidenceId);
+                  setReviewEvidenceHash(art.checksumSha256);
+                }}
+              />
+            </div>
             <label className="workspace-field workspace-field--full">
               <span>{copy.govEvidenceRefLabel}</span>
               <input
                 name="evidenceRef"
                 className="form-control"
+                value={reviewEvidenceRef}
+                onChange={(e) => setReviewEvidenceRef(e.target.value)}
                 required={reviewMode === 'EXTERNAL_UPLOADED_EVIDENCE'}
               />
             </label>
@@ -748,6 +1068,8 @@ export default function StatutoryOverridePanel({
               <input
                 name="evidenceHash"
                 className="form-control"
+                value={reviewEvidenceHash}
+                onChange={(e) => setReviewEvidenceHash(e.target.value)}
                 required={reviewMode === 'EXTERNAL_UPLOADED_EVIDENCE'}
                 minLength={64}
                 maxLength={64}
@@ -773,7 +1095,7 @@ export default function StatutoryOverridePanel({
 
       <ModalDialog
         open={authorityModalOpen}
-        onClose={() => { setModalNotice(undefined); setAuthorityModalOpen(false); }}
+        onClose={() => { setModalNotice(undefined); setAuthorityEvidenceHash(''); setAuthorityArtifacts([]); setAuthorityModalOpen(false); }}
         title={copy.govAuthorityApproveBtn}
         icon="verified"
         size="md"
@@ -798,9 +1120,33 @@ export default function StatutoryOverridePanel({
             <span>{copy.govDelegationRefLabel}</span>
             <input name="delegatedAuthorityRef" className="form-control" />
           </label>
+          <div className="workspace-field workspace-field--full">
+            <EvidenceUploader
+              copy={copy}
+              activeBranchId={activeBranchId}
+              category="DOCUMENT"
+              subjectRef={`override-authority-${(selected?.overrideCode ?? 'board').toLowerCase().replace(/[^a-z0-9_.-]/g, '-')}`}
+              label={copy.govUploadAuthorityPdfLabel}
+              disabled={busy}
+              artifacts={authorityArtifacts}
+              onUploaded={(art) => {
+                setAuthorityArtifacts([art]);
+                setAuthorityEvidenceHash(art.checksumSha256);
+              }}
+            />
+          </div>
           <label className="workspace-field workspace-field--full">
             <span>{copy.govEvidenceHashLabel}</span>
-            <input name="authorityEvidenceHash" className="form-control" required minLength={64} maxLength={64} pattern="[a-fA-F0-9]{64}" />
+            <input
+              name="authorityEvidenceHash"
+              className="form-control"
+              value={authorityEvidenceHash}
+              onChange={(e) => setAuthorityEvidenceHash(e.target.value)}
+              required
+              minLength={64}
+              maxLength={64}
+              pattern="[a-fA-F0-9]{64}"
+            />
           </label>
           <label className="workspace-field workspace-field--full">
             <span>{copy.govSummaryNotesLabel}</span>

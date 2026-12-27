@@ -1854,6 +1854,10 @@ export async function getPhase1SetupOverview(
     },
   });
 
+  const effectiveProfDesignations = isProductionFinancialExecutionEnabled()
+    ? dividendProfessionalAuthority.verifiedDesignations
+    : dividendProfessionalAuthority.designations;
+
   return {
     tenant: tenant ?? { id: actor.tenantId, name: actor.tenantId, slug: actor.tenantId },
     businessDate: businessDateIso,
@@ -1868,6 +1872,9 @@ export async function getPhase1SetupOverview(
       canMake: ctx.reviewerRole === 'maker',
       canCheck: ctx.reviewerRole === 'checker',
       canCertifyDividendFacts: !ctx.isReadOnlyViewer && dividendProfessionalAuthority.activeProfessionalGrants.some((grant) => grant.designation === 'chartered_accountant' && grant.branchId === '*'),
+      canCertifyApplicabilityCs: !ctx.isReadOnlyViewer && effectiveProfDesignations.includes('company_secretary'),
+      canCertifyApplicabilityLegal: !ctx.isReadOnlyViewer && effectiveProfDesignations.includes('legal_reviewer'),
+      canCertifyFinancialCa: !ctx.isReadOnlyViewer && effectiveProfDesignations.includes('chartered_accountant'),
       isAdmin: !ctx.isReadOnlyViewer && ctx.user.role === 'superadmin',
     },
     operatingStatus,
