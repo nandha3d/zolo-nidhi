@@ -304,6 +304,9 @@ export default function CustomerLendingClient({
         body: JSON.stringify(payload),
       });
       const json = await res.json().catch(() => null);
+      if (res.status === 409 && json?.error === 'NIDHI_LENDING_TERMS_ALREADY_EXIST') {
+        throw new Error(copy.lendingTermsAlreadyExist);
+      }
       if (!res.ok) throw new Error(json?.error || copy.readError);
       if (payload.command === 'previewCanonicalLoanScheme' || payload.command === 'quoteV2LoanPayment' ||
           (payload.command === 'quoteLoan' && !onQuote)) return (json?.data as Record<string, unknown>) ?? null;
@@ -1283,7 +1286,7 @@ export default function CustomerLendingClient({
                 maxTenureMonths: Number(fd.get('maxTenureMonths') ?? 36),
                 maxRateSpreadPct: String(fd.get('maxRateSpreadPct') ?? '5.00').trim(),
                 memberExposureCap: String(fd.get('memberExposureCap') ?? '500000.00').trim(),
-                maxValuationAgeDays: Number(fd.get('maxValuationAgeDays') ?? 30),
+                maxValuationAgeDays: Number(fd.get('maxValuationAgeDays')),
                 ...(rescheduleDays ? { maxRescheduleShiftDays: Number(rescheduleDays) } : {}),
               });
             }}
@@ -1311,6 +1314,10 @@ export default function CustomerLendingClient({
             <label className="workspace-field">
               <span>{copy.memberExposureCap}</span>
               <input name="memberExposureCap" className="form-control" defaultValue="500000.00" required />
+            </label>
+            <label className="workspace-field">
+              <span>{copy.maxValuationAgeDays}</span>
+              <input name="maxValuationAgeDays" type="number" className="form-control" required />
             </label>
             <label className="workspace-field">
               <span>{copy.nidhiMaxRescheduleShift}</span>

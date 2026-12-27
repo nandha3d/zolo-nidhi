@@ -1,7 +1,11 @@
 .git
 .next
+.next-*
+nidhi-sandbox-credentials.txt
+NIDHI_LOCAL_CREDENTIALS.txt
 node_modules
 test-report
+qa-runs
 mobile
 docs
 .env

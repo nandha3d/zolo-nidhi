@@ -322,7 +322,10 @@ export async function getPhase3SetupOverview(
     prisma.nidhiCompanyApplicabilityProfile.findFirst({
       where: { ...scopeTenant, approvedAt: { not: null } },
       orderBy: { revision: 'desc' },
-      select: { id: true, externalRateSourceRef: true },
+      select: {
+        id: true, externalRateSourceRef: true, externalDepositRateCapPct: true,
+        externalRateEffectiveFrom: true, externalRateEffectiveTo: true,
+      },
     }),
     prisma.nidhiStatutoryInput.findFirst({
       where: { ...scopeTenant, approvedAt: { not: null } },
@@ -620,8 +623,13 @@ export async function getPhase3SetupOverview(
   const rule14Sufficient = rule14Row?.status === 'ACTIVE';
   const statOk = statRow?.status === 'ACTIVE';
 
-  const limitsCardStatus =
-    (activeLimitRev || effectiveLegacyLimit) && statOk && !capacityProjection.exceedsStatutoryCap
+  const rateSourceCurrent = approvedAppProfile?.externalRateSourceRef?.trim() &&
+    approvedAppProfile.externalDepositRateCapPct?.gt(0) &&
+    approvedAppProfile.externalRateEffectiveFrom && approvedAppProfile.externalRateEffectiveFrom <= bDate &&
+    approvedAppProfile.externalRateEffectiveTo && bDate < approvedAppProfile.externalRateEffectiveTo;
+  const limitsCardStatus = !rateSourceCurrent && (activeLimitRev || effectiveLegacyLimit)
+    ? 'UNRESOLVED'
+    : (activeLimitRev || effectiveLegacyLimit) && statOk && !capacityProjection.exceedsStatutoryCap
       ? rule14Sufficient
         ? 'ACTIVE'
         : 'HELD_RESERVE_DEFICIT'
@@ -683,6 +691,7 @@ export async function getPhase3SetupOverview(
   const cards = [
     {
       code: 'P3_LIMITS',
+      rateSourceUnresolved: !rateSourceCurrent,
       titleKey: 'ph3CardLimitsTitle',
       sectionTab: 'limits' as const,
       screenId: 'P3-S03',

@@ -5,6 +5,7 @@ import { postNidhiRecurringReceipt, quoteNidhiRecurringReceipt } from '../../lib
 import { applyNidhiDepositAccount, approveNidhiDepositAccount, depositAccountAdmissionIntent, fixedDepositFundingDraft, fundNidhiFixedDeposit } from '../../lib/nidhi/deposits/accounts';
 import { quoteNidhiDeposit } from '../../lib/nidhi/deposits/products';
 import './helpers/apiClient';
+import { runAutoSubledgerReconciliation } from '../../lib/accounting/nidhiManualVoucher';
 import { grantNidhiFinancialAuthority } from '../../lib/nidhi/authority';
 import { approveOperationalPolicy, proposeOperationalPolicy, revokeOperationalPolicy, listClosureSignoffs, signOffClosureLimit } from '../../lib/nidhi/governanceOperationalPolicies';
 import * as overrides from '../../lib/nidhi/regulatory/statutoryOverride';
@@ -169,6 +170,21 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
     memberExposureCap: '200000.00', maxValuationAgeDays: 30, evidenceHash: sha('v2-lending-terms'),
   });
   await approveNidhiLendingPolicyTerms(checkerActor, terms.id, sha('v2-lending-terms'));
+  await t.test('PL-08: duplicate terms preserve the approved version and cannot mask invalid limits', async () => {
+    const propose = (maxLtvPct: string) => proposeNidhiLendingPolicyTerms(makerActor, {
+      policyVersionId, collateralClass: 'GOLD', maxLtvPct, maxTenureMonths: 12, maxRateSpreadPct: '6.00',
+      memberExposureCap: '150000.00', maxValuationAgeDays: 30, evidenceHash: sha('revised-terms'),
+    });
+    await assert.rejects(propose('70.00'), /NIDHI_LENDING_TERMS_ALREADY_EXIST/);
+    await assert.rejects(propose('80.01'), /NIDHI_COMPANY_POLICY_WEAKENS_STATUTE/);
+    const rows = await prisma.nidhiLendingPolicyTerms.findMany({
+      where: { tenantId, appType: makerActor.appType, policyVersionId, collateralClass: 'GOLD' },
+    });
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].id, terms.id);
+    assert.ok(rows[0].approvedAt);
+    assert.ok(rows[0].maxLtvPct.equals(terms.maxLtvPct));
+  });
   const scheme = await saveCanonicalLoanSchemeDraft(makerActor, {
     schemeCode: 'loan-v2-bank', name: 'Verified synthetic V2 loan', lendingTermsId: terms.id, collateralClass: 'GOLD',
     effectiveFrom: day, effectiveTo: '2026-12-31', minPrincipal: '1000.00', maxPrincipal: '50000.00',
@@ -403,6 +419,14 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
   }
   const { execution: first } = await stagePayment(payment);
   const firstPost = await executeV2LoanPayment(checkerActor, matrix, first);
+  async function checkReceiptDay(bankNet: string) {
+    const report = await runAutoSubledgerReconciliation(checkerActor, repaymentDate);
+    assert.equal(report.held, false, JSON.stringify(report));
+    const bankCheck = report.checks.find(check => check.accountId === bankAccountGl.id);
+    assert.equal(bankCheck?.bookNet, bankNet);
+    assert.equal(bankCheck?.journalNet, bankNet);
+  }
+  await checkReceiptDay(payment.amount);
   assert.equal((await executeV2LoanPayment(checkerActor, matrix, first)).eventId, firstPost.eventId);
   const returned = await bankLine('v2-bank-return', repaymentDate, '1048.39', '0.00');
   const returnInput = { loanId: loan.id, receiptEventId: firstPost.eventId, settlementLineId: returned.id, businessDate: repaymentDate };
@@ -412,12 +436,14 @@ test('Migrated V2 lending binds exact pricing at sanction and posts bank-backed 
   assert.equal((await previewWorkflow(makerActor, returnTarget)).intent.decisionRef, returnQuote.decisionRef);
   const returnWorkflow = await approveWorkflow(returnTarget);
   const reversal = await executeV2LoanReturn(checkerActor, returnInput, returnWorkflow.decisionId);
+  await checkReceiptDay('0.00');
   assert.equal((await executeV2LoanReturn(checkerActor, returnInput, returnWorkflow.decisionId)).eventId, reversal.eventId);
   const restored = await prisma.loan.findFirstOrThrow({ where: { ...scope, id: loan.id } });
   assert.equal(restored.outstandingPrincipal?.toFixed(2), '10000.00');
   assert.equal(restored.totalCollected.toFixed(2), '0.00');
   const { workflowRequestId, execution: replacement } = await stagePayment({ ...payment, requestKey: 'v2-payment-replacement' }, true);
   const replacementEvent = await executeV2LoanPayment(checkerActor, matrix, replacement);
+  await checkReceiptDay(payment.amount);
   await markWorkflowExecuted(checkerActor, { requestId: workflowRequestId, policyDecisionId: replacement.decisionId,
     operationKind: 'loanV2BankPayment', subjectRef: loan.id, financialEventId: replacementEvent.eventId });
   const arrears = await recordLoanClassificationRun(checkerActor, { loanId: loan.id, asOfDate: '2026-06-16', daysPastDue: 892 });

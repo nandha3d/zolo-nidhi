@@ -192,6 +192,9 @@ test('NidhiCore Phase 5 Complete Integrated Verification (J01–J12, SB-01–SB-
     const dayKey = { tenantId_appType_branchId_businessDate: { tenantId, appType, branchId: brHo.id, businessDate: day } };
     const placeholder = await prisma.nidhiLedgerDay.findUniqueOrThrow({ where: dayKey });
     assert.deepEqual(placeholder.report, { seeded: true });
+    await assert.rejects(reconcileNidhiLedgerDay(checkerActor, businessDate, []),
+      /NIDHI_LEDGER_RECONCILIATION_REQUIRED/);
+    assert.deepEqual(await prisma.nidhiLedgerDay.findUniqueOrThrow({ where: dayKey }), placeholder);
     await prisma.nidhiLedgerDay.delete({ where: dayKey });
     const bankClose = await proposeBankReconciliationClose(makerActor, {
       bankAccountId: bankHo.id,

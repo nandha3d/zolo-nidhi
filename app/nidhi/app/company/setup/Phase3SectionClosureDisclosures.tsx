@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ActionButton, DataTable, InlineNotice, ModalDialog, StatusBadge, type DataColumn } from '@/components/nidhi/ui';
 import type { ClosureChartDraft } from '@/lib/nidhi/deposits/closureChartSchema';
-import { detectClosureStatutoryConflicts } from '@/lib/nidhi/deposits/closureEvidence';
+import { detectClosureStatutoryConflicts } from '@/lib/nidhi/deposits/closureConflicts';
 import { NIDHI_CUSTOMER_COMPLIANCE_PATH, NIDHI_CUSTOMER_DEPOSITS_PATH } from '@/lib/nidhi/edition';
 import type { Phase3Copy, Phase3OverviewData, Phase3PostFn } from './phase3Types';
 

@@ -414,15 +414,20 @@ test('NidhiCore Phase 4 Complete Migrated DB Lifecycle Suite (Savings, Lending S
   assert.ok(valCount >= 1);
   assert.ok(custodyCount >= 2);
 
-  // 4. Overview & Reconciliation check (honest readiness never fakes green when upstream Phase 2/3 bank & deposit policy prerequisites are absent)
+  // The opening FD balances now reconcile. Approval covers the current reserve window only.
   const overview = await getPhase4SetupOverview(checkerActor, day, brHo.id);
   assert.equal(overview.productionFinancialExecution, false);
   const savingsProduct = overview.products.find((p) => p.product === 'SAVINGS');
   assert.ok(savingsProduct);
   assert.equal(savingsProduct.activeVersionCount, 1);
   assert.equal(savingsProduct.activeAccountCount, 1);
-  assert.equal(savingsProduct.originationReady, false);
-  assert.ok(savingsProduct.blockers.some((b) => b.code === 'STATUTORY_COMPLIANCE_INCOMPLETE'));
+  assert.equal(savingsProduct.originationReady, true);
+  assert.deepEqual(savingsProduct.blockers, []);
+  const nextWindow = await getPhase4SetupOverview(checkerActor, '2026-06-15', brHo.id);
+  const heldSavings = nextWindow.products.find((p) => p.product === 'SAVINGS');
+  assert.equal(heldSavings?.activeVersionCount, 1);
+  assert.equal(heldSavings?.originationReady, false);
+  assert.ok(heldSavings.blockers.some((b) => b.code === 'STATUTORY_COMPLIANCE_INCOMPLETE'));
   const lendingProduct = overview.products.find((p) => p.product === 'LENDING');
   assert.ok(lendingProduct);
   assert.equal(lendingProduct.activeVersionCount, 1);

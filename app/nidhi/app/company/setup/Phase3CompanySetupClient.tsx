@@ -270,7 +270,7 @@ export default function Phase3CompanySetupClient({
         icon: stepIcon(card.sectionTab),
         iconTone: done ? 'success' : isFail ? 'danger' : 'primary',
         title: copy[card.titleKey as keyof Phase3Copy] as string,
-        description: `${card.observed}${card.blocker ? ` · ${card.blocker}` : ''}`,
+        description: [card.observed, card.blocker, card.rateSourceUnresolved && copy.ph3RateSourceUnresolved].filter(Boolean).join(' · '),
         meta: (
           <div className="nidhi-setup-meta-row">
             <StatusBadge status={card.status} tone={statusTone(card.status)} size="sm" />

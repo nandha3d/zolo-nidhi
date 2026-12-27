@@ -927,6 +927,7 @@ export async function POST(request: Request) {
     return withNoStore(ok(disposed));
   } catch (err) {
     const code = err instanceof Error ? err.message : 'NIDHI_LOAN_COMMAND_FAILED';
+    if (code === 'NIDHI_LENDING_TERMS_ALREADY_EXIST') return withNoStore(fail(code, 409));
     return withNoStore(code.startsWith('NIDHI_') ? fail(code, 400) : fail('NIDHI_LOAN_COMMAND_FAILED', 500));
   }
 }

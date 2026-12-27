@@ -152,7 +152,11 @@ test-report/*
 !archive/.gitignore
 
 # Local sandbox credentials (never commit)
+/qa-runs/
+qa-runs/**/.ephemeral-creds.json
 NIDHI_LOCAL_CREDENTIALS.txt
 *.txt
 
 /.next-nidhi-*/
+
+!docs/PRODUCTION_OPERATIONS.html

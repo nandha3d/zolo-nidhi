@@ -309,12 +309,18 @@ export async function proposeNidhiLendingPolicyTerms(
     });
     if (!bounds.valid) throw new Error(bounds.code);
 
+    const key = {
+      tenantId: actor.tenantId,
+      appType: actor.appType,
+      policyVersionId: version.id,
+      collateralClass: input.collateralClass,
+    };
+    const existing = await tx.nidhiLendingPolicyTerms.findFirst({ where: key, select: { id: true } });
+    if (existing) throw new Error('NIDHI_LENDING_TERMS_ALREADY_EXIST');
+
     return tx.nidhiLendingPolicyTerms.create({
       data: {
-        tenantId: actor.tenantId,
-        appType: actor.appType,
-        policyVersionId: version.id,
-        collateralClass: input.collateralClass,
+        ...key,
         maxLtvPct: input.maxLtvPct,
         maxTenureMonths: input.maxTenureMonths,
         maxRateSpreadPct: input.maxRateSpreadPct,
@@ -325,6 +331,13 @@ export async function proposeNidhiLendingPolicyTerms(
         evidenceHash: input.evidenceHash.toLowerCase(),
         makerId: actor.userId,
       },
+    }).catch((error: unknown) => {
+      // A concurrent proposal can win after the scoped read (MONEY-7).
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' &&
+          error.meta?.target === 'nidhi_lending_policy_class_key') {
+        throw new Error('NIDHI_LENDING_TERMS_ALREADY_EXIST');
+      }
+      throw error;
     });
   });
 }

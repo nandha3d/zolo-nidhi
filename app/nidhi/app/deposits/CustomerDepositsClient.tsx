@@ -209,7 +209,21 @@ export default function CustomerDepositsClient({
       key: 'status',
       label: copy.statusLabel,
       sortValue: (r) => r.status,
-      render: (r) => <StatusBadge status={r.status === 'active' ? 'APPROVED' : 'PENDING'} label={r.status} />,
+      render: (r) => {
+        const badgeStatus = r.status === 'active'
+          ? 'APPROVED'
+          : r.status === 'closed'
+            ? 'CLOSED'
+            : 'PENDING';
+        const badgeLabel = r.status === 'active'
+          ? copy.customerStatusActive
+          : r.status === 'funding_pending'
+            ? copy.fundingPending
+            : r.status === 'closed'
+              ? copy.customerPeriodClosed
+              : r.status.replace(/_/g, ' ');
+        return <StatusBadge status={badgeStatus} label={badgeLabel} size="sm" />;
+      },
     },
   ];
 

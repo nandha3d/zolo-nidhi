@@ -296,7 +296,7 @@ test('WP22 REG, DOC, AUD & PLT migrated MySQL suite: regulatory filings, templat
 
     const observedAt = new Date(Date.now() - 60_000);
     const validUntil = new Date(Date.now() + 3_600_000);
-    const rules = Object.fromEntries([...new Set([...commandRules.openDeposit, ...commandRules.repayLoan])]
+    const rules = Object.fromEntries([...new Set([...commandRules.openDeposit, ...commandRules.fundSecuredLoan, ...commandRules.repayLoan])]
       .map((rule) => [rule, 'PASS' as const]));
     const version = await proposeSandboxPolicyVersion(makerActor, {
       versionCode: 'wp26-reg-exception-fixture', legalEntityRef: 'synthetic-company', legalRegime: 'synthetic-only',
@@ -330,7 +330,7 @@ test('WP22 REG, DOC, AUD & PLT migrated MySQL suite: regulatory filings, templat
     const bankStatement = await prisma.bankStatement.create({
       data: {
         bankAccountId: bank.id, fileName: 'synthetic.csv', fileFormat: 'csv',
-        statementFrom: today, statementTo: today, openingBalance: 0, closingBalance: 125, importedById: maker.id,
+        statementFrom: today, statementTo: today, openingBalance: 0, closingBalance: 25, importedById: maker.id,
       },
     });
     const bankLine = await prisma.bankStatementLine.create({
@@ -343,6 +343,16 @@ test('WP22 REG, DOC, AUD & PLT migrated MySQL suite: regulatory filings, templat
       kind: 'fd_receipt', components: { principal: '125' }, businessDate: todayIso, sequence: 1,
       sourceRef: 'wp26-fd-hold', subjectRef: 'wp26-fd', settlementLineId: bankLine.id,
     }, 'openDeposit');
+    const loanLine = await prisma.bankStatementLine.create({
+      data: {
+        statementId: bankStatement.id, reference: 'wp26-loan-hold', description: 'Synthetic loan',
+        postingDate: today, debit: 100, credit: 0,
+      },
+    });
+    const funding = await authorize({
+      kind: 'loan_funded', components: { principal: '100' }, businessDate: todayIso, sequence: 1,
+      sourceRef: 'wp26-loan-hold', subjectRef: 'wp26-loan', settlementLineId: loanLine.id,
+    }, 'fundSecuredLoan');
     const repayment = await authorize({
       kind: 'loan_repaid', components: { principal: '5' }, businessDate: todayIso, sequence: 1,
       sourceRef: 'wp26-repayment', subjectRef: 'wp26-existing-loan',
@@ -357,6 +367,9 @@ test('WP22 REG, DOC, AUD & PLT migrated MySQL suite: regulatory filings, templat
     assert.equal(opened.dueDate, todayIso);
     const journalBefore = await prisma.journalEntry.count({ where: scope });
     await assert.rejects(() => post(deposit), /NIDHI_CRITICAL_COMPLIANCE_HOLD/);
+    await assert.rejects(() => post(funding), /NIDHI_CRITICAL_COMPLIANCE_HOLD/);
+    assert.equal(await prisma.nidhiFinancialEvent.count({ where: { ...scope, sourceRef: funding.sourceRef } }), 0);
+    assert.equal((await prisma.bankStatementLine.findUniqueOrThrow({ where: { id: loanLine.id } })).matchedJournalLineId, null);
     assert.equal(await prisma.journalEntry.count({ where: scope }), journalBefore);
     assert.equal(await prisma.nidhiFinancialEvent.count({ where: { ...scope, sourceRef: deposit.sourceRef } }), 0);
     assert.equal((await prisma.bankStatementLine.findUniqueOrThrow({ where: { id: bankLine.id } })).matchedJournalLineId, null);
@@ -379,6 +392,8 @@ test('WP22 REG, DOC, AUD & PLT migrated MySQL suite: regulatory filings, templat
       /NIDHI_COMPLIANCE_EXCEPTION_RESOLUTION_CONFLICT/,
     );
     assert.equal((await post(deposit)).event.kind, 'fd_receipt');
+    assert.equal((await post(funding)).event.kind, 'loan_funded');
+    assert.ok((await prisma.bankStatementLine.findUniqueOrThrow({ where: { id: loanLine.id } })).matchedJournalLineId);
     assert.ok((await prisma.bankStatementLine.findUniqueOrThrow({ where: { id: bankLine.id } })).matchedJournalLineId);
 
     const history = await prisma.auditLog.findMany({

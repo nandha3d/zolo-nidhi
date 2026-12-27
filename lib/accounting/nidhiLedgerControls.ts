@@ -27,6 +27,11 @@ const independentBooks = new Set([
   'loan_receivable', 'loan_interest_receivable', 'agent_cash', 'branch_cash', 'bank_account', 'interbranch_clearing',
 ]);
 const reconciliationVersion = 2;
+export function requireNidhiReconciliationReport(value: unknown) {
+  const parsed = reportSchema.safeParse(value);
+  if (!parsed.success) throw new Error('NIDHI_LEDGER_RECONCILIATION_REQUIRED');
+  return parsed.data;
+}
 const Aggregate = Prisma.Decimal.clone({ precision: 34 });
 type BookSnapshot = z.input<typeof snapshotSchema>[number];
 
@@ -52,7 +57,8 @@ export function reconcileNidhiLedgerDay(actor: Actor, businessDate: string, book
     const events = await tx.nidhiFinancialEvent.findMany({
       where: day, orderBy: { id: 'asc' },
       include: { journal: { include: { lines: { orderBy: { lineNo: 'asc' } } } },
-        cashEntry: true, bankEvidence: true, outbox: true },
+        cashEntry: true, bankEvidence: true, outbox: true,
+        reverses: { select: { kind: true, tenantId: true, appType: true, branchId: true } } },
     });
     const journalIds = await tx.journalEntry.findMany({
       where: { ...scope, entryDate: date, sourceType: NIDHI_JOURNAL_SOURCE }, select: { id: true },
@@ -62,7 +68,7 @@ export function reconcileNidhiLedgerDay(actor: Actor, businessDate: string, book
     const netByAccount = new Map<string, InstanceType<typeof Aggregate>>();
     const requiredBooks = new Set<string>();
     if (previous) {
-      for (const check of reportSchema.parse(previous.report).checks) requiredBooks.add(check.accountId);
+      for (const check of requireNidhiReconciliationReport(previous.report).checks) requiredBooks.add(check.accountId);
     }
     const mismatchedEventIds: string[] = [];
     for (const event of events) {
@@ -82,14 +88,33 @@ export function reconcileNidhiLedgerDay(actor: Actor, businessDate: string, book
         const net = new Aggregate(line.debit).minus(line.credit);
         netByAccount.set(line.accountId, (netByAccount.get(line.accountId) ?? new Aggregate(0)).plus(net));
       }
-      const allocationsMatch = parsed.success && journal.lines.length === 2 * parsed.data.length &&
+      const original = event.reverses;
+      const combinedReceipt = event.kind === 'loan_v2_bank_receipt' ||
+        (event.kind === 'reversal' && original?.kind === 'loan_v2_bank_receipt' &&
+          original.tenantId === scope.tenantId && original.appType === scope.appType && original.branchId === scope.branchId);
+      // V2 uses one matched bank line followed by one line per component.
+      // A return preserves the order and swaps debit and credit.
+      const allocationsMatch = parsed.success && (combinedReceipt
+        ? journal.lines.length === 1 + parsed.data.length && !!event.bankEvidence &&
+          event.bankEvidence.matchedJournalLineId === journal.lines[0].id &&
+          parsed.data.every((allocation, index) => {
+            const bankLine = journal.lines[0];
+            const component = journal.lines[index + 1];
+            return allocation.debitKey === 'bank_account' && bankLine.accountId === allocation.debitAccountId &&
+              component.accountId === allocation.creditAccountId &&
+              (event.reversesEventId
+                ? bankLine.debit.isZero() && component.credit.isZero() && component.debit.eq(allocation.amount)
+                : bankLine.credit.isZero() && component.debit.isZero() && component.credit.eq(allocation.amount));
+          }) && parsed.data.reduce((sum, item) => sum.plus(item.amount), new Aggregate(0))
+            .eq(event.reversesEventId ? journal.lines[0].credit : journal.lines[0].debit)
+        : journal.lines.length === 2 * parsed.data.length &&
         parsed.data.every((allocation, index) => {
           const first = journal.lines[2 * index];
           const second = journal.lines[2 * index + 1];
           const [dr, cr] = event.reversesEventId ? [second, first] : [first, second];
           return first.accountId === allocation.debitAccountId && second.accountId === allocation.creditAccountId &&
             dr.debit.eq(allocation.amount) && dr.credit.isZero() && cr.credit.eq(allocation.amount) && cr.debit.isZero();
-        });
+        }));
       const cash = event.cashEntry;
       const bank = event.bankEvidence;
       const postedCash = cash && journal.lines.reduce((total, line) => {
@@ -237,7 +262,7 @@ export function approveNidhiPeriodChange(actor: Actor, periodKey: string, action
       ]);
       if (days.some(({ held }) => held)) throw new Error('NIDHI_LEDGER_RECONCILIATION_HOLD');
       const counts = new Map(days.flatMap((day) => {
-        const report = reportSchema.parse(day.report);
+        const report = requireNidhiReconciliationReport(day.report);
         return report.version === reconciliationVersion
           ? [[`${day.branchId}:${day.businessDate.toISOString()}`, report.sourceEvents.length] as const]
           : [];

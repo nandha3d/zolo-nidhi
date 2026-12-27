@@ -1,6 +1,6 @@
 import './helpers/apiClient';
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,7 +10,6 @@ import {
   buildSandboxLedgerMatrixSummary,
   ensureNidhiSandboxCoaAndPeriodInTx,
 } from '../../lib/nidhi/activation';
-import { NIDHI_JOURNAL_SOURCE } from '../../lib/accounting/postingKeys';
 import { nidhiPostingIntentRef, runNidhiLedgerTransaction } from '../../lib/accounting/nidhiLedger';
 import { recordSandboxPolicyDecision } from '../../lib/nidhi/policyStore';
 import { commandRules } from '../../lib/nidhi/policy';
@@ -88,7 +87,7 @@ test('NidhiCore Phase 4 Delta-63 Remaining Criteria Migrated DB Suite (Ch 00, 10
   t.after(() => prisma.$disconnect().catch(() => undefined));
   const day = '2026-05-15';
   const date = new Date(`${day}T00:00:00.000Z`);
-  const ctx = await seedPhase2TenantWithCompletedPhase1({ prefix: 'ph4-d63', businessDate: day });
+  const ctx = await seedPhase2TenantWithCompletedPhase1({ prefix: 'ph4-d63', businessDate: day, openingHoFd: '2995000.00' });
   const {
     tenantId,
     brHo,
@@ -124,65 +123,8 @@ test('NidhiCore Phase 4 Delta-63 Remaining Criteria Migrated DB Suite (Ch 00, 10
     data: { effectiveFrom: new Date('2025-01-01T00:00:00Z'), status: 'VERIFIED' },
   });
 
-  const [bankGl, fdLiabGl, savLiabGl] = await Promise.all([
-    prisma.account.findFirstOrThrow({ where: { tenantId, code: '1201' } }),
-    prisma.account.findFirstOrThrow({ where: { tenantId, code: '2110' } }),
-    prisma.account.findFirstOrThrow({ where: { tenantId, code: '2125' } }),
-  ]);
-  void savLiabGl;
-
-  // Seed 4,995,000 FD liability (2,995k HO + 2,000k MDU) against 5,000,000 cap -> exact 5,000 remaining company & HO capacity!
-  await Promise.all([
-    prisma.journalEntry.create({
-      data: {
-        tenantId,
-        appType,
-        branchId: brHo.id,
-        entryNo: `JE-D63-HO-${tenantId.slice(-5)}`,
-        entryDate: date,
-        narration: 'Seeded HO FD liability',
-        status: 'posted',
-        sourceType: NIDHI_JOURNAL_SOURCE,
-        sourceId: `seed-ho-d63-${tenantId}`,
-        totalDebit: '2995000.00',
-        totalCredit: '2995000.00',
-        createdById: maker.id,
-        approvedById: checker.id,
-        approvedAt: date,
-        lines: {
-          create: [
-            { accountId: bankGl.id, debit: '2995000.00', credit: '0.00', lineNo: 1 },
-            { accountId: fdLiabGl.id, debit: '0.00', credit: '2995000.00', lineNo: 2 },
-          ],
-        },
-      },
-    }),
-    prisma.journalEntry.create({
-      data: {
-        tenantId,
-        appType,
-        branchId: brMadurai.id,
-        entryNo: `JE-D63-MDU-${tenantId.slice(-5)}`,
-        entryDate: date,
-        narration: 'Seeded Madurai FD liability',
-        status: 'posted',
-        sourceType: NIDHI_JOURNAL_SOURCE,
-        sourceId: `seed-mdu-d63-${tenantId}`,
-        totalDebit: '2000000.00',
-        totalCredit: '2000000.00',
-        createdById: maker.id,
-        approvedById: checker.id,
-        approvedAt: date,
-        lines: {
-          create: [
-            { accountId: bankGl.id, debit: '2000000.00', credit: '0.00', lineNo: 1 },
-            { accountId: fdLiabGl.id, debit: '0.00', credit: '2000000.00', lineNo: 2 },
-          ],
-        },
-      },
-    }),
-  ]);
-
+  // The two seeded liabilities leave exactly 5,000 of the 5,000,000 cap.
+  const bankGl = await prisma.account.findFirstOrThrow({ where: { tenantId, code: matrix.accounts.bank_account } });
   const [bankHoA, bankHoB] = await Promise.all([
     prisma.bankAccount.create({
       data: {

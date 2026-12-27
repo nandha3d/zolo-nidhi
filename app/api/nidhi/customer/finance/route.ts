@@ -769,7 +769,7 @@ export async function POST(request: Request) {
     if (err instanceof TallyExportLimitError) {
       return withNoStore(fail(err.message, 413));
     }
-    const code = err instanceof Error ? err.message : 'NIDHI_FINANCE_COMMAND_FAILED';
-    return withNoStore(fail(code, code.startsWith('NIDHI_') ? 400 : 500));
+    const code = err instanceof Error ? err.message : '';
+    return withNoStore(code.startsWith('NIDHI_') ? fail(code, 400) : fail('NIDHI_FINANCE_COMMAND_FAILED', 500));
   }
 }

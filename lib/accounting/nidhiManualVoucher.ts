@@ -11,7 +11,7 @@ import {
   runNidhiLedgerTransaction,
   sandboxLedgerBusinessDay,
 } from './nidhiLedger';
-import { reconcileNidhiLedgerDay } from './nidhiLedgerControls';
+import { reconcileNidhiLedgerDay, requireNidhiReconciliationReport } from './nidhiLedgerControls';
 import { computeFyCarryForwardLines } from './nidhiStatements';
 import { buildDedupKey } from './postingKeys';
 import prisma from '@/lib/db';
@@ -411,6 +411,17 @@ export async function runAutoSubledgerReconciliation(actor: Actor, businessDate:
   const netByBookAccount = new Map<string, InstanceType<typeof Prisma.Decimal>>();
   const cashKeys = new Set(['branch_cash', 'agent_cash', 'bank_account']);
   for (const event of events) {
+    // One AccountEntry covers the full event, including multi-component receipts.
+    const countedCash = new Set<string>();
+    function addMovement(accountId: string, key: string | undefined, amount: Prisma.Decimal) {
+      let movement = amount;
+      if (event.cashEntry && key && cashKeys.has(key)) {
+        if (countedCash.has(accountId)) return;
+        countedCash.add(accountId);
+        movement = event.cashEntry.type === 'nidhi_receipt' ? event.cashEntry.amount : event.cashEntry.amount.neg();
+      }
+      netByBookAccount.set(accountId, (netByBookAccount.get(accountId) ?? new Prisma.Decimal(0)).plus(movement));
+    }
     const allocations = Array.isArray(event.allocation)
       ? (event.allocation as Array<{
           debitKey?: string;
@@ -425,24 +436,8 @@ export async function runAutoSubledgerReconciliation(actor: Actor, businessDate:
       const drAmt = event.reversesEventId ? new Prisma.Decimal(row.amount).neg() : new Prisma.Decimal(row.amount);
       const crAmt = drAmt.neg();
 
-      // Independently cross-check cash subledger movements from AccountEntry when cashEntry exists.
-      if (event.cashEntry && row.debitKey && cashKeys.has(row.debitKey)) {
-        const cashSigned = event.cashEntry.type === 'nidhi_receipt'
-          ? new Prisma.Decimal(event.cashEntry.amount)
-          : new Prisma.Decimal(event.cashEntry.amount).neg();
-        netByBookAccount.set(row.debitAccountId, (netByBookAccount.get(row.debitAccountId) ?? new Prisma.Decimal(0)).plus(cashSigned));
-      } else {
-        netByBookAccount.set(row.debitAccountId, (netByBookAccount.get(row.debitAccountId) ?? new Prisma.Decimal(0)).plus(drAmt));
-      }
-
-      if (event.cashEntry && row.creditKey && cashKeys.has(row.creditKey)) {
-        const cashSigned = event.cashEntry.type === 'nidhi_receipt'
-          ? new Prisma.Decimal(event.cashEntry.amount)
-          : new Prisma.Decimal(event.cashEntry.amount).neg();
-        netByBookAccount.set(row.creditAccountId, (netByBookAccount.get(row.creditAccountId) ?? new Prisma.Decimal(0)).plus(cashSigned));
-      } else {
-        netByBookAccount.set(row.creditAccountId, (netByBookAccount.get(row.creditAccountId) ?? new Prisma.Decimal(0)).plus(crAmt));
-      }
+      addMovement(row.debitAccountId, row.debitKey, drAmt);
+      addMovement(row.creditAccountId, row.creditKey, crAmt);
     }
   }
 
@@ -450,9 +445,7 @@ export async function runAutoSubledgerReconciliation(actor: Actor, businessDate:
     where: { tenantId_appType_branchId_businessDate: { ...scope, businessDate: date } },
     select: { report: true },
   });
-  const prevReport = previous?.report && typeof previous.report === 'object'
-    ? (previous.report as { checks?: Array<{ accountId?: string }> })
-    : null;
+  const prevReport = previous && requireNidhiReconciliationReport(previous.report);
   for (const prevCheck of prevReport?.checks ?? []) {
     if (prevCheck.accountId && !netByBookAccount.has(prevCheck.accountId)) {
       netByBookAccount.set(prevCheck.accountId, new Prisma.Decimal(0));
