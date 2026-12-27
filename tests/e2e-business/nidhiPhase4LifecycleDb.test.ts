@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import prisma from '../../lib/db';
+import { nidhiReversalIntentRef } from '../../lib/accounting/nidhiLedger';
 import { buildSandboxLedgerMatrixSummary, ensureNidhiSandboxCoaAndPeriodInTx } from '../../lib/nidhi/activation';
 import {
   clearSavingsDeposit,
@@ -48,7 +49,7 @@ test('NidhiCore Phase 4 Complete Migrated DB Lifecycle Suite (Savings, Lending S
 
   process.env.NIDHI_POLICY_MAKER_ID = maker.id;
   process.env.NIDHI_POLICY_CHECKER_ID = checker.id;
-  const { sha256 } = buildSandboxLedgerMatrixSummary();
+  const { matrix, sha256 } = buildSandboxLedgerMatrixSummary();
   process.env.NIDHI_SANDBOX_LEDGER_MATRIX_SHA256 = sha256;
 
   await prisma.$transaction((tx) => ensureNidhiSandboxCoaAndPeriodInTx(tx, tenantId, appType, new Date(`${day}T00:00:00.000Z`)));
@@ -218,6 +219,7 @@ test('NidhiCore Phase 4 Complete Migrated DB Lifecycle Suite (Savings, Lending S
     withdrawSavings(checkerActor, {
       accountNumber: 'SAV-P4-001',
       amount: '3000.00',
+      cashLimit: '20000.00',
       mode: 'CASH',
       idempotencyKey: 'sav-p4-wd-race-1',
       businessDate: day,
@@ -225,6 +227,7 @@ test('NidhiCore Phase 4 Complete Migrated DB Lifecycle Suite (Savings, Lending S
     withdrawSavings(checkerActor, {
       accountNumber: 'SAV-P4-001',
       amount: '2000.00',
+      cashLimit: '20000.00',
       mode: 'CASH',
       idempotencyKey: 'sav-p4-wd-race-2',
       businessDate: day,
@@ -235,27 +238,133 @@ test('NidhiCore Phase 4 Complete Migrated DB Lifecycle Suite (Savings, Lending S
   assert.equal(succeeded.length, 1);
   assert.equal(failed.length, 1);
 
-  // Clear pending deposit
+  // Clear pending deposit with a real verified scoped bank statement line
+  const dayDate = new Date(`${day}T00:00:00.000Z`);
+  const bankCoa = await prisma.account.findFirstOrThrow({
+    where: { tenantId, code: matrix.accounts.bank_account! },
+  });
+  const houseBank = await prisma.bankAccount.create({
+    data: {
+      tenantId,
+      appType,
+      branchId: brHo.id,
+      name: 'Phase4 Clearing Bank',
+      bankName: 'Synthetic Bank',
+      accountNo: '400000000401',
+      ifsc: 'SYNB0000401',
+      ledgerAccountId: bankCoa.id,
+      openingBalance: '0.00',
+      openingAsOf: dayDate,
+      isActive: true,
+    },
+  });
+  const bankStmt = await prisma.bankStatement.create({
+    data: {
+      bankAccountId: houseBank.id,
+      fileName: 'phase4-savings.csv',
+      fileFormat: 'CSV',
+      statementFrom: dayDate,
+      statementTo: dayDate,
+      openingBalance: '0.00',
+      closingBalance: '1000.00',
+      importedById: maker.id,
+      status: 'imported',
+    },
+  });
+  const clearLine = await prisma.bankStatementLine.create({
+    data: {
+      statementId: bankStmt.id,
+      postingDate: dayDate,
+      valueDate: dayDate,
+      debit: '0.00',
+      credit: '1000.00',
+      reference: `clear-${pendingTx.txId}`.toLowerCase().slice(0, 128),
+      description: 'Savings cheque clearing credit',
+      status: 'unmatched',
+    },
+  });
   const clearedAcct = await clearSavingsDeposit(checkerActor, {
     accountNumber: 'SAV-P4-001',
     transactionId: pendingTx.txId,
     businessDate: day,
+    bankStatementLineId: clearLine.id,
   });
   assert.equal(clearedAcct.unclearedBalance, '0.00');
 
-  // Reversal by independent checker (self-approval rejected)
+  // Reversal by independent checker (self-approval rejected; reverse GL + bank line when posted)
   const depositTx = clearedAcct.transactions.find((t) => t.txId === pendingTx.txId);
   assert.ok(depositTx);
+  let reversalDecisionId: string | undefined;
+  let reversalSettlementLineId: string | undefined;
+  if (depositTx.financialEventId) {
+    const revLine = await prisma.bankStatementLine.create({
+      data: {
+        statementId: bankStmt.id,
+        postingDate: dayDate,
+        valueDate: dayDate,
+        debit: '1000.00',
+        credit: '0.00',
+        reference: `sav-rev-${depositTx.txId}`.slice(0, 128),
+        description: 'Savings cheque clearing reversal debit',
+        status: 'unmatched',
+      },
+    });
+    const revIntent = nidhiReversalIntentRef(checkerActor, {
+      sourceRef: `sav-rev-${depositTx.txId}`.slice(0, 128),
+      sequence: 1,
+      businessDate: day,
+      originalId: depositTx.financialEventId,
+      settlementLineId: revLine.id,
+    });
+    const policyRow = await prisma.nidhiPolicyVersion.findFirstOrThrow({
+      where: { tenantId, appType, approval: { isNot: null } },
+      orderBy: { appliesFrom: 'desc' },
+    });
+    const now = new Date();
+    const revDec = await prisma.nidhiPolicyDecision.create({
+      data: {
+        tenantId,
+        appType,
+        branchId: brHo.id,
+        actorId: maker.id,
+        subjectRef: clearedAcct.accountId,
+        decisionRef: revIntent,
+        command: 'correctFinancialEvent',
+        inputHash: sha(`sav-rev-dec-${depositTx.txId}`),
+        evaluatedAt: now,
+        evaluation: {
+          status: 'ALLOW',
+          reason: 'POLICY_SATISFIED',
+          executionAllowed: false,
+          policyVersionId: policyRow.id,
+          factsRef: `sav-rev-${depositTx.txId}`.slice(0, 128),
+          rules: ['N13'],
+          facts: {
+            ref: `sav-rev-${depositTx.txId}`.slice(0, 128),
+            policyVersionId: policyRow.id,
+            observedAt: now.toISOString(),
+            validUntil: new Date(now.getTime() + 86_400_000).toISOString(),
+            existingObligation: true,
+            rules: { N13: 'PASS' },
+          },
+        },
+      },
+    });
+    reversalDecisionId = revDec.id;
+    reversalSettlementLineId = revLine.id;
+  }
   const rev = await reverseSavingsTransaction(checkerActor, {
     accountNumber: 'SAV-P4-001',
     transactionId: depositTx.txId,
     reason: 'Reversal audit check',
     businessDate: day,
+    reversalDecisionId,
+    settlementLineId: reversalSettlementLineId,
   });
   assert.ok(rev.reversalTxId);
 
   // SAV-V3 idempotent interest on dedicated SAV-P4-002 (10,000 * 4% * 30d / 365 = 32.88)
-  await openSavingsAccount(makerActor, {
+  const savAcct2 = await openSavingsAccount(makerActor, {
     memberProfileId: member.id,
     accountNumber: 'SAV-P4-002',
     productCode: 'sav-std-p4',
@@ -292,12 +401,25 @@ test('NidhiCore Phase 4 Complete Migrated DB Lifecycle Suite (Savings, Lending S
     /NIDHI_SAVINGS_HOLD_ACTIVE/,
   );
 
+  const closeLine = await prisma.bankStatementLine.create({
+    data: {
+      statementId: bankStmt.id,
+      postingDate: dayDate,
+      valueDate: dayDate,
+      debit: '10032.88',
+      credit: '0.00',
+      reference: `sav-close-${savAcct2.accountId}`.toLowerCase().slice(0, 128),
+      description: 'Savings closure bank payout',
+      status: 'unmatched',
+    },
+  });
   const closed2 = await freezeOrCloseSavingsAccount(checkerActor, {
     accountNumber: 'SAV-P4-002',
     action: 'CLOSE',
     reason: 'Normal closure',
     finalInterestGross: '0.00',
     businessDate: day,
+    bankStatementLineId: closeLine.id,
   });
   assert.equal(closed2.status, 'CLOSED');
   assert.equal(closed2.postedBalance, '0.00');

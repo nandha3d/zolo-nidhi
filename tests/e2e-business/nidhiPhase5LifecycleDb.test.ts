@@ -815,6 +815,7 @@ test('NidhiCore Phase 5 Complete Integrated Verification (J01–J12, SB-01–SB-
   const wdRes = await withdrawSavings(checkerActor, {
     accountNumber: savAcct.accountNumber,
     amount: '2000.00',
+    cashLimit: '20000.00',
     mode: 'CASH',
     idempotencyKey: `sav-p5-wd-${Date.now()}`,
     businessDate,

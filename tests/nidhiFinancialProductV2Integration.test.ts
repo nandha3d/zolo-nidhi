@@ -594,7 +594,7 @@ test('LN-09 actual/365 EMI reconciles a leap-year schedule and an explicit final
     /NIDHI_LOAN_REPAYMENT_ROUNDING_UNSUPPORTED/);
 });
 
-test('LN-10 interest-only and bullet previews place principal at maturity and stay outside stored terms', () => {
+test('LN-10 interest-only executes in LOAN_V2 while bullet and actual/365 remain preview-only', () => {
   const order = ['CHARGES', 'INTEREST', 'PRINCIPAL'] as const;
   const loan = { principal: '10000.00', annualRatePct: '12', startDate: '2024-01-31', tenureMonths: 6 };
   const terms = nidhiLoanCalculationV2Schema.parse(loanBase.calculationTerms);
@@ -602,15 +602,21 @@ test('LN-10 interest-only and bullet previews place principal at maturity and st
   assert.deepEqual(interestOnly.schedule.map(row => [row.dueDate, row.principalComponent, row.totalDue]), [
     ['2024-04-30', '0.00', '300.00'], ['2024-07-31', '10000.00', '10300.00'],
   ]);
+  const executableIo = calculateNidhiLoanV2Schedule({ ...terms, repaymentMethod: 'INTEREST_ONLY' }, loan);
+  assert.deepEqual(executableIo.schedule.map(row => [row.dueDate, row.principalComponent, row.totalDue]), [
+    ['2024-04-30', '0.00', '300.00'], ['2024-07-31', '10000.00', '10300.00'],
+  ]);
+  assert.equal(executableIo.regularEmi, null);
+  assert.equal(executableIo.totalPrincipal, '10000.00');
+  assert.equal(executableIo.schedule.at(-1)?.closingPrincipal, '0.00');
   const bullet = previewConditionalLoanSchedule(terms, loan, [...order], { kind: 'BULLET' });
   assert.deepEqual(bullet.schedule.map(row => [row.dueDate, row.principalComponent, row.totalDue]), [
     ['2024-07-31', '10000.00', '10600.00'],
   ]);
-  for (const preview of [interestOnly, bullet]) {
-    assert.equal(preview.liveExecutionAllowed, false);
-    assert.equal(preview.totalPrincipal, '10000.00');
-    assert.equal(nidhiLoanCalculationV2Schema.safeParse({ ...terms, repaymentMethod: preview.kind }).success, false);
-  }
+  assert.equal(interestOnly.liveExecutionAllowed, false);
+  assert.equal(bullet.liveExecutionAllowed, false);
+  assert.equal(nidhiLoanCalculationV2Schema.safeParse({ ...terms, repaymentMethod: 'INTEREST_ONLY' }).success, true);
+  assert.equal(nidhiLoanCalculationV2Schema.safeParse({ ...terms, repaymentMethod: 'BULLET' }).success, false);
   assert.equal(nidhiLoanCalculationV2Schema.safeParse({ ...terms, interestAccrualBasis: 'ACTUAL_365' }).success, false);
 });
 

@@ -5,6 +5,7 @@ import {
   collateralDisposalSchema,
   computeForeclosureQuote,
   computeGoldAppraisedValue,
+  computeSilverAppraisedValue,
   goldAppraisalSchema,
   propertyCollateralSchema,
 } from '../lib/nidhi/lendingLifecycleRules';
@@ -24,6 +25,11 @@ test('WP19 pure rules: gold/property schemas, foreclosure quote, and disposal wa
       itemSummary: '22K Bangles',
     });
     assert.equal(valid.metalType, 'GOLD');
+    assert.throws(() => goldAppraisalSchema.parse({ ...valid, metalType: 'SILVER' }), /METAL_PURITY_INVALID/);
+    const silver = goldAppraisalSchema.parse({ ...valid, metalType: 'SILVER', purityKarat: undefined,
+      silverFineness: 925, marketRatePerGram: '100.00' });
+    assert.deepEqual(computeSilverAppraisedValue(silver.netWeightGrams, silver.silverFineness!, silver.marketRatePerGram, '75'),
+      { marketValue: '1850.00', maxLoanable: '1387.50' });
 
     assert.throws(
       () =>

@@ -123,6 +123,7 @@ test('WP23 SAV & PORT migrated MySQL suite: savings lifecycle, interest cap, fre
         withdrawSavings(checkerActor, {
           accountNumber: 'SAV-2301',
           amount: '6000.00',
+          cashLimit: '20000.00',
           mode: 'CASH',
         }),
       /NIDHI_SAVINGS_INSUFFICIENT_AVAILABLE_BALANCE/,
@@ -160,6 +161,7 @@ test('WP23 SAV & PORT migrated MySQL suite: savings lifecycle, interest cap, fre
         withdrawSavings(checkerActor, {
           accountNumber: 'SAV-2301',
           amount: '1000.00',
+          cashLimit: '20000.00',
           mode: 'CASH',
         }),
       /NIDHI_SAVINGS_ACCOUNT_FROZEN/,

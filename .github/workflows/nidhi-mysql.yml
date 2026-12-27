@@ -38,6 +38,7 @@ jobs:
           - { suite: wp29 }
           - { suite: phase3 }
           - { suite: phase4 }
+          - { suite: loan-v2-full }
     # Each matrix job gets its own MySQL server and empty schema.
     services:
       mysql:

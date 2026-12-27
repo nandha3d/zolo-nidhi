@@ -691,7 +691,7 @@ test('NidhiCore Phase 4 Delta-63 Remaining Criteria Migrated DB Suite (Ch 00, 10
   // P4-12-AC08B: Freeze blocks withdrawal, maker unfreeze denied
   await freezeOrCloseSavingsAccount(checkerActor, { accountNumber: savAc.accountNumber, action: 'FREEZE', reason: 'Freeze test', scope: 'DEBIT_ONLY', businessDate: day });
   await assert.rejects(
-    () => withdrawSavings(checkerActor, { accountNumber: savAc.accountNumber, amount: '100.00', mode: 'CASH', idempotencyKey: 'wd-frozen', businessDate: day }),
+    () => withdrawSavings(checkerActor, { accountNumber: savAc.accountNumber, amount: '100.00', cashLimit: '20000.00', mode: 'CASH', idempotencyKey: 'wd-frozen', businessDate: day }),
     /NIDHI_SAVINGS_ACCOUNT_FROZEN/,
   );
   await assert.rejects(
