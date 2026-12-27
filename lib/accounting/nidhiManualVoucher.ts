@@ -399,6 +399,12 @@ export async function rejectNidhiManualVoucher(actor: Actor, approvalId: string,
   });
 }
 
+/**
+ * Self-consistency reconciliation helper: derives book snapshots from `nidhiFinancialEvent`
+ * (collapsing multi-component receipts onto one `AccountEntry` per cash/bank account).
+ * It does NOT substitute for independent external bank/subledger books passed directly to
+ * `reconcileNidhiLedgerDay`.
+ */
 export async function runAutoSubledgerReconciliation(actor: Actor, businessDate: string) {
   const date = sandboxLedgerBusinessDay(businessDate);
   const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };

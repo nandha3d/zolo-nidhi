@@ -26,7 +26,66 @@ export const BULLET_TERM_FLAG = 'bullet_term_enabled';
  * unreachable from the UI and can only be set by scripts/set-tenant-flag.js, so
  * add new flags here as they land.
  */
-export const FEATURE_FLAG_KEYS: readonly string[] = [INTEREST_ONLY_FLAG, BULLET_TERM_FLAG, AGENT_PRECLOSE_FLAG, LOAN_FUNDING_ALERTS_FLAG];
+export const NIDHI_LOAN_V2_ONLY_ORIGINATION_FLAG = 'nidhi_loan_v2_only_origination';
+export const NIDHI_LOAN_V2_ACCRUAL_ACCOUNTING_FLAG = 'nidhi_loan_v2_accrual_accounting';
+export const NIDHI_LOAN_V2_PENALTIES_FLAG = 'nidhi_loan_v2_penalties';
+export const NIDHI_LOAN_V2_UPI_CHANNEL_FLAG = 'nidhi_loan_v2_upi_channel';
+export const NIDHI_LOAN_V2_CASH_CHANNEL_FLAG = 'nidhi_loan_v2_cash_channel';
+export const NIDHI_LOAN_V2_CHEQUE_CHANNEL_FLAG = 'nidhi_loan_v2_cheque_channel';
+export const NIDHI_LOAN_V2_PORTAL_CHANNEL_FLAG = 'nidhi_loan_v2_portal_channel';
+export const NIDHI_LOAN_V2_EXTERNAL_ADAPTER_FLAG = 'nidhi_loan_v2_external_adapter';
+
+export const NIDHI_LOAN_V2_CAPABILITY_FLAGS = [
+  NIDHI_LOAN_V2_ONLY_ORIGINATION_FLAG,
+  NIDHI_LOAN_V2_ACCRUAL_ACCOUNTING_FLAG,
+  NIDHI_LOAN_V2_PENALTIES_FLAG,
+  NIDHI_LOAN_V2_UPI_CHANNEL_FLAG,
+  NIDHI_LOAN_V2_CASH_CHANNEL_FLAG,
+  NIDHI_LOAN_V2_CHEQUE_CHANNEL_FLAG,
+  NIDHI_LOAN_V2_PORTAL_CHANNEL_FLAG,
+  NIDHI_LOAN_V2_EXTERNAL_ADAPTER_FLAG,
+] as const;
+
+export const FEATURE_FLAG_KEYS: readonly string[] = [
+  INTEREST_ONLY_FLAG,
+  BULLET_TERM_FLAG,
+  AGENT_PRECLOSE_FLAG,
+  LOAN_FUNDING_ALERTS_FLAG,
+  ...NIDHI_LOAN_V2_CAPABILITY_FLAGS,
+];
+
+export async function isNidhiLoanV2OnlyOriginationEnabled(_tenantId: string): Promise<boolean> {
+  void _tenantId;
+  return true;
+}
+
+export async function isNidhiLoanV2AccrualAccountingEnabled(tenantId: string): Promise<boolean> {
+  return (await getSetting(tenantId, NIDHI_LOAN_V2_ACCRUAL_ACCOUNTING_FLAG, '0')) === '1';
+}
+
+export async function isNidhiLoanV2PenaltiesEnabled(tenantId: string): Promise<boolean> {
+  return (await getSetting(tenantId, NIDHI_LOAN_V2_PENALTIES_FLAG, '0')) === '1';
+}
+
+export async function isNidhiLoanV2UpiChannelEnabled(tenantId: string): Promise<boolean> {
+  return (await getSetting(tenantId, NIDHI_LOAN_V2_UPI_CHANNEL_FLAG, '0')) === '1';
+}
+
+export async function isNidhiLoanV2CashChannelEnabled(tenantId: string): Promise<boolean> {
+  return (await getSetting(tenantId, NIDHI_LOAN_V2_CASH_CHANNEL_FLAG, '0')) === '1';
+}
+
+export async function isNidhiLoanV2ChequeChannelEnabled(tenantId: string): Promise<boolean> {
+  return (await getSetting(tenantId, NIDHI_LOAN_V2_CHEQUE_CHANNEL_FLAG, '0')) === '1';
+}
+
+export async function isNidhiLoanV2PortalChannelEnabled(tenantId: string): Promise<boolean> {
+  return (await getSetting(tenantId, NIDHI_LOAN_V2_PORTAL_CHANNEL_FLAG, '0')) === '1';
+}
+
+export async function isNidhiLoanV2ExternalAdapterEnabled(tenantId: string): Promise<boolean> {
+  return (await getSetting(tenantId, NIDHI_LOAN_V2_EXTERNAL_ADAPTER_FLAG, '0')) === '1';
+}
 
 export async function isNidhiCustomerWorkspaceEnabled(tenantId: string): Promise<boolean> {
   return (await getSetting(tenantId, NIDHI_CUSTOMER_WORKSPACE_FLAG, '0')) === '1';

@@ -31,7 +31,8 @@ export type NidhiPostingKey = PostingKey |
   'loan_interest_receivable' | 'interest_payable' | 'matured_payable' |
   'unclaimed_payable' | 'share_subscription_pending' | 'share_capital' |
   'deposit_interest_expense' | 'interbranch_clearing' |
-  'dividend_payable' | 'retained_earnings';
+  'dividend_payable' | 'retained_earnings' |
+  'penalty_receivable' | 'loan_provision_expense' | 'loan_loss_provision';
 
 export const NIDHI_JOURNAL_SOURCE = 'nidhi_financial_event';
 

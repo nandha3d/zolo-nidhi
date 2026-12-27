@@ -16,7 +16,17 @@ import { assertSandboxPolicyAuthority, type NidhiPolicyActor } from '@/lib/nidhi
 import { bumpAccountBalance } from './balances';
 import { prepareDecimalJournal, prepareDecimalJournalReversal } from './journalInput';
 import { buildDedupKey, NIDHI_JOURNAL_SOURCE, type NidhiPostingKey } from './postingKeys';
-import { isV2DepositSettlementKind, planNidhiPosting, postingMatrixHashForKind, type NidhiPostingKind, type NidhiPostingMatrix } from './nidhiPostingPlan';
+import {
+  isV2DepositSettlementKind,
+  isV2LoanAccrualOperationKind,
+  isV2LoanBankReceiptKind,
+  isV2LoanReceiptKind,
+  planNidhiPosting,
+  postingMatrixHashForKind,
+  usesV2LoanInterestIncomeAccount,
+  type NidhiPostingKind,
+  type NidhiPostingMatrix,
+} from './nidhiPostingPlan';
 
 type Tx = Prisma.TransactionClient;
 type Plan = ReturnType<typeof prepareDecimalJournal>;
@@ -188,7 +198,10 @@ export function nidhiPostingIntentRef(actor: Actor, matrix: NidhiPostingMatrix, 
     kind: draft.kind, subjectRef: draft.subjectRef, matrixHash: postingMatrixHashForKind(matrix, draft.kind),
     allocation: planNidhiPosting(draft.kind, draft.components).allocation,
     ...(draft.kind === 'loan_v2_bank_receipt'
-      ? { quoteHash: draft.loanV2QuoteHash, bankLineId: draft.settlementLineId } : {}),
+      ? { quoteHash: draft.loanV2QuoteHash, bankLineId: draft.settlementLineId }
+      : isV2LoanReceiptKind(draft.kind)
+        ? { quoteHash: draft.loanV2QuoteHash, ...(draft.settlementLineId ? { bankLineId: draft.settlementLineId } : {}) }
+        : {}),
     ...(draft.deathClaimProofHash ? { deathClaimProofHash: draft.deathClaimProofHash, bankLineId: draft.settlementLineId } : {}),
     ...(draft.deathClaimBankReference ? { deathClaimBankReference: draft.deathClaimBankReference } : {}),
   });
@@ -278,7 +291,8 @@ async function persistEvent(
 export async function postNidhiSandboxEventInTx(
   tx: Tx, actor: Actor, matrix: NidhiPostingMatrix, input: Posting,
   options?: { allowDividendPayment?: boolean; allowUnclaimedMaturityPayment?: boolean; allowV2LoanOperation?: boolean;
-    allowV2DepositSettlement?: boolean; allowV2DeathClaimPayout?: boolean },
+    allowV2DepositSettlement?: boolean; allowV2DeathClaimPayout?: boolean;
+    paymentIntentId?: string; paymentEvidenceId?: string },
 ) {
   await lockSandboxLedger(tx, actor);
   if (input.kind === 'dividend_paid' && !options?.allowDividendPayment) throw new Error('NIDHI_DIVIDEND_OBLIGATION_REQUIRED');
@@ -294,7 +308,10 @@ export async function postNidhiSandboxEventInTx(
       ] },
     ] },
   })) throw new Error('NIDHI_V2_DEATH_CLAIM_APPROVAL_REQUIRED');
-  if (input.kind === 'loan_v2_bank_receipt' && (!options?.allowV2LoanOperation || !input.loanV2QuoteHash)) {
+  if (isV2LoanReceiptKind(input.kind) && (!options?.allowV2LoanOperation || !input.loanV2QuoteHash)) {
+    throw new Error('NIDHI_LOAN_V2_SERVICING_REQUIRED');
+  }
+  if (isV2LoanAccrualOperationKind(input.kind) && !options?.allowV2LoanOperation) {
     throw new Error('NIDHI_LOAN_V2_SERVICING_REQUIRED');
   }
   if (isV2DepositSettlementKind(input.kind) && !options?.allowV2DepositSettlement) {
@@ -313,7 +330,7 @@ export async function postNidhiSandboxEventInTx(
   const matrixHash = postingMatrixHashForKind(matrix, input.kind);
   const plan = planNidhiPosting(input.kind, input.components);
   const hash = requestHash({ ...source, subjectRef, matrixHash, allocation: plan.allocation,
-    ...(input.kind === 'loan_v2_bank_receipt' ? { quoteHash: input.loanV2QuoteHash } : {}),
+    ...(isV2LoanReceiptKind(input.kind) ? { quoteHash: input.loanV2QuoteHash } : {}),
     ...(input.deathClaimProofHash ? { deathClaimProofHash: input.deathClaimProofHash } : {}),
     ...(input.deathClaimBankReference ? { deathClaimBankReference: input.deathClaimBankReference } : {}) });
   const prior = await prepareEvent(tx, actor, source, input.kind, hash);
@@ -337,7 +354,7 @@ export async function postNidhiSandboxEventInTx(
       if (!sent?.journal.totalDebit.eq(plan.totalDebit)) throw new Error('NIDHI_LEDGER_TRANSFER_UNMATCHED');
     }
   }
-  const journal = await mappedJournal(tx, actor, plan, input.kind === 'loan_v2_bank_receipt' ? {
+  const journal = await mappedJournal(tx, actor, plan, usesV2LoanInterestIncomeAccount(input.kind) ? {
     ...matrix, accounts: { ...matrix.accounts, interest_income: matrix.v2LoanInterestIncomeAccount },
   } : matrix);
   const cashKeys = new Set(['branch_cash', 'agent_cash']);
@@ -355,15 +372,38 @@ export async function postNidhiSandboxEventInTx(
       ...line, debitAccountId: accountIds.get(line.debitKey)!, creditAccountId: accountIds.get(line.creditKey)!,
     })),
     settlementAccountId: journal.lines[bankIndex]?.accountId,
-    loanBankMatch: input.kind === 'loan_v2_bank_receipt' ? 'RECEIPT_OR_RETURN'
+    loanBankMatch: isV2LoanBankReceiptKind(input.kind) ? 'RECEIPT_OR_RETURN'
       : input.kind === 'loan_funded' && options?.allowV2LoanOperation ? 'FUNDING' : undefined,
   });
+  if (options?.paymentEvidenceId) {
+    const claimed = await tx.nidhiPaymentEvidence.updateMany({
+      where: { id: options.paymentEvidenceId, ...scope(actor), consumedByEventId: null, state: 'VERIFIED' },
+      data: { consumedByEventId: event.id },
+    });
+    if (claimed.count !== 1) throw new Error('NIDHI_PAYMENT_EVIDENCE_ALREADY_CONSUMED');
+  }
+  if (options?.paymentIntentId) {
+    const linked = await tx.nidhiPaymentIntent.updateMany({
+      where: {
+        id: options.paymentIntentId, ...scope(actor), financialEventId: null,
+        approvalState: 'APPROVED', settlementState: { in: ['UNSETTLED', 'PENDING_EVIDENCE'] },
+      },
+      data: {
+        settlementState: 'POSTED', evidenceState: 'VERIFIED',
+        financialEventId: event.id, journalEntryId: event.journalEntryId,
+        cashEntryId: event.cashEntryId,
+        ...(event.bankEvidenceId ? { bankLineId: event.bankEvidenceId } : {}),
+      },
+    });
+    if (linked.count !== 1) throw new Error('NIDHI_PAYMENT_INTENT_STATE_CONFLICT');
+  }
   return { event, replayed: false };
 }
 
 export async function reverseNidhiSandboxEventInTx(
   tx: Tx, actor: Actor, input: Reversal,
-  options?: { allowDepositAccrualCorrection?: boolean; allowPayoutSplitReversal?: boolean; allowDividendReturn?: boolean; allowV2LoanReceiptReturn?: boolean },
+  options?: { allowDepositAccrualCorrection?: boolean; allowPayoutSplitReversal?: boolean; allowDividendReturn?: boolean;
+    allowV2LoanReceiptReturn?: boolean; allowV2LoanAdjustmentReversal?: boolean },
 ) {
   await lockSandboxLedger(tx, actor);
   const source = sourceSchema.parse(input);
@@ -385,8 +425,9 @@ export async function reverseNidhiSandboxEventInTx(
     },
   });
   if (!original || original.reversesEventId || original.reversal) throw new Error('NIDHI_LEDGER_NOT_REVERSIBLE');
-  if ((original.kind === 'loan_v2_bank_receipt' && (!options?.allowV2LoanReceiptReturn || !input.loanV2Return)) ||
-      (input.loanV2Return && original.kind !== 'loan_v2_bank_receipt') ||
+  if ((isV2LoanReceiptKind(original.kind) && (!options?.allowV2LoanReceiptReturn || !input.loanV2Return)) ||
+      (input.loanV2Return && !isV2LoanReceiptKind(original.kind)) ||
+      (isV2LoanAccrualOperationKind(original.kind) && !options?.allowV2LoanAdjustmentReversal) ||
       (original.kind === 'loan_funded' && await tx.nidhiSecuredLoan.count({
         where: { ...scope(actor), loanId: original.subjectRef, schemeVersionId: { not: null } },
       }))) throw new Error('NIDHI_LOAN_V2_SERVICING_REQUIRED');
@@ -438,7 +479,15 @@ export async function reverseNidhiSandboxEventInTx(
     kind, subjectRef: original.subjectRef, matrixHash: original.matrixHash, hash, businessDate: date,
     periodKey, makerId, reversesEventId: original.id, allocation: original.allocation as Prisma.InputJsonValue,
     settlementAccountId: original.bankEvidence?.matchedJournalLine?.accountId,
-    loanBankMatch: input.loanV2Return ? 'RECEIPT_OR_RETURN' : undefined,
+    loanBankMatch: input.loanV2Return && isV2LoanBankReceiptKind(original.kind) ? 'RECEIPT_OR_RETURN' : undefined,
+  });
+  await tx.nidhiPaymentIntent.updateMany({
+    where: { ...scope(actor), financialEventId: original.id, settlementState: 'POSTED' },
+    data: { settlementState: 'REVERSED', evidenceState: 'RETURNED', reversingEventId: event.id },
+  });
+  await tx.nidhiPaymentEvidence.updateMany({
+    where: { ...scope(actor), consumedByEventId: original.id },
+    data: { state: 'RETURNED' },
   });
   return { event, replayed: false };
 }

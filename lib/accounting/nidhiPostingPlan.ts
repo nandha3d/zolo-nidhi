@@ -95,7 +95,101 @@ export function isV2DepositSettlementKind(kind: string): kind is keyof typeof v2
   return Object.hasOwn(v2SettlementRules, kind);
 }
 
-export type NidhiPostingKind = keyof typeof rules | keyof typeof v2SettlementRules | 'loan_v2_bank_receipt';
+// Phase 2/3/4/5 additive V2 loan rules — kept OUTSIDE `rules`, `loanV2ReceiptRule`, and
+// `v2SettlementRules` so historical matrix hashes stay byte-identical.
+const v2LoanDirectReceiptComponents = (debitKey: 'bank_account' | 'branch_cash' | 'agent_cash') => ({
+  principal: [debitKey, 'loan_receivable'] as const,
+  interest: [debitKey, 'interest_income'] as const,
+  penalty: [debitKey, 'penalty_income'] as const,
+  fee: [debitKey, 'processing_fee_income'] as const,
+});
+const v2LoanAccrualReceiptComponents = (debitKey: 'bank_account' | 'branch_cash' | 'agent_cash') => ({
+  principal: [debitKey, 'loan_receivable'] as const,
+  interest: [debitKey, 'loan_interest_receivable'] as const,
+  penalty: [debitKey, 'penalty_receivable'] as const,
+  fee: [debitKey, 'penalty_receivable'] as const,
+});
+
+const v2LoanDirectChannelReceiptRules = {
+  loan_v2_direct_bank_receipt: { command: 'repayLoan', components: v2LoanDirectReceiptComponents('bank_account'), cash: ['bank_account', 'receipt', 'bank'] },
+  loan_v2_upi_receipt: { command: 'repayLoan', components: v2LoanDirectReceiptComponents('bank_account'), cash: ['bank_account', 'receipt', 'bank'] },
+  loan_v2_cheque_receipt: { command: 'repayLoan', components: v2LoanDirectReceiptComponents('bank_account'), cash: ['bank_account', 'receipt', 'bank'] },
+  loan_v2_branch_cash_receipt: { command: 'repayLoan', components: v2LoanDirectReceiptComponents('branch_cash'), cash: ['branch_cash', 'receipt', 'cash'] },
+  loan_v2_agent_cash_receipt: { command: 'repayLoan', components: v2LoanDirectReceiptComponents('agent_cash'), cash: ['agent_cash', 'receipt', 'cash'] },
+} as const satisfies Record<string, Rule>;
+
+const v2LoanAccrualReceiptRules = {
+  loan_v2_accrual_bank_receipt: { command: 'repayLoan', components: v2LoanAccrualReceiptComponents('bank_account'), cash: ['bank_account', 'receipt', 'bank'] },
+  loan_v2_accrual_upi_receipt: { command: 'repayLoan', components: v2LoanAccrualReceiptComponents('bank_account'), cash: ['bank_account', 'receipt', 'bank'] },
+  loan_v2_accrual_cheque_receipt: { command: 'repayLoan', components: v2LoanAccrualReceiptComponents('bank_account'), cash: ['bank_account', 'receipt', 'bank'] },
+  loan_v2_accrual_branch_cash_receipt: { command: 'repayLoan', components: v2LoanAccrualReceiptComponents('branch_cash'), cash: ['branch_cash', 'receipt', 'cash'] },
+  loan_v2_accrual_agent_cash_receipt: { command: 'repayLoan', components: v2LoanAccrualReceiptComponents('agent_cash'), cash: ['agent_cash', 'receipt', 'cash'] },
+} as const satisfies Record<string, Rule>;
+
+const v2LoanAccrualOperationRules = {
+  loan_v2_interest_accrued: { command: 'repayLoan', components: { interest: ['loan_interest_receivable', 'interest_income'] } },
+  loan_v2_interest_accrual_reversal: { command: 'correctFinancialEvent', components: { interest: ['interest_income', 'loan_interest_receivable'] } },
+  loan_v2_penalty_assessed: { command: 'recoverLoan', components: { penalty: ['penalty_receivable', 'penalty_income'] } },
+  loan_v2_penalty_waived: { command: 'correctFinancialEvent', components: { penalty: ['penalty_income', 'penalty_receivable'] } },
+  loan_v2_fee_assessed: { command: 'recoverLoan', components: { fee: ['penalty_receivable', 'processing_fee_income'] } },
+  loan_v2_fee_waived: { command: 'correctFinancialEvent', components: { fee: ['processing_fee_income', 'penalty_receivable'] } },
+  loan_v2_agent_handover: { command: 'transferBranchCash', components: { amount: ['branch_cash', 'agent_cash'] } },
+  loan_v2_provision_charged: { command: 'recoverLoan', components: { amount: ['loan_provision_expense', 'loan_loss_provision'] } },
+  loan_v2_provision_reversed: { command: 'correctFinancialEvent', components: { amount: ['loan_loss_provision', 'loan_provision_expense'] } },
+} as const satisfies Record<string, Rule>;
+
+const v2LoanExtendedRules = {
+  ...v2LoanDirectChannelReceiptRules,
+  ...v2LoanAccrualReceiptRules,
+  ...v2LoanAccrualOperationRules,
+} as const satisfies Record<string, Rule>;
+
+export type V2LoanDirectChannelReceiptKind = keyof typeof v2LoanDirectChannelReceiptRules;
+export type V2LoanAccrualReceiptKind = keyof typeof v2LoanAccrualReceiptRules;
+export type V2LoanAccrualOperationKind = keyof typeof v2LoanAccrualOperationRules;
+export type V2LoanReceiptKind = 'loan_v2_bank_receipt' | V2LoanDirectChannelReceiptKind | V2LoanAccrualReceiptKind;
+
+export function isV2LoanDirectChannelReceiptKind(kind: string): kind is V2LoanDirectChannelReceiptKind {
+  return Object.hasOwn(v2LoanDirectChannelReceiptRules, kind);
+}
+
+export function isV2LoanAccrualReceiptKind(kind: string): kind is V2LoanAccrualReceiptKind {
+  return Object.hasOwn(v2LoanAccrualReceiptRules, kind);
+}
+
+export function isV2LoanAccrualOperationKind(kind: string): kind is V2LoanAccrualOperationKind {
+  return Object.hasOwn(v2LoanAccrualOperationRules, kind);
+}
+
+export function isV2LoanReceiptKind(kind: string): kind is V2LoanReceiptKind {
+  return kind === 'loan_v2_bank_receipt' || isV2LoanDirectChannelReceiptKind(kind) || isV2LoanAccrualReceiptKind(kind);
+}
+
+export function isV2LoanBankReceiptKind(kind: string): kind is V2LoanReceiptKind {
+  return isV2LoanReceiptKind(kind) && receiptDebitKeyForKind(kind) === 'bank_account';
+}
+
+export function isV2LoanCashReceiptKind(kind: string): kind is V2LoanReceiptKind {
+  const debitKey = receiptDebitKeyForKind(kind);
+  return debitKey === 'branch_cash' || debitKey === 'agent_cash';
+}
+
+export function usesV2LoanInterestIncomeAccount(kind: string): boolean {
+  return kind === 'loan_v2_bank_receipt' ||
+    isV2LoanDirectChannelReceiptKind(kind) ||
+    kind === 'loan_v2_interest_accrued' ||
+    kind === 'loan_v2_interest_accrual_reversal';
+}
+
+export function receiptDebitKeyForKind(kind: string): 'bank_account' | 'branch_cash' | 'agent_cash' | null {
+  if (kind === 'loan_v2_bank_receipt') return 'bank_account';
+  const rule: Rule | undefined = Object.hasOwn(v2LoanExtendedRules, kind)
+    ? v2LoanExtendedRules[kind as keyof typeof v2LoanExtendedRules]
+    : undefined;
+  return rule && 'cash' in rule && rule.cash ? (rule.cash[0] as 'bank_account' | 'branch_cash' | 'agent_cash') : null;
+}
+
+export type NidhiPostingKind = keyof typeof rules | keyof typeof v2SettlementRules | keyof typeof v2LoanExtendedRules | 'loan_v2_bank_receipt';
 export type NidhiPostingMatrix = Readonly<{
   version: string;
   accounts: Readonly<Partial<Record<NidhiPostingKey, string>>>;
@@ -125,16 +219,30 @@ export function postingMatrixHashForKind(matrix: NidhiPostingMatrix, kind: Nidhi
   if (isV2DepositSettlementKind(kind)) {
     return createHash('sha256').update(JSON.stringify({ legacyHash, kind, rule: v2SettlementRules[kind] })).digest('hex');
   }
-  if (kind !== 'loan_v2_bank_receipt') return legacyHash;
-  if (!matrix.v2LoanInterestIncomeAccount) throw new Error('NIDHI_LOAN_V2_INTEREST_ACCOUNT_REQUIRED');
-  return createHash('sha256').update(JSON.stringify({
-    legacyHash, kind, rule: loanV2ReceiptRule, incomeAccount: matrix.v2LoanInterestIncomeAccount,
-  })).digest('hex');
+  if (kind === 'loan_v2_bank_receipt') {
+    if (!matrix.v2LoanInterestIncomeAccount) throw new Error('NIDHI_LOAN_V2_INTEREST_ACCOUNT_REQUIRED');
+    return createHash('sha256').update(JSON.stringify({
+      legacyHash, kind, rule: loanV2ReceiptRule, incomeAccount: matrix.v2LoanInterestIncomeAccount,
+    })).digest('hex');
+  }
+  if (Object.hasOwn(v2LoanExtendedRules, kind)) {
+    const rule = v2LoanExtendedRules[kind as keyof typeof v2LoanExtendedRules];
+    if (usesV2LoanInterestIncomeAccount(kind)) {
+      if (!matrix.v2LoanInterestIncomeAccount) throw new Error('NIDHI_LOAN_V2_INTEREST_ACCOUNT_REQUIRED');
+      return createHash('sha256').update(JSON.stringify({
+        legacyHash, kind, rule, incomeAccount: matrix.v2LoanInterestIncomeAccount,
+      })).digest('hex');
+    }
+    return createHash('sha256').update(JSON.stringify({ legacyHash, kind, rule })).digest('hex');
+  }
+  return legacyHash;
 }
 
 export function planNidhiPosting(kind: NidhiPostingKind, components: Record<string, string>) {
   const rule: Rule | undefined = kind === 'loan_v2_bank_receipt' ? loanV2ReceiptRule :
-    isV2DepositSettlementKind(kind) ? v2SettlementRules[kind] : rules[kind];
+    isV2DepositSettlementKind(kind) ? v2SettlementRules[kind] :
+    Object.hasOwn(v2LoanExtendedRules, kind) ? v2LoanExtendedRules[kind as keyof typeof v2LoanExtendedRules] :
+    Object.hasOwn(rules, kind) ? rules[kind as keyof typeof rules] : undefined;
   if (!rule) throw new Error('NIDHI_LEDGER_KIND_INVALID');
   if (Object.keys(components).some((key) => !Object.hasOwn(rule.components, key))) {
     throw new Error('NIDHI_LEDGER_COMPONENT_INVALID');
@@ -150,11 +258,12 @@ export function planNidhiPosting(kind: NidhiPostingKind, components: Record<stri
     { accountId: debitKey, debit: amount, credit: '0' },
     { accountId: creditKey, debit: '0', credit: amount },
   ]);
-  // Match one bank statement line to one journal line for the full receipt.
-  const journal = prepareDecimalJournal(kind === 'loan_v2_bank_receipt' ? [
-    { accountId: 'bank_account',
+  // Match one gross bank or cash settlement line to one journal line for the full receipt.
+  const receiptDebitKey = isV2LoanReceiptKind(kind) ? receiptDebitKeyForKind(kind) : null;
+  const journal = prepareDecimalJournal(receiptDebitKey ? [
+    { accountId: receiptDebitKey,
       debit: allocation.reduce((sum, line) => sum.plus(line.amount), new Prisma.Decimal(0)).toFixed(2), credit: '0' },
-    ...entries.filter(entry => entry.accountId !== 'bank_account'),
+    ...entries.filter(entry => entry.accountId !== receiptDebitKey),
   ] : entries);
   const cash = rule.cash;
   const cashLines = cash ? journal.lines.filter((line) => line.accountId === cash[0]) : [];

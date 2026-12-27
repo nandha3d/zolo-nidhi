@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '@/lib/db';
 import { assertCurrentNidhiLedgerMaker, sandboxLedgerBusinessDay, lockSandboxLedger, runNidhiLedgerTransaction } from './nidhiLedger';
+import { isV2LoanReceiptKind, receiptDebitKeyForKind } from './nidhiPostingPlan';
 import { NIDHI_JOURNAL_SOURCE } from './postingKeys';
 import type { NidhiPolicyActor } from '@/lib/nidhi/policyStore';
 
@@ -22,9 +23,11 @@ const reportSchema = z.object({
   checks: z.array(z.object({ accountId: z.string() })),
 });
 const independentBooks = new Set([
-  'fd_liability', 'rd_liability', 'share_subscription_pending', 'share_capital',
+  'fd_liability', 'rd_liability', 'savings_liability', 'share_subscription_pending', 'share_capital',
   'interest_payable', 'matured_payable', 'unclaimed_payable', 'tds_payable',
-  'loan_receivable', 'loan_interest_receivable', 'agent_cash', 'branch_cash', 'bank_account', 'interbranch_clearing',
+  'loan_receivable', 'loan_interest_receivable', 'penalty_receivable', 'loan_loss_provision',
+  'interest_income', 'penalty_income',
+  'agent_cash', 'branch_cash', 'bank_account', 'interbranch_clearing',
 ]);
 const reconciliationVersion = 2;
 export function requireNidhiReconciliationReport(value: unknown) {
@@ -89,22 +92,28 @@ export function reconcileNidhiLedgerDay(actor: Actor, businessDate: string, book
         netByAccount.set(line.accountId, (netByAccount.get(line.accountId) ?? new Aggregate(0)).plus(net));
       }
       const original = event.reverses;
-      const combinedReceipt = event.kind === 'loan_v2_bank_receipt' ||
-        (event.kind === 'reversal' && original?.kind === 'loan_v2_bank_receipt' &&
-          original.tenantId === scope.tenantId && original.appType === scope.appType && original.branchId === scope.branchId);
-      // V2 uses one matched bank line followed by one line per component.
-      // A return preserves the order and swaps debit and credit.
-      const allocationsMatch = parsed.success && (combinedReceipt
-        ? journal.lines.length === 1 + parsed.data.length && !!event.bankEvidence &&
-          event.bankEvidence.matchedJournalLineId === journal.lines[0].id &&
+      const receiptKind = isV2LoanReceiptKind(event.kind)
+        ? event.kind
+        : event.kind === 'reversal' && original && isV2LoanReceiptKind(original.kind) &&
+            original.tenantId === scope.tenantId && original.appType === scope.appType && original.branchId === scope.branchId
+          ? original.kind
+          : null;
+      const expectedDebitKey = receiptKind ? receiptDebitKeyForKind(receiptKind) : null;
+      // V2 receipts use one gross settlement line (bank, branch cash, or agent cash)
+      // followed by one credit line per non-zero component. A return swaps debit and credit.
+      const allocationsMatch = parsed.success && (expectedDebitKey
+        ? journal.lines.length === 1 + parsed.data.length &&
+          (expectedDebitKey === 'bank_account'
+            ? !!event.bankEvidence && event.bankEvidence.matchedJournalLineId === journal.lines[0].id
+            : !event.bankEvidence) &&
           parsed.data.every((allocation, index) => {
-            const bankLine = journal.lines[0];
+            const settlementLine = journal.lines[0];
             const component = journal.lines[index + 1];
-            return allocation.debitKey === 'bank_account' && bankLine.accountId === allocation.debitAccountId &&
+            return allocation.debitKey === expectedDebitKey && settlementLine.accountId === allocation.debitAccountId &&
               component.accountId === allocation.creditAccountId &&
               (event.reversesEventId
-                ? bankLine.debit.isZero() && component.credit.isZero() && component.debit.eq(allocation.amount)
-                : bankLine.credit.isZero() && component.debit.isZero() && component.credit.eq(allocation.amount));
+                ? settlementLine.debit.isZero() && component.credit.isZero() && component.debit.eq(allocation.amount)
+                : settlementLine.credit.isZero() && component.debit.isZero() && component.credit.eq(allocation.amount));
           }) && parsed.data.reduce((sum, item) => sum.plus(item.amount), new Aggregate(0))
             .eq(event.reversesEventId ? journal.lines[0].credit : journal.lines[0].debit)
         : journal.lines.length === 2 * parsed.data.length &&
