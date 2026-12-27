@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { InlineNotice } from '@/components/nidhi/ui';
+import { ActionButton, InlineNotice, ModalDialog } from '@/components/nidhi/ui';
+import { NIDHI_CUSTOMER_LENDING_API_PATH } from '@/lib/nidhi/edition';
+import { useRouter } from 'next/navigation';
 import type { en } from '@/i18n/en';
 import type { CollateralCustodyRecord } from '@/lib/nidhi/collateralCustody';
 
@@ -27,6 +29,7 @@ type LendingLoanRow = {
 };
 
 type Props = {
+  activeBranchId: string;
   copy: typeof en.nidhi;
   reviewerRole: 'maker' | 'checker' | null;
   ready: boolean;
@@ -39,6 +42,7 @@ type Props = {
 };
 
 export default function CustomerCollateralCustodyPanel({
+  activeBranchId,
   copy,
   reviewerRole,
   ready,
@@ -52,13 +56,47 @@ export default function CustomerCollateralCustodyPanel({
   const [quotePreview, setQuotePreview] = useState<string | null>(null);
   const [quoteHash, setQuoteHash] = useState<string>('');
   const [foreclosureLoanId, setForeclosureLoanId] = useState<string>('');
+  const router = useRouter();
+  const [metal, setMetal] = useState('GOLD');
+  const [intake, setIntake] = useState<'metal' | 'property'>();
+  const [intakeFailed, setIntakeFailed] = useState(false);
+  const [packet, setPacket] = useState<CollateralCustodyRecord>();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+
+  async function handleProof(form?: FormData) {
+    if (!packet || pending) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      const headers = { 'x-branch-id': activeBranchId };
+      if (form) {
+        form.set('barcode', packet.barcode);
+        const response = await fetch(NIDHI_CUSTOMER_LENDING_API_PATH, { method: 'POST', headers, body: form });
+        if (!response.ok) throw new Error();
+        router.refresh();
+        setPacket(undefined);
+      } else if (packet.evidenceRevision) {
+        const query = new URLSearchParams({ evidenceCategory: 'COLLATERAL', subjectRef: packet.barcode, revision: packet.evidenceRevision });
+        const response = await fetch(`${NIDHI_CUSTOMER_LENDING_API_PATH}?${query}`, { headers });
+        if (!response.ok) throw new Error();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(await response.blob());
+        link.download = response.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? packet.barcode;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 0);
+        setDownloaded(true);
+      }
+    } catch { setFailed(true); } finally { setPending(false); }
+  }
 
   async function handleGoldIntake(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const manualOverride = String(fd.get('manualOverridePct') ?? '').trim();
     const overrideEvidence = String(fd.get('overrideEvidenceHash') ?? '').trim();
-    await runCommand(
+    const result = await runCommand(
       {
         command: 'intakeGoldCollateral',
         customerId: String(fd.get('customerId') ?? ''),
@@ -66,9 +104,9 @@ export default function CustomerCollateralCustodyPanel({
         packetBarcode: String(fd.get('packetBarcode') ?? '').trim(),
         grossWeightGrams: String(fd.get('grossWeightGrams') ?? '').trim(),
         netWeightGrams: String(fd.get('netWeightGrams') ?? '').trim(),
-        purityKarat: Number(fd.get('purityKarat') ?? 22),
+        ...(metal === 'SILVER' ? { silverFineness: Number(fd.get('silverFineness')) } : { purityKarat: Number(fd.get('purityKarat')) }),
         marketRatePerGram: String(fd.get('marketRatePerGram') ?? '').trim(),
-        rateSource: String(fd.get('rateSource') ?? 'IBJA_DAILY').trim(),
+        rateSource: String(fd.get('rateSource') ?? '').trim(),
         ...(manualOverride ? { manualOverridePct: manualOverride } : {}),
         ...(overrideEvidence ? { overrideEvidenceHash: overrideEvidence } : {}),
         vaultLocation: String(fd.get('vaultLocation') ?? '').trim(),
@@ -76,12 +114,14 @@ export default function CustomerCollateralCustodyPanel({
       },
       copy.collateralAppraisalTitle,
     );
+    setIntakeFailed(!result);
+    if (result) setIntake(undefined);
   }
 
   async function handlePropertyIntake(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    await runCommand(
+    const result = await runCommand(
       {
         command: 'intakePropertyCollateral',
         customerId: String(fd.get('customerId') ?? ''),
@@ -91,12 +131,14 @@ export default function CustomerCollateralCustodyPanel({
         address: String(fd.get('address') ?? '').trim(),
         ownerName: String(fd.get('ownerName') ?? '').trim(),
         valuationAmount: String(fd.get('valuationAmount') ?? '').trim(),
-        valuationDate: String(fd.get('valuationDate') ?? businessDate),
+        valuationDate: String(fd.get('valuationDate') ?? ''),
         encumbranceClear: fd.get('encumbranceClear') === 'on',
         vaultLocation: String(fd.get('vaultLocation') ?? '').trim(),
       },
       copy.collateralAppraisalTitle,
     );
+    setIntakeFailed(!result);
+    if (result) setIntake(undefined);
   }
 
   async function handleForeclosureQuote(e: FormEvent<HTMLFormElement>) {
@@ -119,13 +161,49 @@ export default function CustomerCollateralCustodyPanel({
 
   return (
     <div className="workspace-stack">
+      {packet && <ModalDialog open title={copy.securityProof} subtitle={packet.barcode} icon="description"
+        closeLabel={copy.uiClose} onClose={() => { if (!pending) setPacket(undefined); }}>
+        <div className="workspace-stack">
+          <InlineNotice tone="info" message={copy.securityReview} />
+          {failed && <InlineNotice tone="danger" message={copy.memberOnboarding.fileError} />}
+          {reviewerRole === 'maker' ? <form className="workspace-stack" onSubmit={e => {
+            e.preventDefault();
+            void handleProof(new FormData(e.currentTarget));
+          }}>
+            <label className="workspace-field">{copy.customerEvidenceDocumentRef}
+              <input className="form-control" name="revision" maxLength={64} required />
+            </label>
+            <label className="workspace-field">{copy.securityProof}
+              <input className="form-control" name="proof" type="file" required />
+            </label>
+            <ActionButton type="submit" disabled={pending}>{copy.customerEvidenceSubmit}</ActionButton>
+          </form> : <>
+            <ActionButton disabled={pending} onClick={() => void handleProof()}>{copy.uiDownload} · {packet.evidenceRevision}</ActionButton>
+            <ActionButton disabled={pending || !downloaded} onClick={async () => {
+              setPending(true);
+              const result = await runCommand({ command: 'verifyLoanSecurity', barcode: packet.barcode,
+                revision: packet.evidenceRevision }, copy.customerEvidenceVerified);
+              setPending(false);
+              if (result) setPacket(undefined);
+              else setFailed(true);
+            }}>{copy.customerEvidenceVerify}</ActionButton>
+          </>}
+        </div>
+      </ModalDialog>}
       <section className="card workspace-panel">
         <div className="card-header">
           <h3>{copy.collateralAppraisalTitle}</h3>
         </div>
         {reviewerRole === 'maker' && approvedMembers.length > 0 && (
           <div className="workspace-stack">
-            <form className="workspace-form-grid" onSubmit={handleGoldIntake}>
+            <div className="workspace-form-actions">
+              <ActionButton size="sm" onClick={() => { setIntakeFailed(false); setIntake('metal'); }}>{copy.securityMetal}</ActionButton>
+              <ActionButton size="sm" onClick={() => { setIntakeFailed(false); setIntake('property'); }}>{copy.securityProperty}</ActionButton>
+            </div>
+            {intake && <ModalDialog open size="lg" title={intake === 'metal' ? copy.securityMetal : copy.securityProperty}
+              onClose={() => setIntake(undefined)} closeLabel={copy.uiClose} icon="account_balance">
+            {intakeFailed && <InlineNotice tone="danger" message={copy.readError} />}
+            {intake === 'metal' ? <form className="workspace-form-grid" onSubmit={handleGoldIntake}>
               <label className="workspace-field">
                 <span>{copy.members}</span>
                 <select name="customerId" className="form-control" required>
@@ -138,49 +216,49 @@ export default function CustomerCollateralCustodyPanel({
               </label>
               <label className="workspace-field">
                 <span>{copy.collateralClass}</span>
-                <select name="metalType" className="form-control" defaultValue="GOLD">
-                  <option value="GOLD">GOLD</option>
-                  <option value="SILVER">SILVER</option>
+                <select name="metalType" className="form-control" value={metal} onChange={e => setMetal(e.target.value)}>
+                  <option value="GOLD">{copy.securityGold}</option>
+                  <option value="SILVER">{copy.securitySilver}</option>
                 </select>
               </label>
               <label className="workspace-field">
                 <span>{copy.packetBarcodeLabel}</span>
-                <input name="packetBarcode" className="form-control" required placeholder="PKT-GOLD-001" />
+                <input name="packetBarcode" className="form-control" required />
               </label>
               <label className="workspace-field">
                 <span>{copy.vaultLocationLabel}</span>
-                <input name="vaultLocation" className="form-control" required placeholder="VAULT-A-RACK-01" />
+                <input name="vaultLocation" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Gross (g)</span>
-                <input name="grossWeightGrams" className="form-control" required defaultValue="22.50" />
+                <span>{copy.securityGross}</span>
+                <input name="grossWeightGrams" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Net (g)</span>
-                <input name="netWeightGrams" className="form-control" required defaultValue="20.00" />
+                <span>{copy.securityNet}</span>
+                <input name="netWeightGrams" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Purity (K)</span>
-                <input name="purityKarat" type="number" min={1} max={24} className="form-control" required defaultValue={22} />
+                {metal === 'SILVER' ? <><span>{copy.securitySilverPurity}</span>
+                  <input name="silverFineness" type="number" min={1} max={1000} className="form-control" required /></> :
+                <><span>{copy.securityGoldPurity}</span>
+                <input name="purityKarat" type="number" min={1} max={24} className="form-control" required /></>}
               </label>
               <label className="workspace-field">
-                <span>Rate / g</span>
-                <input name="marketRatePerGram" className="form-control" required defaultValue="6500.00" />
+                <span>{metal === 'SILVER' ? copy.securitySilverRate : copy.securityGoldRate}</span>
+                <input name="marketRatePerGram" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Rate Source</span>
-                <input name="rateSource" className="form-control" required defaultValue="IBJA_DAILY" />
+                <span>{copy.securitySource}</span>
+                <input name="rateSource" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Item Summary</span>
-                <input name="itemSummary" className="form-control" required defaultValue="22K Gold Bangles (2 pcs)" />
+                <span>{copy.securitySummary}</span>
+                <input name="itemSummary" className="form-control" required />
               </label>
               <button type="submit" className="btn btn-primary" disabled={!ready}>
                 {copy.collateralAppraisalTitle}
               </button>
-            </form>
-
-            <form className="workspace-form-grid" onSubmit={handlePropertyIntake}>
+            </form> : <form className="workspace-form-grid" onSubmit={handlePropertyIntake}>
               <label className="workspace-field">
                 <span>{copy.members}</span>
                 <select name="customerId" className="form-control" required>
@@ -193,44 +271,49 @@ export default function CustomerCollateralCustodyPanel({
               </label>
               <label className="workspace-field">
                 <span>{copy.packetBarcodeLabel}</span>
-                <input name="packetBarcode" className="form-control" required placeholder="PKT-PROP-001" />
+                <input name="packetBarcode" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Property Type</span>
+                <span>{copy.securityType}</span>
                 <select name="propertyType" className="form-control" defaultValue="RESIDENTIAL">
-                  <option value="RESIDENTIAL">RESIDENTIAL</option>
-                  <option value="COMMERCIAL">COMMERCIAL</option>
-                  <option value="LAND">LAND</option>
+                  <option value="RESIDENTIAL">{copy.securityResidential}</option>
+                  <option value="COMMERCIAL">{copy.securityCommercial}</option>
+                  <option value="LAND">{copy.securityLand}</option>
                 </select>
               </label>
               <label className="workspace-field">
-                <span>Title Number</span>
-                <input name="titleNumber" className="form-control" required placeholder="DOC-2026-001" />
+                <span>{copy.securityTitle}</span>
+                <input name="titleNumber" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Owner</span>
-                <input name="ownerName" className="form-control" required placeholder="Member Legal Name" />
+                <span>{copy.securityOwner}</span>
+                <input name="ownerName" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Address</span>
-                <input name="address" className="form-control" required placeholder="Plot 12, Anna Nagar" />
+                <span>{copy.securityAddress}</span>
+                <input name="address" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Valuation</span>
-                <input name="valuationAmount" className="form-control" required defaultValue="1500000.00" />
+                <span>{copy.opsValueDate}</span>
+                <input name="valuationDate" type="date" max={businessDate} className="form-control" required />
+              </label>
+              <label className="workspace-field">
+                <span>{copy.securityValue}</span>
+                <input name="valuationAmount" className="form-control" required />
               </label>
               <label className="workspace-field">
                 <span>{copy.vaultLocationLabel}</span>
-                <input name="vaultLocation" className="form-control" required defaultValue="DOC-SAFE-01" />
+                <input name="vaultLocation" className="form-control" required />
               </label>
               <label className="workspace-field">
-                <span>Encumbrance Clear</span>
-                <input name="encumbranceClear" type="checkbox" defaultChecked />
+                <span>{copy.securityClear}</span>
+                <input name="encumbranceClear" type="checkbox" required />
               </label>
               <button type="submit" className="btn btn-secondary" disabled={!ready}>
-                {copy.collateralAppraisalTitle} (Property)
+                {copy.securityProperty}
               </button>
-            </form>
+            </form>}
+            </ModalDialog>}
           </div>
         )}
 
@@ -241,7 +324,7 @@ export default function CustomerCollateralCustodyPanel({
                 <th>{copy.packetBarcodeLabel}</th>
                 <th>{copy.collateralClass}</th>
                 <th>{copy.vaultLocationLabel}</th>
-                <th>Valuation</th>
+                <th>{copy.securityValue}</th>
                 <th>Status</th>
                 <th>{copy.uiActions}</th>
               </tr>
@@ -257,7 +340,13 @@ export default function CustomerCollateralCustodyPanel({
                   <td>{rec.marketValue} (Max {rec.maxLoanable})</td>
                   <td>{rec.status}{rec.coverageBreach ? ' • LTV BREACH' : ''}</td>
                   <td>
-                    {reviewerRole === 'checker' && !rec.custodyVerified && (
+                    {rec.securityEvidenceId && <span>{copy.customerEvidenceVerified}</span>}
+                    {rec.status === 'IN_CUSTODY' && !rec.securityEvidenceId && !rec.discrepancyFlagged && !rec.coverageBreach &&
+                      (reviewerRole === 'maker' || (reviewerRole === 'checker' && rec.evidenceRevision)) &&
+                      <ActionButton size="sm" disabled={!ready} onClick={() => {
+                        setFailed(false); setDownloaded(false); setPacket(rec);
+                      }}>{reviewerRole === 'maker' ? copy.securityProof : copy.customerReviewEvidence}</ActionButton>}
+                    {reviewerRole === 'checker' && rec.status === 'INTAKE' && !rec.custodyVerified && (
                       <button
                         type="button"
                         className="btn btn-sm btn-primary"

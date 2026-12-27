@@ -67,7 +67,6 @@ import {
 } from '@/lib/nidhi/deposits/fdLifecycle';
 import {
   fdLienOperationSchema,
-  loanSchemeInputSchema,
   rdRescheduleSchema,
   rejectSettlementSchema,
 } from '@/lib/nidhi/deposits/productLifecycleRules';
@@ -101,9 +100,7 @@ import {
 } from '@/lib/nidhi/deposits/recurring';
 import {
   approveLoanSchemeRetirement,
-  approveNidhiLoanScheme,
   proposeLoanSchemeRetirement,
-  proposeNidhiLoanScheme,
 } from '@/lib/nidhi/loanSchemes';
 import {
   executeNidhiDepositRenewal,
@@ -294,14 +291,6 @@ const commandSchema = z.discriminatedUnion('command', [
   }).strict(),
   z.object({
     command: z.literal('approveDepositProductRetirement'),
-    approvalId: nidhiReference,
-  }).strict(),
-  z.object({
-    command: z.literal('proposeLoanScheme'),
-    scheme: loanSchemeInputSchema,
-  }).strict(),
-  z.object({
-    command: z.literal('approveLoanScheme'),
     approvalId: nidhiReference,
   }).strict(),
   z.object({
@@ -532,7 +521,7 @@ const READ_COMMANDS = new Set(['listClaimTaxReallocations', 'listLegacyTaxReview
 const MAKER_COMMANDS = new Set([
   'applyDeposit', 'quoteRdReceipt', 'quoteAccrualCorrection', 'quoteSettlement', 'proposeV2DeathClaim',
   'proposeDepositLimits', 'proposeDepositProduct', 'draftProductFromVersion',
-  'proposeDepositProductRetirement', 'proposeLoanScheme', 'proposeLoanSchemeRetirement',
+  'proposeDepositProductRetirement', 'proposeLoanSchemeRetirement',
   'proposeRdReschedule', 'openSavingsAccount', 'postSavingsDeposit',
   'savePolicyRevisionDraft', 'submitPolicyRevision',
   'saveSchemeDraft', 'cloneSchemeDraft', 'submitSchemeVersion',
@@ -1112,12 +1101,6 @@ export async function POST(request: Request) {
     }
     if (input.command === 'approveDepositProductRetirement') {
       return withNoStore(ok(await approveDepositProductRetirement(actor, input.approvalId)));
-    }
-    if (input.command === 'proposeLoanScheme') {
-      return withNoStore(ok(await proposeNidhiLoanScheme(actor, input.scheme)));
-    }
-    if (input.command === 'approveLoanScheme') {
-      return withNoStore(ok(await approveNidhiLoanScheme(actor, input.approvalId)));
     }
     if (input.command === 'proposeLoanSchemeRetirement') {
       const { command: _cmd, evidenceArtifactId, evidenceHash: rawHash, ...rest } = input;

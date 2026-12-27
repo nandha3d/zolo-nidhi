@@ -9,8 +9,6 @@ import {
   approveNidhiLendingPolicyTerms,
   fundNidhiSecuredLoanInTx,
   proposeNidhiLendingPolicyTerms,
-  quoteNidhiSecuredLoanFromServer,
-  sanctionNidhiSecuredLoanInTx,
   settleNidhiSecuredLoanInTx,
 } from '@/lib/nidhi/lending';
 import { getNidhiWebPolicyActor } from '@/lib/nidhi/webPolicyActor';
@@ -104,9 +102,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (input.command === 'quoteLoan') {
-      const quote = await quoteNidhiSecuredLoanFromServer(actor, input);
-      return ok(quote);
+    if (input.command === 'quoteLoan' || input.command === 'sanctionLoan') {
+      return fail('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED', 403);
     }
     if (input.command === 'proposeTerms') {
       const terms = await proposeNidhiLendingPolicyTerms(actor, input);
@@ -115,17 +112,6 @@ export async function POST(request: Request) {
     if (input.command === 'approveTerms') {
       const terms = await approveNidhiLendingPolicyTerms(actor, input.termsId, input.evidenceHash);
       return ok({ termsId: terms.id, approvedAt: terms.approvedAt });
-    }
-    if (input.command === 'sanctionLoan') {
-      const loan = await prisma.$transaction(
-        (tx) =>
-          sanctionNidhiSecuredLoanInTx(tx, actor, {
-            ...input,
-            startDate: new Date(`${input.startDate}T00:00:00.000Z`),
-          }),
-        { isolationLevel: 'RepeatableRead' },
-      );
-      return ok({ loanId: loan.id, loanCode: loan.loanCode, status: loan.status });
     }
     if (input.command === 'fundLoan') {
       const { matrix } = buildSandboxLedgerMatrixSummary();

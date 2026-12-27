@@ -29,144 +29,17 @@ async function uploadFileHelper(file: File, context: ApiRequestContext): Promise
   return res?.data?.url || null;
 }
 
-export async function createLoan(formData: FormData) {
+export async function createLoan(formData: FormData): Promise<
+  | { error: string; funding?: FundingView }
+  | { pendingFunding: FundingView; redirectTo: string }
+> {
+  void formData;
   const appType = await getUserAppType();
   if (appType === 'chitfunds') {
     return { error: 'Not available in Chit Funds module' };
   }
-
-  try {
-    const apiContext = await getApiRequestContext();
-    const guarantorPhotoFile = formData.get('guarantorPhoto') as File | null;
-    let guarantorPhotoUrl = null;
-    if (guarantorPhotoFile && guarantorPhotoFile.size > 0) {
-      guarantorPhotoUrl = await uploadFileHelper(guarantorPhotoFile, apiContext);
-    }
-
-    const securityCheques = [];
-    let i = 0;
-    while (formData.has(`bankName_${i}`)) {
-      const bankName = formData.get(`bankName_${i}`) as string;
-      const chequeNumber = formData.get(`chequeNumber_${i}`) as string;
-      const amount = formData.get(`chequeAmount_${i}`) ? Number(formData.get(`chequeAmount_${i}`)) : undefined;
-      const file = formData.get(`chequeImage_${i}`) as File | null;
-      let imageUrl = null;
-      if (file && file.size > 0) {
-        imageUrl = await uploadFileHelper(file, apiContext);
-      }
-      if (bankName && chequeNumber) {
-        securityCheques.push({ bankName, chequeNumber, amount, imageUrl });
-      }
-      i++;
-    }
-
-    let goldCollateral: any = undefined;
-    if (appType === 'goldloan') {
-      // Preferred: structured multi-ornament payload from the pledge form.
-      const goldJson = formData.get('goldCollateralJson') as string | null;
-      if (goldJson) {
-        try { goldCollateral = JSON.parse(goldJson); } catch { goldCollateral = undefined; }
-      }
-      // Legacy single-field fallback (pre multi-ornament).
-      if (!goldCollateral) {
-        const goldPhoto = formData.get('goldPhoto') as File | null;
-        const goldValuationDoc = formData.get('goldValuationDoc') as File | null;
-        let photoPath = null;
-        let documentPath = null;
-        if (goldPhoto && goldPhoto.size > 0) {
-          photoPath = await uploadFileHelper(goldPhoto, apiContext);
-        }
-        if (goldValuationDoc && goldValuationDoc.size > 0) {
-          documentPath = await uploadFileHelper(goldValuationDoc, apiContext);
-        }
-        goldCollateral = {
-          packetNo: formData.get('packetNo') as string || null,
-          ornamentDescription: formData.get('ornamentDescription') as string || null,
-          grossWeightGrams: Number(formData.get('grossWeightGrams')) || 0,
-          netWeightGrams: Number(formData.get('netWeightGrams')) || 0,
-          purityKarat: formData.get('purityKarat') as string || '22K',
-          marketRatePerGram: formData.get('marketRatePerGram') ? Number(formData.get('marketRatePerGram')) : null,
-          assessedValue: resolveAssessedValue(formData),
-          eligibleLtvPercent: formData.get('eligibleLtvPercent') ? Number(formData.get('eligibleLtvPercent')) : null,
-          storageLocation: formData.get('storageLocation') as string || null,
-          valuerName: formData.get('valuerName') as string || null,
-          valuationDate: formData.get('valuationDate') as string || null,
-          photoPath,
-          documentPath
-        };
-      }
-    }
-
-    // Property / product-finance collateral (additive; structured JSON from form).
-    let propertyCollateral: any = undefined;
-    const propJson = formData.get('propertyCollateralJson') as string | null;
-    if (propJson) { try { propertyCollateral = JSON.parse(propJson); } catch { propertyCollateral = undefined; } }
-    let productItem: any = undefined;
-    const prodJson = formData.get('productItemJson') as string | null;
-    if (prodJson) { try { productItem = JSON.parse(prodJson); } catch { productItem = undefined; } }
-
-    const payload = {
-      customerId: formData.get('customerId') as string,
-      principal: Number(formData.get('principal')),
-      deductionType: (formData.get('deductionType') as string) || 'upfront_fixed',
-      deduction: Number(formData.get('deduction')),
-      frequency: formData.get('frequency') as string,
-      tenure: Number(formData.get('tenure')),
-      startDate: formData.get('startDate') as string,
-      penaltyRate: Number(formData.get('penaltyRate')),
-      voucherRef: formData.get('voucherRef') as string,
-      loanType: formData.get('loanType') as string || 'cheque',
-      collateralDetails: formData.get('collateralDetails') as string || null,
-      dueDay: formData.get('dueDay') ? Number(formData.get('dueDay')) : null,
-      // Term axis. A form that does not carry these fields sends nothing, and the
-      // route defaults to 'scheduled' — the shape it has always produced.
-      termType: (formData.get('termType') as string) || 'scheduled',
-      termDays: formData.get('termDays') ? Number(formData.get('termDays')) : null,
-      endDate: (formData.get('endDate') || formData.get('repaymentDate')) as string || null,
-      securityCheques,
-      guarantor: {
-        name: formData.get('guarantorName') as string,
-        phone: formData.get('guarantorPhone') as string,
-        aadharNumber: formData.get('guarantorAadhar') as string,
-        address: formData.get('guarantorAddress') as string,
-        relation: formData.get('guarantorRelation') as string,
-        photoUrl: guarantorPhotoUrl
-      },
-      goldCollateral,
-      propertyCollateral,
-      productItem
-    };
-
-    const res = await apiFetch<any>('/loans', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-      ...apiContext,
-    });
-
-    if (res.error) {
-      return { error: res.error };
-    }
-
-    const createdLoan = res.data;
-    revalidatePath(modulePath(appType, '/loans'));
-    if (createdLoan?.status === 'pending_review') {
-      // FUND-2: queued despite a short float — the form shows the popup first.
-      if (createdLoan.funding && !createdLoan.funding.sufficient) {
-        return { pendingFunding: createdLoan.funding as FundingView, redirectTo: modulePath(appType, '/approvals') };
-      }
-      redirect(modulePath(appType, '/approvals'));
-    }
-    redirect(modulePath(appType, `/loans/${createdLoan.loanCode}`));
-  } catch (e: any) {
-    if (e.message && e.message.includes('NEXT_REDIRECT')) {
-      throw e;
-    }
-    if (e.message === 'Unauthenticated') {
-      redirect(modulePath(appType, '/collection'));
-    }
-    const funding = fundingFromApiError(e);
-    return funding ? { error: e.message as string, funding } : { error: e.message || 'Failed to create loan' };
-  }
+  // Legacy loan origination is permanently disabled globally in favor of LOAN_V2.
+  return { error: 'NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED' };
 }
 
 /** FUND-2: the MONEY-16 409 carries the server's funding figures in `data`. */

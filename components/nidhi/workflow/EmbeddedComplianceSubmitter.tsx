@@ -45,7 +45,7 @@ type PreviewResponse = {
 
 function inferCategory(targetKind: string): NidhiEvidenceCategory {
   if (['admitMember', 'verifyNominees', 'exitMembership'].includes(targetKind)) return 'KYC';
-  if (['sanctionLoan', 'fundLoanApproval', 'fundLoanLedger', 'settleLoan'].includes(targetKind)) return 'COLLATERAL';
+  if (['sanctionLoan', 'fundLoanApproval', 'fundLoanLedger', 'settleLoan', 'disburseLoanTranche'].includes(targetKind)) return 'COLLATERAL';
   return 'DOCUMENT';
 }
 
@@ -97,7 +97,7 @@ export default function EmbeddedComplianceSubmitter({
   compact?: boolean;
   onRecorded?: (decision: RecordedPolicyDecisionResult) => void;
 }) {
-  const closure = ['approveSettlement', 'settlementLiability', 'maturityPayout', 'loanV2BankPayment'].includes(targetKind);
+  const closure = ['approveSettlement', 'settlementLiability', 'maturityPayout', 'loanV2BankPayment', 'disburseLoanTranche'].includes(targetKind);
   const [previewFailure, setPreviewFailure] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [previewState, setPreviewState] = useState<{ key: string; data: PreviewResponse } | null>(null);

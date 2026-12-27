@@ -36,6 +36,8 @@ type LoanTimelinePayload = {
     tenureMonths: number;
     frequency: string;
     interestRate: string;
+    dueInterest?: string;
+    appliedRatePct?: string;
     penaltyRate: string;
     perInstalment: string;
     totalPayable: string;
@@ -174,6 +176,10 @@ export default function LoanTimelineModal({
         { id: 'accumulated-due', label: copy.timelineAccumulatedTillDate, value: fmt(detail.metrics.totalAccumulatedDueTillDate), icon: 'account_balance_wallet', tone: 'danger' },
       ]
     : [];
+
+  if (detail?.loan.dueInterest !== undefined) {
+    metrics.push({ id: 'interest-due', label: copy.uiCalendarInterestDue, value: fmt(detail.loan.dueInterest), icon: 'calendar_month', tone: 'warning' });
+  }
 
   const timelineCols: DataColumn<AccountTimelineRow>[] = [
     { key: 'date', label: copy.opsValueDate, sortValue: (r) => r.date, render: (r) => r.date },
@@ -317,6 +323,7 @@ export default function LoanTimelineModal({
                     <div><dt>{copy.opsValueDate}</dt><dd>{detail.loan.startDate} → {detail.loan.maturityDate}</dd></div>
                     <div><dt>{copy.timelineDaysElapsed}</dt><dd>{detail.metrics.daysElapsed}</dd></div>
                     <div><dt>{copy.annualRatePct}</dt><dd>{detail.loan.interestRate}% ({detail.loan.frequency})</dd></div>
+                    {detail.loan.appliedRatePct && <div><dt>{copy.uiLoanAppliedRate}</dt><dd>{detail.loan.appliedRatePct}%</dd></div>}
                     <div><dt>{copy.timelinePrincipalPaid}</dt><dd>{fmt(detail.metrics.principalPaidTillDate)}</dd></div>
                     <div><dt>{copy.timelineInterestPaid}</dt><dd>{fmt(detail.metrics.interestPaidTillDate)}</dd></div>
                     <div><dt>{copy.npaBucket}</dt><dd>{detail.loan.npaBucket} ({detail.loan.npaDaysOverdue}d)</dd></div>
