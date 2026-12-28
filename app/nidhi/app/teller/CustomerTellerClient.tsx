@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -156,6 +157,7 @@ export default function CustomerTellerClient({
   data: TellerData;
   initialTab?: string;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const router = useRouter();
   const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [activeTab, setActiveTab] = useState<TellerTab>(normalizeTellerTab(initialTab));
@@ -211,7 +213,7 @@ export default function CustomerTellerClient({
   // Compliance modal source ref
   const [modalSourceRef, setModalSourceRef] = useState('');
 
-  const numbers = useMemo(() => new Intl.NumberFormat('en-IN'), []);
+  const numbers = useWorkspaceFormats().numbers;
   const activeSession = useMemo(
     () => data.sessions.find((s) => s.businessDate === businessDate) ?? data.sessions[0] ?? null,
     [data.sessions, businessDate],
@@ -362,7 +364,7 @@ export default function CustomerTellerClient({
     {
       id: 'expected-closing',
       label: copy.tellerBalance,
-      value: data.summary.expectedClosing,
+      value: displayFormat.value(data.summary.expectedClosing),
       icon: 'account_balance',
       tone: 'success',
       onClick: () => switchTab('session'),
@@ -439,7 +441,7 @@ export default function CustomerTellerClient({
       sortValue: (s) => s.businessDate,
       render: (s) => (
         <div className="nidhi-teller-row-main">
-          <strong>{s.businessDate}</strong>
+          <strong>{displayFormat.calendarValue(s.businessDate)}</strong>
           <span className="nidhi-teller-row-sub">{s.tellerName}</span>
         </div>
       ),
@@ -455,7 +457,7 @@ export default function CustomerTellerClient({
       label: copy.tellerOpeningBalanceLabel,
       align: 'right',
       sortValue: (s) => Number(s.openingBalance),
-      render: (s) => s.openingBalance,
+      render: (s) => displayFormat.value(s.openingBalance),
     },
     {
       key: 'receiptsIn',
@@ -476,7 +478,7 @@ export default function CustomerTellerClient({
       label: copy.tellerBalance,
       align: 'right',
       sortValue: (s) => Number(s.expectedClosing),
-      render: (s) => <strong>{s.expectedClosing}</strong>,
+      render: (s) => <strong>{displayFormat.value(s.expectedClosing)}</strong>,
     },
     {
       key: 'countedClosing',
@@ -507,7 +509,7 @@ export default function CustomerTellerClient({
       render: (c) => (
         <div className="nidhi-teller-row-main">
           <strong>{c.chequeNumber}</strong>
-          <span className="nidhi-teller-row-sub">{c.bankName} &middot; {c.chequeDate}</span>
+          <span className="nidhi-teller-row-sub">{c.bankName} &middot; {displayFormat.calendarValue(c.chequeDate)}</span>
         </div>
       ),
     },
@@ -527,7 +529,7 @@ export default function CustomerTellerClient({
       label: copy.tellerAmountLabel,
       align: 'right',
       sortValue: (c) => Number(c.amount),
-      render: (c) => <strong>{c.amount}</strong>,
+      render: (c) => <strong>{displayFormat.value(c.amount)}</strong>,
     },
     {
       key: 'status',
@@ -623,7 +625,7 @@ export default function CustomerTellerClient({
       key: 'businessDate',
       label: copy.opsValueDate,
       sortValue: (m) => m.businessDate,
-      render: (m) => <strong>{m.businessDate}</strong>,
+      render: (m) => <strong>{displayFormat.calendarValue(m.businessDate)}</strong>,
     },
     {
       key: 'direction',
@@ -642,19 +644,19 @@ export default function CustomerTellerClient({
       label: copy.tellerAmountLabel,
       align: 'right',
       sortValue: (m) => Number(m.amount),
-      render: (m) => <strong>{m.amount}</strong>,
+      render: (m) => <strong>{displayFormat.value(m.amount)}</strong>,
     },
     {
       key: 'balanceBefore',
       label: copy.tellerBalanceBeforeLabel,
       align: 'right',
-      render: (m) => m.balanceBefore,
+      render: (m) => displayFormat.value(m.balanceBefore),
     },
     {
       key: 'balanceAfter',
       label: copy.tellerBalanceAfterLabel,
       align: 'right',
-      render: (m) => <strong>{m.balanceAfter}</strong>,
+      render: (m) => <strong>{displayFormat.value(m.balanceAfter)}</strong>,
     },
   ];
 
@@ -716,7 +718,7 @@ export default function CustomerTellerClient({
                 <dl className="workspace-kv-grid">
                   <div>
                     <dt>{copy.tellerOpeningBalanceLabel}</dt>
-                    <dd>{activeSession.openingBalance}</dd>
+                    <dd>{displayFormat.value(activeSession.openingBalance)}</dd>
                   </div>
                   <div>
                     <dt>{copy.tellerReceiptsInLabel}</dt>
@@ -728,7 +730,7 @@ export default function CustomerTellerClient({
                   </div>
                   <div>
                     <dt>{copy.tellerBalance}</dt>
-                    <dd>{activeSession.expectedClosing}</dd>
+                    <dd>{displayFormat.value(activeSession.expectedClosing)}</dd>
                   </div>
                   <div>
                     <dt>{copy.tellerCountedClosingLabel}</dt>
@@ -873,7 +875,7 @@ export default function CustomerTellerClient({
                   <dl className="workspace-kv-grid">
                     <div>
                       <dt>{copy.tellerBalance}</dt>
-                      <dd>{preview.expectedClosing}</dd>
+                      <dd>{displayFormat.value(preview.expectedClosing)}</dd>
                     </div>
                     <div>
                       <dt>{copy.tellerCountedClosingLabel}</dt>
@@ -896,7 +898,7 @@ export default function CustomerTellerClient({
                           .filter((b) => b.pieceCount > 0)
                           .map((b) => (
                             <li key={b.denomination} className="nidhi-chip">
-                              &#8377;{numbers.format(b.denomination)} &times; {numbers.format(b.pieceCount)} = {b.lineTotal}
+                              &#8377;{numbers.format(b.denomination)} &times; {numbers.format(b.pieceCount)} = {displayFormat.value(b.lineTotal)}
                             </li>
                           ))}
                       </ul>
@@ -1608,7 +1610,7 @@ export default function CustomerTellerClient({
               <option value="" disabled>{copy.customerBankLineLabel}</option>
               {creditBankLines.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.reference || l.postingDate} &middot; {l.bankLabel} ({l.amount})
+                  {l.reference || l.postingDate} &middot; {l.bankLabel} ({displayFormat.value(l.amount)})
                 </option>
               ))}
             </select>

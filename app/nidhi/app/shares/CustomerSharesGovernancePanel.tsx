@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState } from 'react';
 import { ActionButton, DataTable, InlineNotice, ModalDialog, PanelCard, StatusBadge, type DataColumn } from '@/components/nidhi/ui';
@@ -94,6 +95,7 @@ export default function CustomerSharesGovernancePanel({
   activeBranchId = '',
   sendShareCommand,
 }: Props) {
+  const displayFormat = useWorkspaceFormats();
   const [capModalOpen, setCapModalOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [txModalOpen, setTxModalOpen] = useState(false);
@@ -139,7 +141,7 @@ export default function CustomerSharesGovernancePanel({
 
   const pendingColumns: DataColumn<Props['authorizedCapital']['pending'][number]>[] = [
     { key: 'shares', label: copy.customerAuthorizedSharesLabel, align: 'right', render: (p) => p.authorizedShares },
-    { key: 'nominal', label: copy.customerShareNominalValue, align: 'right', render: (p) => p.nominalValue },
+    { key: 'nominal', label: copy.customerShareNominalValue, align: 'right', render: (p) => displayFormat.value(p.nominalValue) },
     { key: 'effective', label: copy.customerEffectiveFromLabel, render: (p) => p.effectiveFrom },
     { key: 'reason', label: copy.customerVoucherReasonLabel, render: (p) => p.reason },
     ...(reviewerRole === 'checker'
@@ -389,7 +391,7 @@ export default function CustomerSharesGovernancePanel({
                 <option value="">{copy.customerNone}</option>
                 {debitBankLines.map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.postingDate} · {l.reference} · {l.amount}
+                    {displayFormat.calendarValue(l.postingDate)} · {l.reference} · {displayFormat.value(l.amount)}
                   </option>
                 ))}
               </select>

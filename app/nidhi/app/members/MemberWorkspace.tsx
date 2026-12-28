@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState } from 'react';
 import {
@@ -33,7 +34,6 @@ import {
 import MemberLifecyclePanel from './MemberLifecyclePanel';
 import MemberProfileQuickActions from './MemberProfileQuickActions';
 import MemberShareholdingTable from '@/components/nidhi/MemberShareholdingTable';
-import { formatIndianDate, formatIndianInr, formatIndianNumber } from '@/lib/nidhi/indianFormat';
 import MemberApplicationModal from './MemberApplicationModal';
 import DepositTimelineModal from '../deposits/DepositTimelineModal';
 import LoanTimelineModal from '../lending/LoanTimelineModal';
@@ -109,6 +109,7 @@ export default function MemberWorkspace({
   tab?: string;
   businessDate: string;
 }) {
+  const { amount: formatIndianInr, day: formatIndianDate, count: formatIndianNumber } = useWorkspaceFormats();
   const [applicationCaseId, setApplicationCaseId] = useState<string | null>(null);
   const [timelineDepositId, setTimelineDepositId] = useState<string | null>(null);
   const [timelineLoanId, setTimelineLoanId] = useState<string | null>(null);
@@ -117,7 +118,7 @@ export default function MemberWorkspace({
   const [accountStatusFilter, setAccountStatusFilter] = useState('ALL');
   const m = copy.memberOnboarding;
   const normalizedTab = tab === 'kyc' ? 'documents' : tab;
-  const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+  const { money } = useWorkspaceFormats();
   const tabDefs: [string, string, string][] = [
     ['overview', m.overview, 'dashboard'],
     ['personal', m.contact, 'person'],

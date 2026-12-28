@@ -1,10 +1,10 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import Link from 'next/link';
 import { DataTable, StatusBadge, type DataColumn } from '@/components/nidhi/ui';
 import { NIDHI_CUSTOMER_LENDING_PATH, NIDHI_CUSTOMER_MEMBERS_PATH } from '@/lib/nidhi/edition';
 import {
-  formatDepositInr,
   type DepositCopy,
   type DepositTabId,
   type DepositsWorkspaceData,
@@ -15,7 +15,6 @@ type AccountRow = DepositsWorkspaceData['accounts'][number];
 
 export default function DepositOverviewPanel({
   copy,
-  language,
   activeBranchId,
   reviewerRole,
   data,
@@ -32,6 +31,8 @@ export default function DepositOverviewPanel({
   onOpenWizard: (kind?: 'FD' | 'RD') => void;
   onSelectAccount: (accountId: string) => void;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: formatDepositInr } = useWorkspaceFormats();
   const d = copy.dep;
   const activeFdCount = data.products.filter((p) => p.kind === 'FD').length;
   const activeRdCount = data.products.filter((p) => p.kind === 'RD').length;
@@ -93,7 +94,7 @@ export default function DepositOverviewPanel({
       label: d.amountLabel,
       align: 'right',
       sortValue: (r) => Number(r.contractedAmount),
-      render: (r) => formatDepositInr(language, r.contractedAmount),
+      render: (r) => formatDepositInr(r.contractedAmount),
     },
     {
       key: 'annualRate',
@@ -106,7 +107,7 @@ export default function DepositOverviewPanel({
       key: 'maturityDate',
       label: d.maturityDateLabel,
       sortValue: (r) => r.maturityDate,
-      render: (r) => r.maturityDate,
+      render: (r) => displayFormat.calendarValue(r.maturityDate),
     },
     {
       key: 'status',
@@ -143,9 +144,9 @@ export default function DepositOverviewPanel({
 
         <div className="dep-card">
           <span className="dep-eyebrow">{d.totalPrincipalLabel}</span>
-          <div className="dep-metric">{formatDepositInr(language, data.summary.totalPostedPrincipal)}</div>
+          <div className="dep-metric">{formatDepositInr(data.summary.totalPostedPrincipal)}</div>
           <div className="workspace-cell-secondary">
-            FD: {formatDepositInr(language, data.summary.activeFdPrincipal)} · RD: {formatDepositInr(language, data.summary.activeRdPrincipal)}
+            FD: {formatDepositInr(data.summary.activeFdPrincipal)} · RD: {formatDepositInr(data.summary.activeRdPrincipal)}
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigateTab('accounts')}>
             {d.tabAccounts}
@@ -156,11 +157,11 @@ export default function DepositOverviewPanel({
           <span className="dep-eyebrow">{d.headroomLabel}</span>
           <div className="dep-metric">
             {data.summary.availableHeadroom != null
-              ? formatDepositInr(language, data.summary.availableHeadroom)
+              ? formatDepositInr(data.summary.availableHeadroom)
               : copy.uiUnavailableLabel}
           </div>
           <div className="workspace-cell-secondary">
-            {d.maxLiabilityCapLabel}: {data.summary.companyDepositCap ? formatDepositInr(language, data.summary.companyDepositCap) : '—'}
+            {d.maxLiabilityCapLabel}: {data.summary.companyDepositCap ? formatDepositInr(data.summary.companyDepositCap) : '—'}
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigateTab('schemes', 'policy')}>
             {d.manageSchemesBtn}

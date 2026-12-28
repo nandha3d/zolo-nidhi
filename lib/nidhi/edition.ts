@@ -13,6 +13,7 @@ export const NIDHI_CUSTOMER_ACCOUNTING_PATH = '/nidhi/app/accounting';
 export const NIDHI_CUSTOMER_APPROVALS_PATH = '/nidhi/app/approvals';
 export const NIDHI_CUSTOMER_COMPLIANCE_PATH = '/nidhi/app/compliance';
 export const NIDHI_CUSTOMER_STAFF_PATH = '/nidhi/app/staff';
+export const NIDHI_CUSTOMER_SETTINGS_PATH = '/nidhi/app/settings';
 export const NIDHI_CUSTOMER_COMPANY_PATH = '/nidhi/app/company';
 export const NIDHI_CUSTOMER_COMPANY_SETUP_PATH = '/nidhi/app/company/setup';
 export const NIDHI_CUSTOMER_PROFILE_PATH = '/nidhi/app/profile';
@@ -51,6 +52,7 @@ export const NIDHI_CUSTOMER_GOVERNANCE_API_PATH = '/api/nidhi/customer/governanc
 export const NIDHI_CUSTOMER_WORKFLOWS_API_PATH = '/api/nidhi/customer/workflows';
 export const NIDHI_CUSTOMER_REGULATORY_API_PATH = '/api/nidhi/customer/regulatory';
 export const NIDHI_CUSTOMER_STAFF_API_PATH = '/api/nidhi/customer/staff';
+export const NIDHI_CUSTOMER_SETTINGS_API_PATH = '/api/nidhi/customer/settings';
 export const NIDHI_CUSTOMER_COMPANY_API_PATH = '/api/nidhi/customer/company';
 export const NIDHI_CUSTOMER_PHASE1_API_PATH = '/api/nidhi/customer/phase1';
 export const NIDHI_CUSTOMER_PHASE2_API_PATH = '/api/nidhi/customer/phase2';
@@ -255,6 +257,7 @@ export function isNidhiCustomerHttpRoute(path: string, method: string) {
     NIDHI_CUSTOMER_COMPLIANCE_PATH,
     NIDHI_CUSTOMER_STAFF_PATH,
     NIDHI_CUSTOMER_COMPANY_PATH,
+    NIDHI_CUSTOMER_SETTINGS_PATH,
     NIDHI_CUSTOMER_COMPANY_SETUP_PATH,
     NIDHI_CUSTOMER_SANDBOX_PATH,
     NIDHI_CUSTOMER_PROFILE_PATH,
@@ -271,6 +274,7 @@ export function isNidhiCustomerHttpRoute(path: string, method: string) {
     NIDHI_CUSTOMER_REGULATORY_API_PATH,
     NIDHI_CUSTOMER_STAFF_API_PATH,
     NIDHI_CUSTOMER_COMPANY_API_PATH,
+    NIDHI_CUSTOMER_SETTINGS_API_PATH,
     NIDHI_CUSTOMER_PHASE1_API_PATH,
     NIDHI_CUSTOMER_PHASE2_API_PATH,
     NIDHI_CUSTOMER_PHASE3_API_PATH,
@@ -301,6 +305,7 @@ export function isNidhiCustomerHttpRoute(path: string, method: string) {
       NIDHI_CUSTOMER_REGULATORY_API_PATH,
       NIDHI_CUSTOMER_STAFF_API_PATH,
       NIDHI_CUSTOMER_COMPANY_API_PATH,
+      NIDHI_CUSTOMER_SETTINGS_API_PATH,
       NIDHI_CUSTOMER_PHASE1_API_PATH,
       NIDHI_CUSTOMER_PHASE2_API_PATH,
       NIDHI_CUSTOMER_PHASE3_API_PATH,
@@ -368,6 +373,7 @@ export function isNidhiWorkspaceRoute(path: string, method: string): boolean {
     NIDHI_CUSTOMER_COMPLIANCE_PATH,
     NIDHI_CUSTOMER_STAFF_PATH,
     NIDHI_CUSTOMER_COMPANY_PATH,
+    NIDHI_CUSTOMER_SETTINGS_PATH,
     NIDHI_CUSTOMER_COMPANY_SETUP_PATH,
     NIDHI_CUSTOMER_SANDBOX_PATH,
     NIDHI_CUSTOMER_PROFILE_PATH,
@@ -387,6 +393,7 @@ export function isNidhiWorkspaceRoute(path: string, method: string): boolean {
     NIDHI_CUSTOMER_REGULATORY_API_PATH,
     NIDHI_CUSTOMER_STAFF_API_PATH,
     NIDHI_CUSTOMER_COMPANY_API_PATH,
+    NIDHI_CUSTOMER_SETTINGS_API_PATH,
     NIDHI_CUSTOMER_PHASE1_API_PATH,
     NIDHI_CUSTOMER_PHASE2_API_PATH,
     NIDHI_CUSTOMER_PHASE3_API_PATH,

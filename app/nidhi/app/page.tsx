@@ -1,3 +1,4 @@
+import { workspaceFormats } from '@/lib/nidhi/workspaceDisplay';
 import {
   ActionLink,
   DashboardIllustration,
@@ -49,14 +50,7 @@ export default async function NidhiCustomerDashboard({
   const dashboard = await getNidhiCustomerDashboard(ctx.result);
   const { dict, language, workspace, session, formattedDate, scopeQuery } = ctx;
   const label = dict.nidhi;
-  const numbers = new Intl.NumberFormat('en-IN');
-  const inr = new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const dateFmt = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const { numbers, money: inr, timestamps: dateFmt } = workspaceFormats(language, ctx.display?.preferences);
   const reviewer = workspace.financialAuthority.reviewer;
   const authority = [
     reviewer === 'maker' ? label.customerMaker : reviewer === 'checker' ? label.customerChecker : null,

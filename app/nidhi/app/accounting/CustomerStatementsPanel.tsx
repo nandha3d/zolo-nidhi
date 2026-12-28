@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState } from 'react';
 import { ActionLink, DataTable, StatusBadge } from '@/components/nidhi/ui';
@@ -26,6 +27,7 @@ function StatementTable({
   rows: StatementLine[];
   caption: string;
 }) {
+  const displayFormat = useWorkspaceFormats();
   return (
     <div className="workspace-subtable">
       <DataTable
@@ -43,9 +45,9 @@ function StatementTable({
             sortValue: (r) => r.classType,
             render: (r) => formatAccountClass(copy, r.classType),
           },
-          { key: 'debit', label: copy.customerDebitLabel, align: 'right', render: (r) => r.debit },
-          { key: 'credit', label: copy.customerCreditLabel, align: 'right', render: (r) => r.credit },
-          { key: 'netBalance', label: copy.customerNetBalanceLabel, align: 'right', render: (r) => r.netBalance },
+          { key: 'debit', label: copy.customerDebitLabel, align: 'right', render: (r) => displayFormat.value(r.debit) },
+          { key: 'credit', label: copy.customerCreditLabel, align: 'right', render: (r) => displayFormat.value(r.credit) },
+          { key: 'netBalance', label: copy.customerNetBalanceLabel, align: 'right', render: (r) => displayFormat.value(r.netBalance) },
         ]}
       />
     </div>
@@ -67,6 +69,7 @@ export default function CustomerStatementsPanel({
   statements: NidhiFinancialStatements;
   consolidatedStatements: NidhiFinancialStatements | null;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [consolidated, setConsolidated] = useState(false);
   const [subView, setSubView] = useState<'pl' | 'bs' | 'cashbook' | 'tb'>('pl');
   const active = consolidated && consolidatedStatements ? consolidatedStatements : statements;
@@ -188,9 +191,9 @@ export default function CustomerStatementsPanel({
       {subView === 'cashbook' && (
         <div className="workspace-subtable">
           <dl className="workspace-kv-list">
-            <div><dt>{copy.customerDebitLabel}</dt><dd>{active.cashBankBook.totalDebit}</dd></div>
-            <div><dt>{copy.customerCreditLabel}</dt><dd>{active.cashBankBook.totalCredit}</dd></div>
-            <div><dt>{copy.customerNetBalanceLabel}</dt><dd>{active.cashBankBook.netBalance}</dd></div>
+            <div><dt>{copy.customerDebitLabel}</dt><dd>{displayFormat.value(active.cashBankBook.totalDebit)}</dd></div>
+            <div><dt>{copy.customerCreditLabel}</dt><dd>{displayFormat.value(active.cashBankBook.totalCredit)}</dd></div>
+            <div><dt>{copy.customerNetBalanceLabel}</dt><dd>{displayFormat.value(active.cashBankBook.netBalance)}</dd></div>
           </dl>
           <StatementTable
             copy={copy}
@@ -203,8 +206,8 @@ export default function CustomerStatementsPanel({
       {subView === 'tb' && (
         <div className="workspace-subtable">
           <dl className="workspace-kv-list">
-            <div><dt>{copy.customerDebitLabel}</dt><dd>{active.trialBalance.totalDebit}</dd></div>
-            <div><dt>{copy.customerCreditLabel}</dt><dd>{active.trialBalance.totalCredit}</dd></div>
+            <div><dt>{copy.customerDebitLabel}</dt><dd>{displayFormat.value(active.trialBalance.totalDebit)}</dd></div>
+            <div><dt>{copy.customerCreditLabel}</dt><dd>{displayFormat.value(active.trialBalance.totalCredit)}</dd></div>
             <div>
               <dt>{copy.statusLabel}</dt>
               <dd>

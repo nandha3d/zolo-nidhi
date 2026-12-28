@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { ActionButton, DataTable, InlineNotice, ModalDialog, StatusBadge } from '@/components/nidhi/ui';
@@ -28,6 +29,7 @@ export default function CustomerLedgerControls({
   initialAccountId?: string;
   send: (payload: Record<string, unknown>, message?: string) => Promise<void>;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [accountId, setAccountId] = useState(initialAccountId ?? '');
   const [lastPropAccount, setLastPropAccount] = useState(initialAccountId ?? '');
   const [journal, setJournal] = useState<Journal | null>(null);
@@ -144,10 +146,10 @@ export default function CustomerLedgerControls({
                 caption={copy.customerPostedJournal}
                 emptyTitle={copy.customerNoPostedJournal}
                 columns={[
-                  { key: 'date', label: copy.customerPostingDateLabel, render: (row) => row.date },
+                  { key: 'date', label: copy.customerPostingDateLabel, render: (row) => displayFormat.calendarValue(row.date) },
                   { key: 'ref', label: copy.customerJournalReference, render: (row) => row.entryNo ?? row.voucherType },
-                  { key: 'debit', label: copy.customerDebitLabel, align: 'right', render: (row) => row.debit },
-                  { key: 'credit', label: copy.customerCreditLabel, align: 'right', render: (row) => row.credit },
+                  { key: 'debit', label: copy.customerDebitLabel, align: 'right', render: (row) => displayFormat.value(row.debit) },
+                  { key: 'credit', label: copy.customerCreditLabel, align: 'right', render: (row) => displayFormat.value(row.credit) },
                 ]}
               />
               {journal.nextCursor && (

@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { formRequestKey, useWorkflowRequestKey } from '@/components/nidhi/workflow/requestKey';
 
@@ -117,6 +118,7 @@ export default function CustomerCollectionsClient({
   data: CollectionsData;
   initialTab?: string;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const router = useRouter();
   const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [activeTab, setActiveTab] = useState<CollectionsTab>(normalizeCollectionsTab(initialTab));
@@ -151,7 +153,7 @@ export default function CustomerCollectionsClient({
   const [dReturnLineId, setDReturnLineId] = useState('');
   const [postMode, setPostMode] = useState<'cash' | 'verified_upi' | 'bank_transfer'>('cash');
 
-  const numbers = new Intl.NumberFormat('en-IN');
+  const numbers = useWorkspaceFormats().numbers;
 
   const memberTargetCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -415,9 +417,9 @@ export default function CustomerCollectionsClient({
           {quote && (
             <dl className="workspace-kv-list workspace-subtable">
               <div><dt>{copy.statusLabel}</dt><dd>{quote.status}</dd></div>
-              <div><dt>{copy.netPayable}</dt><dd>{quote.totalAmount}</dd></div>
-              <div><dt>{copy.tellerBalance}</dt><dd>{quote.cashHandoverEligibleAmount}</dd></div>
-              <div><dt>{copy.paymentMode}</dt><dd>{quote.verifiedDigitalAmount} / {quote.pendingClearingAmount}</dd></div>
+              <div><dt>{copy.netPayable}</dt><dd>{displayFormat.value(quote.totalAmount)}</dd></div>
+              <div><dt>{copy.tellerBalance}</dt><dd>{displayFormat.value(quote.cashHandoverEligibleAmount)}</dd></div>
+              <div><dt>{copy.paymentMode}</dt><dd>{displayFormat.value(quote.verifiedDigitalAmount)} / {displayFormat.value(quote.pendingClearingAmount)}</dd></div>
             </dl>
           )}
         </section>
@@ -566,7 +568,7 @@ export default function CustomerCollectionsClient({
                       <select name="settlementLineId" className="form-control" required defaultValue="">
                         <option value="" disabled>{copy.customerBankLineLabel}</option>
                         {creditBankLines.map((l) => (
-                          <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({l.amount})</option>
+                          <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({displayFormat.value(l.amount)})</option>
                         ))}
                       </select>
                     </label>
@@ -610,9 +612,9 @@ export default function CustomerCollectionsClient({
                   <tr key={r.id}>
                     <td>{r.receiptRef}</td>
                     <td>{r.customerName}</td>
-                    <td>{r.collectionDate}</td>
+                    <td>{displayFormat.calendarValue(r.collectionDate)}</td>
                     <td>{r.paymentMode}</td>
-                    <td>{r.totalAmount}</td>
+                    <td>{displayFormat.value(r.totalAmount)}</td>
                     <td><span className={`badge ${r.status === 'POSTED' ? 'badge-approved' : 'badge-pending'}`}>{r.status}</span></td>
                     <td>
                       <div className="workspace-row-actions">
@@ -643,7 +645,7 @@ export default function CustomerCollectionsClient({
                               <select name="settlementLineId" aria-label={copy.customerBankLineLabel} className="form-control" required defaultValue="">
                                 <option value="" disabled>{copy.customerBankLineLabel}</option>
                                 {r.returnLines.map((line) => (
-                                  <option key={line.id} value={line.id}>{line.reference} · {line.postingDate} · {line.bankLabel}</option>
+                                  <option key={line.id} value={line.id}>{line.reference} · {displayFormat.calendarValue(line.postingDate)} · {line.bankLabel}</option>
                                 ))}
                               </select>
                             ) : (
@@ -682,7 +684,7 @@ export default function CustomerCollectionsClient({
               }}>
                 <option value="">{copy.customerNone}</option>
                 {data.receipts.filter((r) => r.firstEventId && r.status === 'POSTED').map((r) => (
-                  <option key={r.id} value={r.firstEventId!}>{r.receiptRef} ({r.totalAmount})</option>
+                  <option key={r.id} value={r.firstEventId!}>{r.receiptRef} ({displayFormat.value(r.totalAmount)})</option>
                 ))}
               </select>
             </label>
@@ -692,7 +694,7 @@ export default function CustomerCollectionsClient({
                 <select className="form-control" value={dReturnLineId} onChange={(e) => setDReturnLineId(e.target.value)}>
                   <option value="">{copy.customerNone}</option>
                   {reversalReceipt.returnLines.map((line) => (
-                    <option key={line.id} value={line.id}>{line.reference} · {line.postingDate} · {line.bankLabel}</option>
+                    <option key={line.id} value={line.id}>{line.reference} · {displayFormat.calendarValue(line.postingDate)} · {line.bankLabel}</option>
                   ))}
                 </select>
               </label>

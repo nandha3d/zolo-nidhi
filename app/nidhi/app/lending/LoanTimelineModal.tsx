@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -101,7 +102,6 @@ type TimelineTab = 'timeline' | 'schedule' | 'details';
 
 export default function LoanTimelineModal({
   copy,
-  language,
   activeBranchId,
   businessDate,
   loanId,
@@ -116,6 +116,8 @@ export default function LoanTimelineModal({
   fullViewHref?: string;
   onClose: () => void;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: fmt } = useWorkspaceFormats();
   const [detail, setDetail] = useState<LoanTimelinePayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -159,11 +161,7 @@ export default function LoanTimelineModal({
 
   if (!loanId) return null;
 
-  const fmt = (val: string | number | null | undefined) => {
-    const n = Number(val ?? 0);
-    if (!Number.isFinite(n)) return '—';
-    return new Intl.NumberFormat(language, { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n);
-  };
+
 
   const pdfHref = `${NIDHI_CUSTOMER_LENDING_API_PATH}?loanId=${encodeURIComponent(loanId)}&asOf=${encodeURIComponent(businessDate)}&branchId=${encodeURIComponent(activeBranchId)}&format=pdf`;
   const csvHref = `${NIDHI_CUSTOMER_LENDING_API_PATH}?loanId=${encodeURIComponent(loanId)}&asOf=${encodeURIComponent(businessDate)}&branchId=${encodeURIComponent(activeBranchId)}&format=csv`;
@@ -182,7 +180,7 @@ export default function LoanTimelineModal({
   }
 
   const timelineCols: DataColumn<AccountTimelineRow>[] = [
-    { key: 'date', label: copy.opsValueDate, sortValue: (r) => r.date, render: (r) => r.date },
+    { key: 'date', label: copy.opsValueDate, sortValue: (r) => r.date, render: (r) => displayFormat.calendarValue(r.date) },
     {
       key: 'event',
       label: copy.timelineEventLabel,
@@ -207,7 +205,7 @@ export default function LoanTimelineModal({
 
   const scheduleCols: DataColumn<LoanTimelinePayload['instalments'][number]>[] = [
     { key: 'no', label: '#', render: (r) => r.instalmentNo },
-    { key: 'dueDate', label: copy.opsValueDate, render: (r) => r.dueDate },
+    { key: 'dueDate', label: copy.opsValueDate, render: (r) => displayFormat.calendarValue(r.dueDate) },
     { key: 'prin', label: copy.quotePrincipalDue, align: 'right', render: (r) => fmt(r.principalDue) },
     { key: 'int', label: copy.quoteInterestDue, align: 'right', render: (r) => fmt(r.interestDue) },
     { key: 'total', label: copy.quoteTotalDue, align: 'right', render: (r) => fmt(r.amountDue) },
@@ -294,12 +292,12 @@ export default function LoanTimelineModal({
             {tab === 'schedule' && <div className="workspace-stack">
               {detail.economicRestructure && <PanelCard variant="outlined" size="md" icon="edit_calendar" title={copy.uiReplacementSchedule}>
                 <dl className="workspace-kv-list">
-                  <div><dt>{copy.opsValueDate}</dt><dd>{detail.economicRestructure.effectiveDate}</dd></div>
+                  <div><dt>{copy.opsValueDate}</dt><dd>{displayFormat.calendarValue(detail.economicRestructure.effectiveDate)}</dd></div>
                   <div><dt>{copy.uiCarriedLoanInterest}</dt><dd>{fmt(detail.economicRestructure.carriedInterest)}</dd></div>
                 </dl>
                 <DataTable copy={copy} rows={detail.economicRestructure.schedule} rowKey={row => String(row.instalmentNo)}
                   columns={[
-                    { key: 'dueDate', label: copy.opsValueDate, render: row => row.dueDate },
+                    { key: 'dueDate', label: copy.opsValueDate, render: row => displayFormat.calendarValue(row.dueDate) },
                     { key: 'principal', label: copy.quotePrincipalDue, align: 'right', render: row => fmt(row.principalComponent) },
                     { key: 'interest', label: copy.quoteInterestDue, align: 'right', render: row => fmt(row.interestComponent) },
                     { key: 'total', label: copy.quoteTotalDue, align: 'right', render: row => fmt(row.totalDue) },
@@ -320,7 +318,7 @@ export default function LoanTimelineModal({
                 <PanelCard variant="outlined" size="sm" icon="description" title={copy.timelineLoanDetailsTitle}>
                   <dl className="workspace-kv-list">
                     <div><dt>{copy.loanCode}</dt><dd>{detail.loan.loanCode}</dd></div>
-                    <div><dt>{copy.opsValueDate}</dt><dd>{detail.loan.startDate} → {detail.loan.maturityDate}</dd></div>
+                    <div><dt>{copy.opsValueDate}</dt><dd>{detail.loan.startDate} → {displayFormat.calendarValue(detail.loan.maturityDate)}</dd></div>
                     <div><dt>{copy.timelineDaysElapsed}</dt><dd>{detail.metrics.daysElapsed}</dd></div>
                     <div><dt>{copy.annualRatePct}</dt><dd>{detail.loan.interestRate}% ({detail.loan.frequency})</dd></div>
                     {detail.loan.appliedRatePct && <div><dt>{copy.uiLoanAppliedRate}</dt><dd>{detail.loan.appliedRatePct}%</dd></div>}

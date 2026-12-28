@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import Link from 'next/link';
 import { useState } from 'react';
@@ -134,11 +135,10 @@ export default function ShareTransactionWorkspace({
   const [actionDate, setActionDate] = useState(businessDate);
   const scopeQs = `branch=${encodeURIComponent(activeBranchId)}&lang=${encodeURIComponent(language)}`;
 
+  const { amount: inr } = useWorkspaceFormats();
   if (!app || !app.lifecycle) return null;
 
   const lc = app.lifecycle;
-  const inr = (amount: string) =>
-    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(amount || 0));
   const member360Href = `${NIDHI_CUSTOMER_MEMBERS_PATH}?${scopeQs}&view=profile&memberId=${encodeURIComponent(app.memberProfileId)}`;
   const approvalsHref = `${NIDHI_CUSTOMER_APPROVALS_PATH}?${scopeQs}`;
   const fdHref = `${NIDHI_CUSTOMER_DEPOSITS_PATH}?${scopeQs}&member=${encodeURIComponent(app.memberProfileId)}&kind=FD`;

@@ -17,6 +17,9 @@ typedef _Record = ({
   String? scheduleId
 });
 
+String _displayAmount(Map<String, dynamic> row, String field, String raw) =>
+    row[field] as String? ?? "₹${row[raw]}";
+
 enum _Directory { customers, loans, members, deposits }
 
 typedef _Search = ({_Directory directory, String query, String sharesLabel});
@@ -51,7 +54,8 @@ final _recordsProvider = FutureProvider.autoDispose
             (
               code: row['accountNumber'] as String,
               name: row['name'] as String,
-              subtitle: "₹${row['postedPrincipal']} · ${row['maturityDate']}",
+              subtitle: "${_displayAmount(row, 'principalDisplay', 'postedPrincipal')} · "
+                  "${row['maturityDisplay'] ?? row['maturityDate']}",
               status: switch (row['status']) {
                 'active' => 'status.active',
                 'funding_pending' => 'nidhi.fundingPending',
@@ -192,9 +196,11 @@ class _NidhiWorkspaceState extends ConsumerState<NidhiWorkspaceScreen> {
                     final row = rows[index];
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text(row['dueDate'] as String),
+                      title: Text((row['dueDisplay'] ?? row['dueDate']) as String),
                       subtitle: Text(
-                        "₹${row['amount']} · ${t.x('loan.lbl_outstanding')} ₹${row['remaining']}",
+                        "${_displayAmount(row, 'amountDisplay', 'amount')} · "
+                        "${t.x('loan.lbl_outstanding')} "
+                        "${_displayAmount(row, 'remainingDisplay', 'remaining')}",
                       ),
                     );
                   },

@@ -1,9 +1,9 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { StatusBadge } from '@/components/nidhi/ui';
 import {
-  formatDepositInr,
   type DepositCommandRunner,
   type DepositCopy,
   type DepositsWorkspaceData,
@@ -13,7 +13,6 @@ const noopSubscribe = () => () => {};
 
 export default function SavingsWorkspacePanel({
   copy,
-  language,
   businessDate,
   reviewerRole,
   data,
@@ -28,6 +27,7 @@ export default function SavingsWorkspacePanel({
   busy: boolean;
   runCommand: DepositCommandRunner;
 }) {
+  const { amount: formatDepositInr } = useWorkspaceFormats();
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const d = copy.dep;
   const activeScheme = data.savingsSchemes.find((s) => s.enabled && s.status === 'ACTIVE') ?? data.savingsSchemes[0] ?? null;
@@ -128,8 +128,8 @@ export default function SavingsWorkspacePanel({
                   <td><code>{s.schemeCode}</code> v{s.revisionNumber}</td>
                   <td>{s.name}</td>
                   <td>{s.annualRatePct}%</td>
-                  <td>{formatDepositInr(language, s.minOpeningBalance)}</td>
-                  <td>{formatDepositInr(language, s.minMaintainedBalance)}</td>
+                  <td>{formatDepositInr(s.minOpeningBalance)}</td>
+                  <td>{formatDepositInr(s.minMaintainedBalance)}</td>
                   <td><StatusBadge status={s.status} tone={s.status === 'ACTIVE' ? 'success' : 'warning'} label={s.status} /></td>
                   <td>
                     <div className="workspace-row-actions">
@@ -292,19 +292,19 @@ export default function SavingsWorkspacePanel({
             <dl className="workspace-kv-grid">
               <div>
                 <dt>{copy.ph4PostedBalanceLabel}</dt>
-                <dd>{formatDepositInr(language, selectedAccount.postedBalance)}</dd>
+                <dd>{formatDepositInr(selectedAccount.postedBalance)}</dd>
               </div>
               <div>
                 <dt>{copy.ph4PendingUnclearedLabel}</dt>
-                <dd>{formatDepositInr(language, selectedAccount.unclearedBalance)}</dd>
+                <dd>{formatDepositInr(selectedAccount.unclearedBalance)}</dd>
               </div>
               <div>
                 <dt>{copy.ph4HoldAmountLabel}</dt>
-                <dd>{formatDepositInr(language, selectedAccount.holdAmount)}</dd>
+                <dd>{formatDepositInr(selectedAccount.holdAmount)}</dd>
               </div>
               <div>
                 <dt>{copy.ph4AvailableBalanceLabel}</dt>
-                <dd>{formatDepositInr(language, selectedAccount.availableBalance)}</dd>
+                <dd>{formatDepositInr(selectedAccount.availableBalance)}</dd>
               </div>
             </dl>
 
@@ -454,7 +454,7 @@ export default function SavingsWorkspacePanel({
                     <tr key={t.txId}>
                       <td><code>{t.txId}</code></td>
                       <td>{t.type}</td>
-                      <td>{formatDepositInr(language, t.amount)}</td>
+                      <td>{formatDepositInr(t.amount)}</td>
                       <td>{t.mode}</td>
                       <td>{t.status ?? (t.cleared ? 'POSTED' : 'PENDING')}</td>
                       <td>

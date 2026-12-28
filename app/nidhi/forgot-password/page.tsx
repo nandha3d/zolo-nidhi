@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getDictionary } from '@/lib/i18n';
+import { loadNidhiBrand, NidhiBrand, BrandTitle } from '@/components/nidhi/NidhiBrand';
 import {
   getNidhiEdition,
   NIDHI_LOGIN_PATH,
@@ -12,13 +12,14 @@ import ForgotPasswordForm from './ForgotPasswordForm';
 export default async function NidhiForgotPasswordPage() {
   const edition = getNidhiEdition();
   if (!edition) notFound();
-  const dict = await getDictionary(edition.tenantId);
+  const { dict, display } = await loadNidhiBrand(edition.tenantId);
 
   return (
+    <NidhiBrand display={display}>
     <main className="login-wrapper nidhi-login">
       <section className="login-card" aria-labelledby="nidhi-forgot-title">
         <header className="nidhi-login-header">
-          <h1 id="nidhi-forgot-title">{NIDHI_PRODUCT_NAME}</h1>
+          <BrandTitle id="nidhi-forgot-title" display={display} title={NIDHI_PRODUCT_NAME} />
           <p>{dict.nidhi.forgotPasswordTitle}</p>
           <p>{dict.nidhi.forgotPasswordDesc}</p>
         </header>
@@ -29,5 +30,6 @@ export default async function NidhiForgotPasswordPage() {
         </div>
       </section>
     </main>
+    </NidhiBrand>
   );
 }

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getDictionary } from '@/lib/i18n';
+import { loadNidhiBrand, NidhiBrand, BrandTitle } from '@/components/nidhi/NidhiBrand';
 import {
   getNidhiEdition,
   NIDHI_FORGOT_PASSWORD_PATH,
@@ -14,16 +14,17 @@ type Search = { identifier?: string | string[]; code?: string | string[] };
 export default async function NidhiResetPasswordPage({ searchParams }: { searchParams: Promise<Search> }) {
   const edition = getNidhiEdition();
   if (!edition) notFound();
-  const dict = await getDictionary(edition.tenantId);
+  const { dict, display } = await loadNidhiBrand(edition.tenantId);
   const { identifier, code } = await searchParams;
   const initialIdentifier = typeof identifier === 'string' ? identifier : '';
   const initialCode = typeof code === 'string' ? code : '';
 
   return (
+    <NidhiBrand display={display}>
     <main className="login-wrapper nidhi-login">
       <section className="login-card" aria-labelledby="nidhi-reset-title">
         <header className="nidhi-login-header">
-          <h1 id="nidhi-reset-title">{NIDHI_PRODUCT_NAME}</h1>
+          <BrandTitle id="nidhi-reset-title" display={display} title={NIDHI_PRODUCT_NAME} />
           <p>{dict.nidhi.resetPasswordTitle}</p>
           <p>{dict.nidhi.resetPasswordDesc}</p>
         </header>
@@ -39,5 +40,6 @@ export default async function NidhiResetPasswordPage({ searchParams }: { searchP
         </div>
       </section>
     </main>
+    </NidhiBrand>
   );
 }

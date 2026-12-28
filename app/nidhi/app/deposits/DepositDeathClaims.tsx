@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState, type FormEvent } from 'react';
 import { ActionButton, ModalDialog, InlineNotice, PanelCard, StatusBadge } from '@/components/nidhi/ui';
@@ -68,6 +69,7 @@ function fileBase64(file: File) {
 export function DepositDeathClaims({ copy, activeBranchId, businessDate, reviewerRole, busy, runCommand, data }: CommonProps & {
   data: DepositsWorkspaceData;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [create, setCreate] = useState(false);
   const [review, setReview] = useState<Claim | null>(null);
   const [notes, setNotes] = useState('');
@@ -280,7 +282,7 @@ export function DepositDeathClaims({ copy, activeBranchId, businessDate, reviewe
           : review.nomineeRelationship].filter(Boolean).join(' · ') || copy.customerNone}</p>
         {review.bankReference && <p>{copy.uiV2DeathBankReference} · {review.bankReference}</p>}
         {review.resolvedEntitlement && <ul>{review.resolvedEntitlement.payees.map(payee => <li key={payee.memberId}>
-          {review.payeeNames.find(entry => entry.memberId === payee.memberId)?.name ?? copy.customerNone} · {payee.amount} · {payee.bankReference}{payee.interest !== undefined && <> · {copy.grossInterest} {payee.interest}</>}
+          {review.payeeNames.find(entry => entry.memberId === payee.memberId)?.name ?? copy.customerNone} · {displayFormat.value(payee.amount)} · {payee.bankReference}{payee.interest !== undefined && <> · {copy.grossInterest} {payee.interest}</>}
         </li>)}</ul>}
         <ul>{claimEvidenceLinks(copy, review).map(({ id, label }) => <li key={id}><a className="nidhi-cell-link" target="_blank" rel="noreferrer"
           href={`${NIDHI_CUSTOMER_WORKFLOWS_API_PATH}?${new URLSearchParams({ branch: activeBranchId, artifactId: id })}`}>{label}</a></li>)}</ul>
@@ -311,6 +313,7 @@ export function DepositSettlementModal({ copy, activeBranchId, reviewerRole, bus
   selectBankLine: (id: string) => void;
   close: () => void;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [failed, setFailed] = useState(false);
   const [first, setFirst] = useState<RecordedPolicyDecisionResult>();
   const [liability, setLiability] = useState<RecordedPolicyDecisionResult>();
@@ -327,7 +330,7 @@ export function DepositSettlementModal({ copy, activeBranchId, reviewerRole, bus
       {claim && settlement.beneficiaryTaxes.length > 0 && <PanelCard variant="outlined" size="sm" title={copy.uiClaimWithholding}>
         <ul>{settlement.beneficiaryTaxes.map(payee => <li key={payee.memberId}>
           {claim.payeeNames.find(row => row.memberId === payee.memberId)?.name ?? copy.customerNone} · {payee.bankReference}
-          <div>{copy.uiClaimGrossEntitlement} {payee.gross} · {copy.uiClaimWithholding} {payee.tax} · {copy.netPayable} {payee.net}</div>
+          <div>{copy.uiClaimGrossEntitlement} {displayFormat.value(payee.gross)} · {copy.uiClaimWithholding} {displayFormat.value(payee.tax)} · {copy.netPayable} {displayFormat.value(payee.net)}</div>
         </li>)}</ul>
       </PanelCard>}
       {!claim && settlement.payoutReference && <InlineNotice tone="info"
@@ -337,7 +340,7 @@ export function DepositSettlementModal({ copy, activeBranchId, reviewerRole, bus
       {payable && bankLines.length > (claim ? 1 : 0) && <label className="workspace-field"><span>{copy.customerBankLineLabel}</span>
         <select className="form-control" value={bankLine?.id ?? ''} onChange={event => { setFirst(undefined); selectBankLine(event.target.value); }}>
           {!claim && <option value="">{copy.customerNone}</option>}
-          {bankLines.map(line => <option key={line.id} value={line.id}>{line.reference} · {line.valueDate ?? line.postingDate} · {line.amount} · {line.bankLabel}</option>)}
+          {bankLines.map(line => <option key={line.id} value={line.id}>{line.reference} · {line.valueDate ?? line.postingDate} · {displayFormat.value(line.amount)} · {line.bankLabel}</option>)}
         </select>
       </label>}
       <EmbeddedComplianceSubmitter key={bankLine?.id ?? settlement.id} copy={copy} activeBranchId={activeBranchId} reviewerRole={reviewerRole}

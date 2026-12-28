@@ -94,17 +94,20 @@ export async function GET(req: NextRequest) {
   const orderBy = orderByMap[sort] || { id: 'desc' };
   // DEC-03 (B): list progress is a server figure (closed = 1), not client maths.
   const withProgress = <T extends { status: string; paidCount: number; totalInstalments: number;
-    principal: Parameters<typeof formatCurrency>[0] }>(rows: T[], displayCurrency: string | null) =>
+    principal: Parameters<typeof formatCurrency>[0] }>(rows: T[], displayCurrency: string | null,
+      display: Awaited<ReturnType<typeof import('@/lib/nidhi/workspaceSettings').mobileDisplay>>) =>
     rows.map((l) => ({
       ...l,
       progressPct: l.status === 'closed'
         ? 1
         : l.totalInstalments > 0 ? Math.min(1, Math.max(0, l.paidCount / l.totalInstalments)) : 0,
-      ...(displayCurrency === null ? {} : { principalDisplay: formatCurrency(l.principal, displayCurrency) }),
+      ...(displayCurrency === null ? {} : { principalDisplay: display?.amount(String(l.principal)) ?? formatCurrency(l.principal, displayCurrency) }),
     }));
 
   try {
     const displayCurrency = getNidhiEdition() ? await getSetting(ctx.tenantId, 'currency_symbol', '₹') : null;
+    const display = displayCurrency === null ? undefined
+      : await (await import('@/lib/nidhi/workspaceSettings')).mobileDisplay(ctx.tenantId);
     if (pageParam) {
       // Offset pagination
       const page = Math.max(1, parseInt(pageParam) || 1);
@@ -131,7 +134,7 @@ export async function GET(req: NextRequest) {
         }),
       ]);
 
-      return ok(withProgress(rows, displayCurrency), {
+      return ok(withProgress(rows, displayCurrency, display), {
         page,
         limit,
         total,
@@ -159,7 +162,7 @@ export async function GET(req: NextRequest) {
       const hasMore = rows.length > limit;
       const data = hasMore ? rows.slice(0, limit) : rows;
       const nextCursor = hasMore ? data[data.length - 1]!.id : null;
-      return ok(withProgress(data, displayCurrency), { nextCursor, limit });
+      return ok(withProgress(data, displayCurrency, display), { nextCursor, limit });
     }
   } catch (e: unknown) {
     console.error('[/api/v1/loans GET]', e);

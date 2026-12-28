@@ -1,7 +1,7 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import type { en } from '@/i18n/en';
-import { formatIndianDate, formatIndianInr, formatIndianNumber } from '@/lib/nidhi/indianFormat';
 import type { ShareholdingLedger } from '@/lib/nidhi/membership/shareholdingLedger';
 import { ActionLink, EmptyState, InlineNotice, StatusBadge } from '@/components/nidhi/ui';
 
@@ -65,6 +65,7 @@ export default function MemberShareholdingTable({
   copy: Copy;
   purchaseHref?: string | null;
 }) {
+  const { amount: formatIndianInr, day: formatIndianDate, count: formatIndianNumber } = useWorkspaceFormats();
   const sh = copy.memberShareholding;
   const s = ledger.summary;
   const hasAnyRows = ledger.entries.length > 0 || pendingApplications.length > 0;

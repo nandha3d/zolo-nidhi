@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState } from 'react';
 import { ActionButton, DataTable, ModalDialog, PanelCard, StatusBadge } from '@/components/nidhi/ui';
@@ -17,6 +18,7 @@ export default function LegacyTaxReviewPanel({ copy, role, activeBranchId, busy,
   busy: boolean;
   runCommand: DepositCommandRunner;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [page, setPage] = useState<Page>();
   const [cursor, setCursor] = useState<string>();
   const [selected, setSelected] = useState<Row>();
@@ -63,9 +65,9 @@ export default function LegacyTaxReviewPanel({ copy, role, activeBranchId, busy,
     headerAction={<ActionButton size="sm" variant="secondary" disabled={busy} onClick={() => void load()}>{copy.uiLegacyTaxLoad}</ActionButton>}>
     {page && <DataTable copy={copy} rows={page.records} rowKey={row => row.id} emptyTitle={copy.customerNone} columns={[
       { key: 'account', label: copy.uiV2DeathBankReference, render: row => <>{row.accountNumber ?? copy.customerNone} · {row.reference}</> },
-      { key: 'date', label: copy.opsValueDate, render: row => row.date },
-      { key: 'gross', label: copy.grossInterest, render: row => row.gross },
-      { key: 'net', label: copy.netPayable, render: row => row.net },
+      { key: 'date', label: copy.opsValueDate, render: row => displayFormat.calendarValue(row.date) },
+      { key: 'gross', label: copy.grossInterest, render: row => displayFormat.value(row.gross) },
+      { key: 'net', label: copy.netPayable, render: row => displayFormat.value(row.net) },
       { key: 'status', label: copy.statusLabel, render: row => <StatusBadge status={row.reviews[0]?.status ?? 'PENDING'} label={statusLabel(row.reviews[0]?.status)} /> },
       { key: 'review', label: copy.uiLegacyTaxReview, render: row => <ActionButton size="sm" variant="secondary"
         onClick={() => open(row)}>{copy.uiLegacyTaxReview}</ActionButton> },
@@ -73,7 +75,7 @@ export default function LegacyTaxReviewPanel({ copy, role, activeBranchId, busy,
     {page?.next && <ActionButton size="sm" variant="secondary" disabled={busy} onClick={() => void load(page.next!)}>{copy.uiLegacyTaxNext}</ActionButton>}
     {selected && <ModalDialog open title={copy.uiLegacyTaxReview} closeLabel={copy.uiClose} onClose={() => setSelected(undefined)} size="md">
       <div className="workspace-stack">
-        <p>{selected.reference} · {selected.date} · {copy.grossInterest} {selected.gross} · {copy.uiClaimWithholding} {selected.tax}</p>
+        <p>{selected.reference} · {displayFormat.calendarValue(selected.date)} · {copy.grossInterest} {displayFormat.value(selected.gross)} · {copy.uiClaimWithholding} {displayFormat.value(selected.tax)}</p>
         {selected.reviews.map(review => <PanelCard key={review.id} size="sm" variant="outlined" title={statusLabel(review.status)}>
           <p>{review.postingReference ?? copy.customerNone} · {review.reason}</p>
           {review.reviewNote && <p>{review.reviewNote}</p>}

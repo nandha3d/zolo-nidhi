@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState, type FormEvent } from 'react';
 import { signOut } from 'next-auth/react';
@@ -44,7 +45,6 @@ type ProfileTab = 'personal' | 'security' | 'authority';
 export default function CustomerProfileClient({
   copy,
   roleLabels,
-  language,
   activeBranchId,
   profile,
 }: {
@@ -131,7 +131,7 @@ export default function CustomerProfileClient({
     }
   }
 
-  const dateFmt = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const dateFmt = useWorkspaceFormats().timestamps;
 
   const metrics: MetricItem[] = [
     { id: 'role', label: copy.roleLabel, value: roleText, icon: 'badge' },

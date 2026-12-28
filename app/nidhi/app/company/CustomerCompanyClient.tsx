@@ -82,7 +82,7 @@ export default function CustomerCompanyClient({
     setActiveTab(urlTab);
   }
   const [branchModalOpen, setBranchModalOpen] = useState(false);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(searchParams.get('edit') === 'profile');
 
   const handleTabChange = (nextTab: CompanyTab) => {
     setActiveTab(nextTab);

@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ActionButton, InlineNotice, ModalDialog, PanelCard, QueueList, RecordList } from '@/components/nidhi/ui';
@@ -17,6 +18,7 @@ export function signoffLabel(copy: Copy, row: ClosureSignoff) {
 export default function ClosureQueue({ copy, rows, branch, ready }: {
   ready: boolean; copy: Copy; rows: ClosureSignoff[]; branch: string;
 }) {
+  const { amount: displayAmount } = useWorkspaceFormats();
   const router = useRouter();
   const [refreshing, start] = useTransition();
   const [saving, setSaving] = useState(false);
@@ -51,7 +53,7 @@ export default function ClosureQueue({ copy, rows, branch, ready }: {
       {result && <InlineNotice tone={result} message={result === 'success' ? copy.customerReviewSaved : copy.closureFailure} />}
       {!rows.length ? <InlineNotice tone="info" message={copy.closureEmpty} /> :
         <RecordList variant="compact-rows" items={rows.map(row => ({
-          id: row.requestId, title: title(row) + ' · ₹' + row.amount, subtitle: row.reference,
+          id: row.requestId, title: title(row) + ' · ' + displayAmount(row.amount), subtitle: row.reference,
           meta: copy.customerRequestedByLabel + ' · ' + (row.maker ?? copy.wp28UnknownLegacyActor),
           avatarIcon: 'account_balance',
           badges: [{ status: row.mandate, tone: row.signedBy ? 'success' : 'warning', label: signoffLabel(copy, row) }],
@@ -62,7 +64,7 @@ export default function ClosureQueue({ copy, rows, branch, ready }: {
         title={selected ? title(selected) : copy.closureQueue} subtitle={selected?.reference} icon="verified_user">
         {selected && <div className="workspace-stack">
           <QueueList variant="kv-divider" items={[
-            { id: 'amount', label: copy.closureAmount, value: '₹' + selected.amount },
+            { id: 'amount', label: copy.closureAmount, value: displayAmount(selected.amount) },
             { id: 'maker', label: copy.customerRequestedByLabel, value: selected.maker ?? copy.wp28UnknownLegacyActor },
             { id: 'role', label: copy.closureQueue, value: signoffLabel(copy, selected) },
             ...(selected.expires ? [{ id: 'expires', label: copy.customerQuoteExpiresLabel, value: selected.expires }] : []),
