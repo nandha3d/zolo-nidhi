@@ -1853,8 +1853,36 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
     assert.equal(workspaceData.activeBranch.id, branch.id);
     assert.equal(workspaceData.role, 'admin');
     assert.deepEqual(workspaceData.financialAuthority, {
-      reviewer: 'maker', teller: false, delegatedSourceApproval: false,
+      reviewer: 'maker', teller: false, managementAuthority: false, branchManager: false,
+      branchApprovalLimit: null, delegatedSourceApproval: false,
       designations: [], verifiedDesignations: [],
+      governancePermissions: {
+        'policy.view': true,
+        'policy.create': true,
+        'policy.edit_draft': true,
+        'policy.submit': true,
+        'policy.review': false,
+        'policy.approve': false,
+        'policy.activate': false,
+        'policy.revoke': false,
+        'statutory_rule.view': true,
+        'statutory_rule.propose_change': true,
+        'statutory_override.create': true,
+        'statutory_override.submit': true,
+        'statutory_override.financial_review': false,
+        'statutory_override.compliance_review': false,
+        'statutory_override.legal_review': false,
+        'statutory_override.authority_approve': false,
+        'statutory_override.checker_approve': false,
+        'statutory_override.activate': false,
+        'statutory_override.revoke': false,
+        'operational_limits.configure': true,
+        'operational_limits.approve': false,
+        'closure.initiate': true,
+        'closure.review': false,
+        'closure.approve': false,
+        'closure.execute': false,
+      },
     });
     assert.deepEqual(workspaceData.capabilities, {
       viewDashboard: true,

@@ -513,6 +513,7 @@ test('WP29 Statutory Regulatory Engine & S29-01..S29-07 Chromium E2E Suite', asy
 
     // 6. S29-06 Transaction Clause Inspection Drawer (Decision Detail & Snapshots + Legacy non-fabrication)
     await page.getByRole('tab', { name: new RegExp(copy.policyReview, 'i') }).click();
+    await page.waitForURL(/tab=policies/);
     const decisionSection = page.locator('section[aria-labelledby="customer-policy-decisions-title"]');
     await decisionSection.getByPlaceholder(copy.decisionSearchPlaceholder).fill('WP29-MEM-001');
     await decisionSection.locator('tbody tr').first().getByRole('button', { name: copy.policyInspectBtn }).click();
