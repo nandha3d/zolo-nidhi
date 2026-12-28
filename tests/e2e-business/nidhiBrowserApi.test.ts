@@ -827,7 +827,7 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
     },
   });
 
-  // Create valid sanction decision for browser API sanction + replay test
+  // Create a pre-cutover sanction decision for the legacy rejection tests
   const sanctionLoanCode = `e2e-sanc-${Date.now()}`;
   const makerActor = {
     userId: 'e2e-maker-user',
@@ -836,7 +836,30 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
     branchId: branch.id,
     role: 'admin' as const,
   };
-  const sanctionIntent = buildNidhiLoanSanctionIntent(makerActor, {
+  // Seed historical decisions directly. New governance submissions require V2 terms.
+  async function seedHistoricalSanction(input: Parameters<typeof buildNidhiLoanSanctionIntent>[1]) {
+    const sanctionDec = await recordSandboxPolicyDecision(makerActor, {
+      subjectRef: input.loanCode,
+      decisionRef: buildNidhiLoanSanctionIntent(makerActor, input),
+      command: 'sanctionSecuredLoan',
+      facts: {
+        tenantId,
+        appType,
+        branchId: branch.id,
+        subjectId: input.loanCode,
+        command: 'sanctionSecuredLoan',
+        ref: input.loanCode,
+        policyVersionId: policyVer.id,
+        observedAt: new Date(Date.now() - 1000),
+        validUntil: new Date(Date.now() + 3_600_000),
+        existingObligation: true,
+        rules: Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`N${String(i + 1).padStart(2, '0')}`, 'PASS' as const])),
+      },
+    });
+    assert.equal((sanctionDec.evaluation as { status?: string })?.status, 'ALLOW', JSON.stringify(sanctionDec.evaluation));
+    return sanctionDec;
+  }
+  const sanctionDec = await seedHistoricalSanction({
     loanCode: sanctionLoanCode,
     customerId: customer.id,
     collateralClass: 'FD_LIEN',
@@ -848,25 +871,6 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
     lendingTermsId: terms.id,
     policyVersionId: policyVer.id,
   });
-  const sanctionDec = await recordSandboxPolicyDecision(makerActor, {
-    subjectRef: sanctionLoanCode,
-    decisionRef: sanctionIntent,
-    command: 'sanctionSecuredLoan',
-    facts: {
-      tenantId,
-      appType,
-      branchId: branch.id,
-      subjectId: sanctionLoanCode,
-      command: 'sanctionSecuredLoan',
-      ref: sanctionLoanCode,
-      policyVersionId: policyVer.id,
-      observedAt: new Date(Date.now() - 1000),
-      validUntil: new Date(Date.now() + 3_600_000),
-      existingObligation: true,
-      rules: Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`N${String(i + 1).padStart(2, '0')}`, 'PASS' as const])),
-    },
-  });
-  assert.equal((sanctionDec.evaluation as { status?: string })?.status, 'ALLOW', JSON.stringify(sanctionDec.evaluation));
 
   // Start Next.js dev server for authenticated browser + API verification
   const nextBin = require.resolve('next/dist/bin/next');
@@ -3009,7 +3013,7 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
         1,
       );
 
-      // 4) Secured lending: maker self-sanction blocked, sanction, fund, UPI payoff & settle/collateral release
+      // 4) Secured lending: reject new legacy sanctions, then fund, pay off and settle a pre-cutover loan
       const propTermsRes = await postCustomer(makerWf.customerContext, NIDHI_CUSTOMER_LENDING_API_PATH, {
         command: 'proposeTerms',
         policyVersionId: policyVer.id,
@@ -3048,23 +3052,18 @@ test('Authenticated browser & API E2E for Nidhi V3 operations (/nidhi/* and /api
       });
       assert.equal(makerSanctionDenied.status, 403);
 
-      const sancDecV4 = await recordDecision(
-        makerWf.customerContext,
-        {
-          kind: 'sanctionLoan',
-          loanCode: v4LoanCode,
-          customerId: cust2.id,
-          collateralClass: 'FD_LIEN',
-          collateralId: newFdId,
-          requestedPrincipal: '5000.00',
-          tenureMonths: 1,
-          annualRatePct: 10,
-          startDate: day,
-          lendingTermsId: terms.id,
-          policyVersionId: policyVer.id,
-        },
-        true,
-      );
+      const { id: sancDecV4 } = await seedHistoricalSanction({
+        loanCode: v4LoanCode,
+        customerId: cust2.id,
+        collateralClass: 'FD_LIEN',
+        collateralId: newFdId,
+        requestedPrincipal: '5000.00',
+        tenureMonths: 1,
+        annualRatePct: 10,
+        startDate: date,
+        lendingTermsId: terms.id,
+        policyVersionId: policyVer.id,
+      });
       const sancLoanV4 = await postCustomer(customerContext, NIDHI_CUSTOMER_LENDING_API_PATH, {
         command: 'sanctionLoan',
         loanCode: v4LoanCode,

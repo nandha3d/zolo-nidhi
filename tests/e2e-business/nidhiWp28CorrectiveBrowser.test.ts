@@ -814,6 +814,11 @@ test('WP28 Corrective Business-First Browser, Concurrency, Security & Fixture Re
       });
       assert.equal(missingDocDividend.status(), 400);
 
+      // Compile the deposit API before opening the wizard. A cold next dev route can
+      // refresh all open pages during the first quote and discard the draft.
+      const deposits = await makerSession.ctx.request.get(origin + NIDHI_CUSTOMER_DEPOSITS_API_PATH, { headers });
+      assert.equal(deposits.status(), 200);
+
       // WP28-COR-02 & COR-18: Contextual FD quote -> apply -> embedded submit -> Checker review -> Approve & Fund in real UI
       const labels = getDictionarySync('en').nidhi;
       await gotoStable(makerSession.page, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&lang=en`);
