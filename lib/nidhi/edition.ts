@@ -1,3 +1,4 @@
+export const COMPANY_POLICIES_PATH = '/company-policies';
 export const NIDHI_APP_TYPE = 'microlending';
 export const NIDHI_PRODUCT_NAME = 'NidhiCore Finance';
 export const NIDHI_WORKSPACE_PATH = '/nidhi';
@@ -88,6 +89,12 @@ function isLoopback(host: string): boolean {
   return ['localhost', '127.0.0.1', '[::1]'].includes(host);
 }
 
+function isLocalDevOriginHost(host: string, env: NodeJS.ProcessEnv): boolean {
+  if (isLoopback(host)) return true;
+  if (env.NODE_ENV === 'production') return false;
+  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.test$/i.test(host);
+}
+
 function configurationError(): never {
   throw new Error('NIDHI_EDITION_CONFIG_INVALID');
 }
@@ -173,6 +180,10 @@ export function getNidhiEdition(env: NodeJS.ProcessEnv = process.env): NidhiEdit
     return hosted ? { id: hosted.id, environment: hosted.environment, tenantId: hosted.tenantId, origin: hosted.origin } : null;
   }
   const { DEPLOYMENT_EDITION, NIDHI_ENVIRONMENT, NIDHI_TENANT_ID, NIDHI_ORIGIN, DATABASE_URL } = env;
+  // The regular host serves the isolated manual-bank API, never a sandbox edition.
+  if (DEPLOYMENT_EDITION === 'ZOLOFUND' && NIDHI_ENVIRONMENT === 'production' &&
+      env.NODE_ENV === 'production' && env.NIDHI_MANUAL_BANK_OPERATIONS === 'true' &&
+      env.NIDHI_POLICY_ADMIN_TENANT_ID && !NIDHI_TENANT_ID && !NIDHI_ORIGIN && !env.NIDHI_CUSTOMER_WORKSPACE) return null;
   if (DEPLOYMENT_EDITION === undefined || DEPLOYMENT_EDITION === 'ZOLOFUND') {
     if (NIDHI_ENVIRONMENT !== undefined || NIDHI_TENANT_ID !== undefined || NIDHI_ORIGIN !== undefined) {
       configurationError();
@@ -192,7 +203,7 @@ export function getNidhiEdition(env: NodeJS.ProcessEnv = process.env): NidhiEdit
   } catch {
     configurationError();
   }
-  if (!['http:', 'https:'].includes(origin.protocol) || !isLoopback(origin.hostname) ||
+  if (!['http:', 'https:'].includes(origin.protocol) || !isLocalDevOriginHost(origin.hostname, env) ||
       origin.origin !== NIDHI_ORIGIN || !isLoopback(database.hostname) ||
       database.protocol !== 'mysql:' || !/^\/nidhi_sandbox_[a-z0-9_]+$/.test(database.pathname)) {
     configurationError();
@@ -230,6 +241,7 @@ export function getNidhiWorkspaceLandingPath() {
 }
 
 export function isNidhiCustomerHttpRoute(path: string, method: string) {
+  if (path === COMPANY_POLICIES_PATH) return ['GET','HEAD','POST'].includes(method) && Boolean(getNidhiCustomerProfile());
   return ((method === 'GET' || method === 'HEAD') && [
     NIDHI_CUSTOMER_APP_PATH,
     NIDHI_CUSTOMER_MEMBERS_PATH,
@@ -335,6 +347,7 @@ export function isNidhiWebAuthRoute(path: string, method: string): boolean {
 }
 
 export function isNidhiWorkspaceRoute(path: string, method: string): boolean {
+  if (path === COMPANY_POLICIES_PATH) return ['GET','HEAD','POST'].includes(method) && Boolean(getNidhiCustomerProfile());
   if (path === NIDHI_MEMBER_PORTAL_PATH || path === NIDHI_MEMBER_PORTAL_LOGIN_PATH) {
     return (method === 'GET' || method === 'HEAD') && Boolean(getNidhiCustomerProfile());
   }

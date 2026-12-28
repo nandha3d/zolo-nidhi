@@ -1,3 +1,4 @@
+import { bankSession, sameBankScope } from '@/lib/nidhi/execution/manualBank';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -71,7 +72,8 @@ export async function assertSandboxPolicyAuthority(tx: Tx, actor: NidhiPolicyAct
     branchId: actor.branchId,
     userId: actor.userId,
   });
-  if (!edition || !isNidhiStaffScope(edition, actor) || !actor.branchId ||
+  const live = bankSession();
+  if ((live ? !sameBankScope(actor) : !edition || !isNidhiStaffScope(edition, actor)) || !actor.branchId ||
       !reviewer || (operation === 'make' && reviewer !== 'maker') ||
       (operation === 'check' && reviewer !== 'checker')) {
     throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
@@ -82,7 +84,7 @@ export async function assertSandboxPolicyAuthority(tx: Tx, actor: NidhiPolicyAct
       tenant: { status: 'active', deletedAt: null } },
     select: { branchId: true },
   });
-  if (!user || !['admin', 'superadmin'].includes(role) || (role === 'admin' && user.branchId !== branchId)) {
+  if (!user || (live && user.branchId !== branchId) || !['admin', 'superadmin'].includes(role) || (role === 'admin' && user.branchId !== branchId)) {
     throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
   }
   const branch = await tx.branch.findFirst({
@@ -537,7 +539,7 @@ export async function recordSandboxPolicyDecision(actor: NidhiPolicyActor, input
     try {
       return await tx.nidhiPolicyDecision.create({ data: {
         tenantId, appType, branchId, actorId: userId, subjectRef, decisionRef, command, inputHash, evaluatedAt,
-        evaluation: { ...result, rules: [...result.rules], valueDate: resolvedValueDate, facts: orderedFacts, customerEvidence: input.customerEvidence },
+        evaluation: { ...result, ...(bankSession() ? { manualReleaseId:bankSession()!.releaseId } : {}), rules: [...result.rules], valueDate: resolvedValueDate, facts: orderedFacts, customerEvidence: input.customerEvidence },
       } });
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;

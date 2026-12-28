@@ -5,6 +5,7 @@ import {
   lockSandboxLedger,
   nidhiPostingIntentRef,
   postNidhiSandboxEventInTx,
+  reverseNidhiSandboxEventInTx,
   runNidhiLedgerTransaction,
 } from '@/lib/accounting/nidhiLedger';
 import { formatBusinessDate } from '@/lib/businessTime';
@@ -452,13 +453,27 @@ async function postSavingsLedgerEventIfConfiguredInTx(
     policyVersionId?: string;
   },
 ): Promise<{ financialEventId: string; journalEntryId: string } | null> {
-  // Only post canonical GL when matrix hash, policy version, and required evidence are present.
-  // Closed periods or invalid bank evidence must always fail closed instead of being swallowed.
+  // Fail closed whenever strict GL mode or partial ledger env is configured.
+  const strictSetting = await tx.appSetting.findUnique({
+    where: { tenantId_key: { tenantId: actor.tenantId, key: 'nidhi_savings_gl_strict' } },
+    select: { value: true },
+  });
+  const strictGl = strictSetting?.value === '1';
+  const matrixConfigured = Boolean(process.env.NIDHI_SANDBOX_LEDGER_MATRIX_SHA256);
+  const envCheckerId = process.env.NIDHI_POLICY_CHECKER_ID;
+  const envMakerId = process.env.NIDHI_POLICY_MAKER_ID;
   const { matrix } = buildSandboxLedgerMatrixSummary();
-  if (!process.env.NIDHI_SANDBOX_LEDGER_MATRIX_SHA256) {
+  if (!matrixConfigured) {
+    if (strictGl) throw new Error('NIDHI_LEDGER_POLICY_REQUIRED');
     return null;
   }
+  if (Boolean(envMakerId) !== Boolean(envCheckerId)) {
+    throw new Error('NIDHI_LEDGER_POLICY_REQUIRED');
+  }
   if (input.cashCategory === 'bank' && !input.bankStatementLineId) {
+    if (strictGl || (envMakerId && envCheckerId)) {
+      throw new Error('NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED');
+    }
     return null;
   }
   const periodKey = input.businessDateIso.slice(0, 7);
@@ -475,17 +490,19 @@ async function postSavingsLedgerEventIfConfiguredInTx(
     include: { approval: true },
   });
   const activePolicy = input.policyVersionId ?? policyRow?.id;
-  if (!activePolicy || !policyRow?.approval) return null;
+  if (!activePolicy || !policyRow?.approval) {
+    if (strictGl) throw new Error('NIDHI_LEDGER_POLICY_REQUIRED');
+    return null;
+  }
 
   const makerForDecision = { ...actor };
   const checkerForPost = { ...actor };
-  // If maker === checker on single-call service, check if separate appointed checker exists for policy decision
-  const envCheckerId = process.env.NIDHI_POLICY_CHECKER_ID;
-  const envMakerId = process.env.NIDHI_POLICY_MAKER_ID;
+  // Separate appointed maker/checker are required for policy decision posting.
   if (envMakerId && envCheckerId && envMakerId !== envCheckerId) {
     makerForDecision.userId = envMakerId;
     checkerForPost.userId = envCheckerId;
   } else {
+    if (strictGl) throw new Error('NIDHI_LEDGER_POLICY_REQUIRED');
     return null;
   }
 
@@ -860,7 +877,7 @@ export async function postSavingsDeposit(
   const amt = new SavDecimal(nidhiMoney.parse(input.amount));
   if (amt.lte(0)) throw new Error('NIDHI_SAVINGS_AMOUNT_POSITIVE_REQUIRED');
   if (input.mode === 'CHEQUE' && input.cleared) {
-    // Allow legacy WP23 compatibility when cleared=false; disallow instant cleared cheque via bank unless explicitly verified
+    throw new Error('NIDHI_SAVINGS_CHEQUE_REQUIRES_CLEARING');
   }
   const bDateIso = input.businessDate ?? formatBusinessDate(new Date());
   const bDate = depositCalendarDay(bDateIso);
@@ -883,11 +900,19 @@ export async function postSavingsDeposit(
       if (!existingTx.amount.eq(amt) || existingTx.accountId !== acct.id) {
         throw new Error('NIDHI_IDEMPOTENCY_CONFLICT');
       }
-      const allTxs = await tx.nidhiSavingsTransaction.findMany({
-        where: { tenantId: actor.tenantId, appType: actor.appType, accountId: acct.id },
-        orderBy: { createdAt: 'asc' },
-      });
-      return mapCanonicalAccountToRecord(acct, acct.schemeVersionId, '0.00', allTxs);
+      const [allTxs, replayScheme] = await Promise.all([
+        tx.nidhiSavingsTransaction.findMany({
+          where: { tenantId: actor.tenantId, appType: actor.appType, accountId: acct.id },
+          orderBy: { createdAt: 'asc' },
+        }),
+        tx.nidhiSavingsSchemeVersion.findUnique({ where: { id: acct.schemeVersionId } }),
+      ]);
+      return mapCanonicalAccountToRecord(
+        acct,
+        replayScheme?.schemeCode ?? acct.schemeVersionId,
+        replayScheme?.minMaintainedBalance.toFixed(2) ?? '0.00',
+        allTxs,
+      );
     }
 
     await checkSavingsLimit(tx, actor, 'savings_deposit', acct.accountNumber, amt, input.mode === 'CASH', input);
@@ -970,6 +995,16 @@ export async function clearSavingsDeposit(
     });
     if (!pendingTx) throw new Error('NIDHI_SAVINGS_TX_NOT_FOUND');
     if (pendingTx.status !== 'PENDING') throw new Error('NIDHI_SAVINGS_TX_ALREADY_CLEARED');
+    if (pendingTx.makerId === actor.userId) throw new Error('NIDHI_SELF_APPROVAL_PROHIBITED');
+    if (pendingTx.channel !== 'CASH' && !input.bankStatementLineId) {
+      const strictSetting = await tx.appSetting.findUnique({
+        where: { tenantId_key: { tenantId: actor.tenantId, key: 'nidhi_savings_gl_strict' } },
+        select: { value: true },
+      });
+      if (strictSetting?.value === '1') {
+        throw new Error('NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED');
+      }
+    }
 
     const ledgerRes = await postSavingsLedgerEventIfConfiguredInTx(tx, actor, {
       postingKind: pendingTx.channel === 'CASH' ? 'savings_cash_receipt' : 'savings_receipt',
@@ -1033,10 +1068,6 @@ export async function withdrawSavings(
 ): Promise<NidhiSavingsAccountRecord> {
   const amt = new SavDecimal(nidhiMoney.parse(input.amount));
   if (amt.lte(0)) throw new Error('NIDHI_SAVINGS_AMOUNT_POSITIVE_REQUIRED');
-  const limit = new SavDecimal(input.cashLimit ?? '20000.00');
-  if (input.mode === 'CASH' && amt.gt(limit)) {
-    throw new Error('NIDHI_SAVINGS_CASH_LIMIT_EXCEEDED');
-  }
   const bDateIso = input.businessDate ?? formatBusinessDate(new Date());
   const bDate = depositCalendarDay(bDateIso);
 
@@ -1049,6 +1080,20 @@ export async function withdrawSavings(
     if (acct.status === 'CLOSED') throw new Error('NIDHI_SAVINGS_ACCOUNT_CLOSED');
 
     const scheme = await tx.nidhiSavingsSchemeVersion.findUnique({ where: { id: acct.schemeVersionId } });
+    if (input.mode === 'CASH') {
+      const tenantLimitRow = await tx.appSetting.findUnique({
+        where: { tenantId_key: { tenantId: actor.tenantId, key: 'nidhi_savings_cash_withdrawal_limit' } },
+        select: { value: true },
+      });
+      const rawLimit = input.cashLimit ?? tenantLimitRow?.value ?? scheme?.dailyWithdrawalCap?.toFixed(2);
+      if (!rawLimit) {
+        throw new Error('NIDHI_SAVINGS_CASH_LIMIT_POLICY_REQUIRED');
+      }
+      const limit = new SavDecimal(nidhiMoney.parse(rawLimit));
+      if (amt.gt(limit)) {
+        throw new Error('NIDHI_SAVINGS_CASH_LIMIT_EXCEEDED');
+      }
+    }
     const minRetained = scheme?.minMaintainedBalance.toFixed(2) ?? '0.00';
 
     const idemKey = input.idempotencyKey?.trim() || `sav_wd_${acct.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1333,7 +1378,14 @@ export async function placeOrReleaseSavingsHold(
 
 export async function reverseSavingsTransaction(
   actor: Actor,
-  input: { accountNumber: string; transactionId: string; reason: string; businessDate?: string },
+  input: {
+    accountNumber: string;
+    transactionId: string;
+    reason: string;
+    businessDate?: string;
+    reversalDecisionId?: string;
+    settlementLineId?: string;
+  },
 ) {
   const bDateIso = input.businessDate ?? formatBusinessDate(new Date());
   const bDate = depositCalendarDay(bDateIso);
@@ -1348,6 +1400,23 @@ export async function reverseSavingsTransaction(
     if (orig.makerId === actor.userId) throw new Error('NIDHI_SELF_APPROVAL_PROHIBITED');
     if (orig.status === 'REVERSED') throw new Error('NIDHI_SAVINGS_TX_ALREADY_REVERSED');
     if (orig.txType === 'REVERSAL') throw new Error('NIDHI_SAVINGS_CANNOT_REVERSE_REVERSAL');
+    if (orig.txType === 'CLOSURE_PAYOUT') throw new Error('NIDHI_SAVINGS_CLOSURE_REVERSAL_REVIEW_REQUIRED');
+
+    let reversalFinancialEventId: string | null = null;
+    let reversalJournalEntryId: string | null = null;
+    if (orig.financialEventId) {
+      if (!input.reversalDecisionId) throw new Error('NIDHI_LEDGER_POLICY_REQUIRED');
+      const { event: revEvent } = await reverseNidhiSandboxEventInTx(tx, actor, {
+        sourceRef: `sav-rev-${orig.id}`.slice(0, 128),
+        sequence: 1,
+        businessDate: bDateIso,
+        originalId: orig.financialEventId,
+        decisionId: input.reversalDecisionId,
+        ...(input.settlementLineId ? { settlementLineId: input.settlementLineId } : {}),
+      });
+      reversalFinancialEventId = revEvent.id;
+      reversalJournalEntryId = revEvent.journalEntryId;
+    }
 
     let nextPosted = acct.postedBalance;
     let nextUncleared = acct.unclearedBalance;
@@ -1360,6 +1429,10 @@ export async function reverseSavingsTransaction(
       }
     } else if (orig.txType === 'WITHDRAWAL') {
       nextPosted = acct.postedBalance.plus(orig.amount);
+    } else if (orig.txType === 'INTEREST_CREDIT') {
+      if (orig.taxAmount.gt(0)) throw new Error('NIDHI_SAVINGS_INTEREST_TAX_REVERSAL_REVIEW_REQUIRED');
+      if (acct.postedBalance.lt(orig.netAmount)) throw new Error('NIDHI_SAVINGS_INSUFFICIENT_FOR_REVERSAL');
+      nextPosted = acct.postedBalance.minus(orig.netAmount);
     }
 
     const revTx = await tx.nidhiSavingsTransaction.create({
@@ -1378,6 +1451,8 @@ export async function reverseSavingsTransaction(
         businessDate: bDate,
         status: 'POSTED',
         originalTxId: orig.id,
+        financialEventId: reversalFinancialEventId,
+        journalEntryId: reversalJournalEntryId,
         makerId: orig.makerId,
         checkerId: actor.userId,
       },
@@ -1407,6 +1482,7 @@ export async function freezeOrCloseSavingsAccount(
     evidenceHash?: string;
     finalInterestGross?: string;
     businessDate?: string;
+    bankStatementLineId?: string;
   },
 ): Promise<NidhiSavingsAccountRecord> {
   if (input.evidenceHash) {
@@ -1451,6 +1527,7 @@ export async function freezeOrCloseSavingsAccount(
           subjectRef: acct.id,
           businessDateIso: bDateIso,
           components: { amount: totalPayout.toFixed(2) },
+          bankStatementLineId: input.bankStatementLineId ?? null,
           cashCategory: 'bank',
           cashDirection: 'payment',
           cashAmount: totalPayout.toFixed(2),
@@ -1473,6 +1550,7 @@ export async function freezeOrCloseSavingsAccount(
             status: 'POSTED',
             financialEventId: ledgerRes?.financialEventId ?? null,
             journalEntryId: ledgerRes?.journalEntryId ?? null,
+            bankLineId: input.bankStatementLineId ?? null,
             makerId: actor.userId,
             checkerId: actor.userId,
           },

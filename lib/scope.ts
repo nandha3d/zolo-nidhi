@@ -91,6 +91,12 @@ export const SCOPED_MODELS = [
   'NidhiCollateralCustodyEvent',
   'NidhiExecutionIntent',
   'NidhiPaymentWebhookEvent',
+  'NidhiPaymentIntent',
+  'NidhiPaymentEvidence',
+  'NidhiLoanInterestAccrual',
+  'NidhiLoanChargeObligation',
+  'NidhiLoanChargeSettlement',
+  'NidhiCashPolicyReservation',
   'NidhiSandboxClockState',
   'NidhiScenarioRun',
   'NidhiScenarioStepLog',
@@ -102,6 +108,8 @@ export const SCOPED_MODELS = [
   'NidhiCorporateAction',
   'NidhiCorporateMeeting',
   'NidhiFilingObligation',
+  'NidhiStatutoryOverride',
+  'NidhiCompanyProductPolicy',
 ] as const;
 
 /**
@@ -141,5 +149,11 @@ export const MONEY_SCOPED_MODELS = new Set<string>([
   'NidhiSavingsInterestBatch',
   'NidhiExecutionIntent',
   'NidhiPaymentWebhookEvent',
+  'NidhiPaymentIntent',
+  'NidhiPaymentEvidence',
+  'NidhiLoanInterestAccrual',
+  'NidhiLoanChargeObligation',
+  'NidhiLoanChargeSettlement',
+  'NidhiCashPolicyReservation',
 ]);
 

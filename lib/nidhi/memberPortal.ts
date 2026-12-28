@@ -37,10 +37,16 @@ export async function getMemberPortalOverview(
       where: { ...scope, customerId: member.customerId, deletedAt: null },
       select: { id: true, loanCode: true, principal: true, outstandingPrincipal: true, status: true },
     }),
-    listSavingsAccounts(tenantId),
-    prisma.appSetting.findMany({ where: { tenantId, group: PORTAL_REQ_GROUP }, orderBy: { updatedAt: 'desc' } }),
+    listSavingsAccounts(tenantId, member.branchId),
+    prisma.appSetting.findMany({
+      where: { tenantId, group: PORTAL_REQ_GROUP, value: { contains: JSON.stringify(member.id) } },
+      orderBy: { updatedAt: 'desc' },
+    }),
     listMemberPortalPayments(tenantId, member.branchId, member.id),
-    prisma.appSetting.findMany({ where: { tenantId, group: PORTAL_GRIEVANCE_GROUP }, orderBy: { updatedAt: 'desc' } }),
+    prisma.appSetting.findMany({
+      where: { tenantId, group: PORTAL_GRIEVANCE_GROUP, value: { contains: JSON.stringify(member.id) } },
+      orderBy: { updatedAt: 'desc' },
+    }),
   ]);
 
   return {

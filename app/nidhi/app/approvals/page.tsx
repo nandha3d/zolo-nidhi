@@ -1,3 +1,5 @@
+import { listClosureSignoffs } from '@/lib/nidhi/governanceOperationalPolicies';
+import { isProductionFinancialExecutionEnabled } from '@/lib/nidhi/execution/router';
 import { getNidhiCustomerApprovalsData } from '@/lib/nidhi/customerGovernance';
 import { NIDHI_CUSTOMER_APPROVALS_PATH } from '@/lib/nidhi/edition';
 import { getUnifiedApprovalsInbox } from '@/lib/nidhi/workflowOrchestrator';
@@ -27,6 +29,10 @@ export default async function NidhiCustomerApprovalsPage({
   const unifiedInbox = await getUnifiedApprovalsInbox(result.staff, {
     reviewer, labels: label, search, tab, page: Number(params.page),
   });
+  const delegate = !workspace.isReadOnlyViewer && !isProductionFinancialExecutionEnabled() &&
+    (workspace.financialAuthority.branchManager || workspace.financialAuthority.managementAuthority);
+  const signoffs = await listClosureSignoffs({ ...result.staff, isReadOnlyViewer: workspace.isReadOnlyViewer },
+    unifiedInbox.items.filter(item => item.source === 'WORKFLOW').map(item => item.id), language);
   const legacyIds = unifiedInbox.items.filter((item) => item.source === 'APPROVAL_REQUEST').map((item) => item.id);
   const data = await getNidhiCustomerApprovalsData(result.staff, reviewer, legacyIds);
 
@@ -34,6 +40,8 @@ export default async function NidhiCustomerApprovalsPage({
     <CustomerWorkspaceFrame ctx={ctx} title={label.customerNavApprovals} activePath={NIDHI_CUSTOMER_APPROVALS_PATH}>
       <CustomerApprovalsClient
         copy={label}
+        delegate={delegate}
+        signoffs={signoffs}
         language={language}
         activeBranchId={workspace.activeBranch.id}
         scopeQuery={ctx.scopeQuery}

@@ -4,6 +4,10 @@ import type { getNidhiCustomerDepositsData } from '@/lib/nidhi/customerDeposits'
 export type DepositsWorkspaceData = Awaited<ReturnType<typeof getNidhiCustomerDepositsData>>;
 export type DepositCopy = typeof en.nidhi;
 
+export function canEditDepositSchemeDraft(version: Pick<DepositsWorkspaceData['productVersions'][number], 'approved' | 'status'>): boolean {
+  return !version.approved && (version.status === 'DRAFT' || version.status === 'RETURNED');
+}
+
 export type DepositTabId =
   | 'overview'
   | 'accounts'

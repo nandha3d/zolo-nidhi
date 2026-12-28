@@ -17,6 +17,7 @@ import {
   type DataColumn,
   type MetricItem,
 } from '@/components/nidhi/ui';
+import EvidenceUploader, { type UploadedWorkflowArtifact } from '@/components/nidhi/workflow/EvidenceUploader';
 import type { en } from '@/i18n/en';
 import type { StaffMfaOverride, StaffMfaPolicy } from '@/lib/mfaPolicy';
 import { NIDHI_CUSTOMER_STAFF_API_PATH } from '@/lib/nidhi/edition';
@@ -54,6 +55,8 @@ type GrantRow = {
   role: string;
   branchLabel: string;
   delegatedSourceApproval?: boolean;
+  approvalLimitAmount?: string | null;
+  delegationRef?: string | null;
   expiresAt: string | null;
   revokedAt: string | null;
   reason: string;
@@ -124,6 +127,7 @@ export default function CustomerStaffClient({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [grantOpen, setGrantOpen] = useState(false);
   const [profGrantOpen, setProfGrantOpen] = useState(false);
+  const [profCredArtifacts, setProfCredArtifacts] = useState<UploadedWorkflowArtifact[]>([]);
   const [mfaEditStaff, setMfaEditStaff] = useState<StaffRow | null>(null);
   const [selectedStaff, setSelectedStaff] = useState<StaffRow | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
@@ -157,6 +161,8 @@ export default function CustomerStaffClient({
     if (role === 'maker') return copy.customerMaker;
     if (role === 'checker') return copy.customerChecker;
     if (role === 'teller') return copy.customerTeller;
+    if (role === 'management_authority') return copy.govRoleManagement;
+    if (role === 'branch_manager') return copy.govRoleBranchManager;
     return copy.customerNone;
   };
 
@@ -289,7 +295,23 @@ export default function CustomerStaffClient({
 
   const grantColumns: DataColumn<GrantRow>[] = [
     { key: 'username', label: copy.customerStaffMemberLabel, sortValue: (g) => g.username, render: (g) => `@${g.username}` },
-    { key: 'role', label: copy.authorityRoleLabel, render: (g) => authorityName(g.role) },
+    {
+      key: 'role',
+      label: copy.authorityRoleLabel,
+      render: (g) => (
+        <div>
+          <div>{authorityName(g.role)}</div>
+          {(g.approvalLimitAmount || g.delegationRef) && (
+            <div className="workspace-cell-secondary">
+              {[
+                g.approvalLimitAmount ? `INR ${g.approvalLimitAmount}` : null,
+                g.delegationRef ? g.delegationRef : null,
+              ].filter(Boolean).join(' · ')}
+            </div>
+          )}
+        </div>
+      ),
+    },
     { key: 'branch', label: copy.branch, render: (g) => g.branchLabel },
     { key: 'reason', label: copy.authorityReasonLabel, render: (g) => g.reason },
     {
@@ -740,6 +762,8 @@ export default function CustomerStaffClient({
               e,
               (fd) => {
                 const expiresAt = String(fd.get('expiresAt') ?? '').trim();
+                const approvalLimitAmount = String(fd.get('approvalLimitAmount') ?? '').trim();
+                const delegationRef = String(fd.get('delegationRef') ?? '').trim();
                 return {
                   command: 'grantFinancialAuthority',
                   targetUserId: String(fd.get('targetUserId') ?? ''),
@@ -747,6 +771,8 @@ export default function CustomerStaffClient({
                   branchId: String(fd.get('branchId') ?? ''),
                   reason: String(fd.get('reason') ?? '').trim(),
                   ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString(), isDelegation: true } : {}),
+                  ...(approvalLimitAmount ? { approvalLimitAmount } : {}),
+                  ...(delegationRef ? { delegationRef } : {}),
                 };
               },
               () => setGrantOpen(false),
@@ -770,7 +796,17 @@ export default function CustomerStaffClient({
               <option value="maker">{copy.customerMaker}</option>
               <option value="checker">{copy.customerChecker}</option>
               <option value="teller">{copy.customerTeller}</option>
+              <option value="management_authority">{copy.govRoleManagement}</option>
+              <option value="branch_manager">{copy.govRoleBranchManager}</option>
             </select>
+          </label>
+          <label className="workspace-field">
+            <span>{copy.govApprovalLimitFieldLabel}</span>
+            <input name="approvalLimitAmount" type="number" step="0.01" min="0" className="form-control" />
+          </label>
+          <label className="workspace-field">
+            <span>{copy.govDelegationRefLabel}</span>
+            <input name="delegationRef" className="form-control" maxLength={191} />
           </label>
           <label className="workspace-field">
             <span>{copy.branch}</span>
@@ -790,6 +826,18 @@ export default function CustomerStaffClient({
             <span>{copy.authorityReasonLabel}</span>
             <input name="reason" className="form-control" required minLength={2} maxLength={200} />
           </label>
+          <div className="workspace-field workspace-field--full">
+            <EvidenceUploader
+              copy={copy}
+              activeBranchId={activeBranchId}
+              category="DOCUMENT"
+              subjectRef="professional-credential"
+              label={copy.profCredentialEvidenceLabel}
+              disabled={busy}
+              artifacts={profCredArtifacts}
+              onUploaded={(artifact) => setProfCredArtifacts([artifact])}
+            />
+          </div>
           <div className="workspace-form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy || eligibleAuthorityStaff.length === 0}>
               {copy.grantAuthorityBtn}
@@ -958,7 +1006,7 @@ export default function CustomerStaffClient({
 
       <ModalDialog
         open={profGrantOpen}
-        onClose={() => setProfGrantOpen(false)}
+        onClose={() => { setProfCredArtifacts([]); setProfGrantOpen(false); }}
         title={copy.profGrantBtn}
         subtitle={copy.profSeparationNote}
         icon="badge"
@@ -972,6 +1020,7 @@ export default function CustomerStaffClient({
               e,
               (fd) => {
                 const expiresAt = String(fd.get('expiresAt') ?? '').trim();
+                const evidenceId = profCredArtifacts[profCredArtifacts.length - 1]?.evidenceId ?? null;
                 return {
                   command: 'grantProfessionalDesignation',
                   targetUserId: String(fd.get('targetUserId') ?? ''),
@@ -980,11 +1029,12 @@ export default function CustomerStaffClient({
                   registrationBody: String(fd.get('registrationBody') ?? 'ICAI'),
                   membershipOrLicenseNo: String(fd.get('membershipOrLicenseNo') ?? '').trim() || null,
                   credentialStatus: String(fd.get('credentialStatus') ?? 'SYNTHETIC'),
+                  credentialEvidenceId: evidenceId,
                   reason: String(fd.get('reason') ?? '').trim(),
                   ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
                 };
               },
-              () => setProfGrantOpen(false),
+              () => { setProfCredArtifacts([]); setProfGrantOpen(false); },
             )
           }
         >
@@ -1050,6 +1100,18 @@ export default function CustomerStaffClient({
             <span>{copy.authorityReasonLabel}</span>
             <input name="reason" className="form-control" required minLength={2} maxLength={200} />
           </label>
+          <div className="workspace-field workspace-field--full">
+            <EvidenceUploader
+              copy={copy}
+              activeBranchId={activeBranchId}
+              category="DOCUMENT"
+              subjectRef="professional-credential"
+              label={copy.profCredentialEvidenceLabel}
+              disabled={busy}
+              artifacts={profCredArtifacts}
+              onUploaded={(artifact) => setProfCredArtifacts([artifact])}
+            />
+          </div>
           <div className="workspace-form-actions">
             <button type="submit" className="btn btn-primary" disabled={busy || eligibleAuthorityStaff.length === 0}>
               {copy.profGrantBtn}

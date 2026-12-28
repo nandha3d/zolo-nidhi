@@ -1,8 +1,13 @@
+import { quoteNidhiDepositAccrual } from './deposits/accrual';
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
+import { localProductScope } from './internalProducts';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { loanV2Acceptance } from './loanV2Contract';
-import { loanV2PaymentInput, loanV2ReturnInput, quoteV2LoanPayment, quoteV2LoanReturn } from './loanV2Servicing';
+import { loanV2PaymentInput, loanV2ReturnInput, quoteV2LoanPayment, quoteV2LoanReturn, resolveV2LoanReceiptMatrix } from './loanV2Servicing';
+import { ALL_V2_BANK_RECEIPT_KINDS, ALL_V2_CASH_RECEIPT_KINDS, ALL_V2_LOAN_RECEIPT_KINDS } from './loanV2ReceiptReader';
+import { loanV2TrancheQuoteInput, quoteV2LoanTranche } from './loanV2Tranches';
 import type { WP29ClauseResult } from './regulatory/clauseEvaluators';
 import {
   nidhiPostingIntentRef,
@@ -13,6 +18,7 @@ import { planNidhiPosting } from '@/lib/accounting/nidhiPostingPlan';
 import prisma from '@/lib/db';
 import { buildSandboxLedgerMatrixSummary } from './activation';
 import { nidhiCount, nidhiEvidenceHash, nidhiMoney, nidhiReference } from './approvalIntent';
+import { nidhiUpperRef } from './lendingLifecycleRules';
 import {
   nidhiAccrualCorrectionIntentRef,
   quoteNidhiAccrualCorrection,
@@ -37,7 +43,7 @@ import {
   nidhiSettlementApprovalIntentRef,
   quoteV2DepositSettlementPosting,
   nidhiUnclaimedClaimIntentRef,
-  nidhiUnclaimedClaimSourceRef,
+  nidhiUnclaimedClaimSourceRef, settlementPayoutReference,
 } from './deposits/settlement';
 import { depositMonths } from './deposits/terms';
 import { NIDHI_APP_TYPE } from './edition';
@@ -142,6 +148,7 @@ const targetSchema = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({ kind: z.literal('approveDepositLimits'), limitsId: nidhiReference }).strict(),
   z.object({ kind: z.literal('publishDepositProduct'), versionId: nidhiReference }).strict(),
+  z.object({ kind:z.literal('depositAccrual'), accountId:nidhiReference, through:z.iso.date() }).strict(),
   z.object({ kind: z.literal('openDeposit'), accountId: nidhiReference }).strict(),
   z.object({ kind: z.literal('fundFixedDeposit'), accountId: nidhiReference }).strict(),
   z.object({
@@ -194,17 +201,17 @@ const targetSchema = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({
     kind: z.literal('sanctionLoan'),
-    loanCode: nidhiReference,
+    loanCode: nidhiUpperRef,
     customerId: nidhiReference,
     collateralClass: z.enum(['GOLD', 'PROPERTY', 'FD_LIEN']),
-    collateralId: nidhiReference,
+    collateralId: nidhiUpperRef,
     requestedPrincipal: nidhiMoney,
     tenureMonths: z.number().int().positive().max(120),
     annualRatePct: z.number().nonnegative().max(50),
     startDate: z.iso.date(),
     lendingTermsId: nidhiReference,
     policyVersionId: nidhiReference,
-    v2: loanV2Acceptance.optional(),
+    v2: loanV2Acceptance,
   }).strict(),
   z.object({
     kind: z.literal('loanV2BankPayment'),
@@ -212,7 +219,40 @@ const targetSchema = z.discriminatedUnion('kind', [
     expectedQuoteHash: nidhiEvidenceHash,
     settlementLineId: nidhiReference,
   }).strict(),
+  z.object({
+    kind: z.literal('disburseLoanTranche'),
+    quote: loanV2TrancheQuoteInput.omit({ settlementLineId: true }),
+    expectedQuoteHash: nidhiEvidenceHash,
+    settlementLineId: nidhiReference,
+  }).strict(),
   loanV2ReturnInput.extend({ kind: z.literal('loanV2BankReturn') }),
+  z.object({
+    kind: z.literal('loanV2InterestAccrual'),
+    loanId: nidhiReference,
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    businessDate: z.iso.date(),
+    amount: nidhiMoney,
+    direction: z.enum(['ACCRUE', 'REVERSE']),
+  }).strict(),
+  z.object({
+    kind: z.literal('loanV2PenaltyAssess'),
+    loanId: nidhiReference,
+    chargeKind: z.enum(['PENALTY', 'FEE']),
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    businessDate: z.iso.date(),
+    amount: nidhiMoney,
+  }).strict(),
+  z.object({
+    kind: z.literal('loanV2PenaltyWaive'),
+    loanId: nidhiReference,
+    chargeKind: z.enum(['PENALTY', 'FEE']),
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    businessDate: z.iso.date(),
+    amount: nidhiMoney,
+  }).strict(),
   z.object({
     kind: z.literal('fundLoanApproval'),
     loanId: nidhiReference,
@@ -314,6 +354,7 @@ const KIND_COMMAND_META: Record<CustomerDecisionTargetKind, {
   publishDepositProduct: { command: 'publishDepositProduct', rules: commandRules.publishDepositProduct, existingObligationRequired: existingObligationCommands.has('publishDepositProduct') },
   openDeposit: { command: 'openDeposit', rules: commandRules.openDeposit, existingObligationRequired: existingObligationCommands.has('openDeposit') },
   fundFixedDeposit: { command: 'openDeposit', rules: commandRules.openDeposit, existingObligationRequired: existingObligationCommands.has('openDeposit') },
+  depositAccrual: { command:'payInterest', rules:commandRules.payInterest, existingObligationRequired:existingObligationCommands.has('payInterest') },
   postRdReceipt: { command: 'acceptDeposit', rules: commandRules.acceptDeposit, existingObligationRequired: existingObligationCommands.has('acceptDeposit') },
   accrualCorrection: { command: 'correctFinancialEvent', rules: commandRules.correctFinancialEvent, existingObligationRequired: existingObligationCommands.has('correctFinancialEvent') },
   approveSettlement: { command: 'closeDeposit', rules: commandRules.closeDeposit, existingObligationRequired: existingObligationCommands.has('closeDeposit') },
@@ -323,9 +364,13 @@ const KIND_COMMAND_META: Record<CustomerDecisionTargetKind, {
   sanctionLoan: { command: 'sanctionSecuredLoan', rules: commandRules.sanctionSecuredLoan, existingObligationRequired: existingObligationCommands.has('sanctionSecuredLoan') },
   fundLoanApproval: { command: 'fundSecuredLoan', rules: commandRules.fundSecuredLoan, existingObligationRequired: existingObligationCommands.has('fundSecuredLoan') },
   fundLoanLedger: { command: 'fundSecuredLoan', rules: commandRules.fundSecuredLoan, existingObligationRequired: existingObligationCommands.has('fundSecuredLoan') },
+  disburseLoanTranche: { command: 'fundSecuredLoan', rules: commandRules.fundSecuredLoan, existingObligationRequired: true },
   settleLoan: { command: 'recoverLoan', rules: commandRules.recoverLoan, existingObligationRequired: existingObligationCommands.has('recoverLoan') },
   loanV2BankPayment: { command: 'repayLoan', rules: commandRules.repayLoan, existingObligationRequired: true },
   loanV2BankReturn: { command: 'correctFinancialEvent', rules: commandRules.correctFinancialEvent, existingObligationRequired: true },
+  loanV2InterestAccrual: { command: 'repayLoan', rules: commandRules.repayLoan, existingObligationRequired: true },
+  loanV2PenaltyAssess: { command: 'recoverLoan', rules: commandRules.recoverLoan, existingObligationRequired: true },
+  loanV2PenaltyWaive: { command: 'correctFinancialEvent', rules: commandRules.correctFinancialEvent, existingObligationRequired: true },
   collectionLoanRepayment: { command: 'repayLoan', rules: commandRules.repayLoan, existingObligationRequired: existingObligationCommands.has('repayLoan') },
   reverseEvent: { command: 'correctFinancialEvent', rules: commandRules.correctFinancialEvent, existingObligationRequired: existingObligationCommands.has('correctFinancialEvent') },
   chequeClear: { command: 'repayLoan', rules: commandRules.repayLoan, existingObligationRequired: existingObligationCommands.has('repayLoan') },
@@ -342,12 +387,13 @@ export const CUSTOMER_POLICY_TARGET_RULES = KIND_COMMAND_META;
 export async function resolveIntentForTarget(
   actor: NidhiPolicyActor,
   target: CustomerDecisionTarget,
+  reviewRequestId?: string,
 ): Promise<{
   command: NidhiCommand; subjectRef: string; decisionRef: string;
   correctionPlan?: { quoteHash: string; phases: string[]; input: NidhiAccrualCorrectionInput };
 }> {
   const scope = { tenantId: actor.tenantId, appType: NIDHI_APP_TYPE, branchId: actor.branchId };
-  const { matrix } = buildSandboxLedgerMatrixSummary();
+  const matrix = bankSession()?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
 
   switch (target.kind) {
     case 'admitMember': {
@@ -513,6 +559,13 @@ export async function resolveIntentForTarget(
         decisionRef: nidhiPostingIntentRef(actor, matrix, draft),
       };
     }
+    case 'depositAccrual': {
+      const live=bankSession();
+      if (!live || target.through!==live.date) throw Error('NIDHI_EXECUTION_DATE_INVALID');
+      const draft=await quoteNidhiDepositAccrual(actor,target.accountId,target.through);
+      if (!draft) throw Error('NIDHI_DEPOSIT_NO_ACCRUAL');
+      return {command:'payInterest',subjectRef:draft.subjectRef,decisionRef:nidhiPostingIntentRef(actor,matrix,draft)};
+    }
     case 'postRdReceipt': {
       const plan = await prisma.$transaction((tx) =>
         planRecurringReceipt(tx, actor, {
@@ -588,6 +641,7 @@ export async function resolveIntentForTarget(
     case 'approveSettlement': {
       const settlement = await prisma.nidhiDepositSettlement.findFirstOrThrow({
         where: { id: target.settlementId, ...scope },
+        include: { account: { select: { productVersion: { select: { terms: true } } } } },
       });
       if (settlement.settlementType === 'RENEWAL') {
         if (!target.newProductCode || !target.tenureMonths || !target.newEvidenceHash) {
@@ -616,6 +670,11 @@ export async function resolveIntentForTarget(
             quoted.versionId,
           ),
         };
+      }
+      const terms = settlement.account.productVersion.terms as { calculation?: string } | null;
+      if (reviewRequestId && (terms?.calculation === 'DEPOSIT_V2' || (localProductScope(actor) && settlement.settlementType === 'PREMATURE_CLOSURE')) &&
+          ['MATURITY', 'PREMATURE_CLOSURE'].includes(settlement.settlementType)) {
+        await quoteV2DepositSettlementPosting(actor, settlement.id, settlement.businessDate.toISOString().slice(0, 10), reviewRequestId);
       }
       return {
         command: 'closeDeposit',
@@ -659,7 +718,7 @@ export async function resolveIntentForTarget(
         };
       }
       const terms = settlement.account.productVersion.terms as { calculation?: string } | null;
-      if (terms?.calculation === 'DEPOSIT_V2' && ['PREMATURE_CLOSURE', 'DECEASED_CLAIM', 'MATURITY'].includes(settlement.settlementType)) {
+      if ((terms?.calculation === 'DEPOSIT_V2' || (localProductScope(actor) && settlement.settlementType === 'PREMATURE_CLOSURE')) && ['PREMATURE_CLOSURE', 'DECEASED_CLAIM', 'MATURITY'].includes(settlement.settlementType)) {
         const draft = await quoteV2DepositSettlementPosting(actor, settlement.id, target.businessDate);
         if (draft) return { command: 'closeDeposit', subjectRef: settlement.accountId, decisionRef: nidhiPostingIntentRef(actor, matrix, draft) };
       }
@@ -704,7 +763,7 @@ export async function resolveIntentForTarget(
       const kind = unclaimed ? ('unclaimed_maturity_paid' as const) : ('maturity_paid' as const);
       const sourceRef = unclaimed
         ? nidhiUnclaimedClaimSourceRef(settlement.id, nidhiEvidenceHash.parse(target.claimantEvidenceHash))
-        : `settle-pay-${settlement.id}`;
+        : settlementPayoutReference(settlement.id);
       const draft = {
         kind,
         subjectRef: settlement.accountId,
@@ -750,9 +809,9 @@ export async function resolveIntentForTarget(
     }
     case 'sanctionLoan': {
       const startDate = new Date(`${target.startDate}T00:00:00.000Z`);
-      const quote = await quoteNidhiSecuredLoanFromServer(actor, { ...target, startDate, schemeVersionId: target.v2?.schemeVersionId });
+      const quote = await quoteNidhiSecuredLoanFromServer(actor, { ...target, startDate, schemeVersionId: target.v2.schemeVersionId });
       if (quote.lendingTermsId !== target.lendingTermsId || quote.policyVersionId !== target.policyVersionId ||
-          (target.v2 && target.v2.expectedQuoteHash !== quote.quoteHash)) {
+          target.v2.expectedQuoteHash !== quote.quoteHash) {
         throw new Error('NIDHI_LENDING_TERMS_MISMATCH');
       }
       return {
@@ -765,15 +824,71 @@ export async function resolveIntentForTarget(
       };
     }
     case 'loanV2BankPayment': {
-      const quote = await quoteV2LoanPayment(actor, matrix, target.quote, target.settlementLineId);
+      const quote = await quoteV2LoanPayment(actor, matrix, target.quote, target.settlementLineId, reviewRequestId);
       if (!quote.decisionRef || quote.quoteHash !== target.expectedQuoteHash) throw new Error('NIDHI_LOAN_V2_PAYMENT_STALE');
       return { command: 'repayLoan', subjectRef: target.quote.loanId, decisionRef: quote.decisionRef };
+    }
+    case 'disburseLoanTranche': {
+      const quote = await quoteV2LoanTranche(actor, matrix, { ...target.quote, settlementLineId: target.settlementLineId });
+      if (!quote.decisionRef || quote.quoteHash !== target.expectedQuoteHash) throw new Error('NIDHI_LOAN_TRANCHE_STALE');
+      return { command: 'fundSecuredLoan', subjectRef: target.quote.loanId, decisionRef: quote.decisionRef };
     }
     case 'loanV2BankReturn': {
       const { kind: _kind, ...input } = target;
       void _kind;
       const quote = await quoteV2LoanReturn(actor, input);
       return { command: 'correctFinancialEvent', subjectRef: input.loanId, decisionRef: quote.decisionRef };
+    }
+    case 'loanV2InterestAccrual': {
+      const approvedMatrix = await prisma.$transaction((tx) => resolveV2LoanReceiptMatrix(tx, actor, matrix));
+      const kind = target.direction === 'REVERSE' ? ('loan_v2_interest_accrual_reversal' as const) : ('loan_v2_interest_accrued' as const);
+      const command = target.direction === 'REVERSE' ? ('correctFinancialEvent' as const) : ('repayLoan' as const);
+      return {
+        command,
+        subjectRef: target.loanId,
+        decisionRef: nidhiPostingIntentRef(actor, approvedMatrix, {
+          kind,
+          subjectRef: target.loanId,
+          sourceRef: target.sourceRef,
+          sequence: target.sequence,
+          businessDate: target.businessDate,
+          components: { interest: target.amount },
+        }),
+      };
+    }
+    case 'loanV2PenaltyAssess': {
+      const kind = target.chargeKind === 'FEE' ? ('loan_v2_fee_assessed' as const) : ('loan_v2_penalty_assessed' as const);
+      const components: Record<string, string> =
+        target.chargeKind === 'FEE' ? { fee: target.amount } : { penalty: target.amount };
+      return {
+        command: 'recoverLoan',
+        subjectRef: target.loanId,
+        decisionRef: nidhiPostingIntentRef(actor, matrix, {
+          kind,
+          subjectRef: target.loanId,
+          sourceRef: target.sourceRef,
+          sequence: target.sequence,
+          businessDate: target.businessDate,
+          components,
+        }),
+      };
+    }
+    case 'loanV2PenaltyWaive': {
+      const kind = target.chargeKind === 'FEE' ? ('loan_v2_fee_waived' as const) : ('loan_v2_penalty_waived' as const);
+      const components: Record<string, string> =
+        target.chargeKind === 'FEE' ? { fee: target.amount } : { penalty: target.amount };
+      return {
+        command: 'correctFinancialEvent',
+        subjectRef: target.loanId,
+        decisionRef: nidhiPostingIntentRef(actor, matrix, {
+          kind,
+          subjectRef: target.loanId,
+          sourceRef: target.sourceRef,
+          sequence: target.sequence,
+          businessDate: target.businessDate,
+          components,
+        }),
+      };
     }
     case 'fundLoanApproval': {
       const [loan, secured] = await Promise.all([
@@ -1072,6 +1187,9 @@ async function readVerifiedObligation(
 ) {
   if (!existingObligationCommands.has(command)) return false;
   const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
+  if (target.kind==='depositAccrual') return !!await prisma.nidhiDepositAccount.findFirst({
+    where:{...scope,id:subjectRef,status:'active'},select:{id:true},
+  });
   if (command === 'closeDeposit' && 'settlementId' in target) {
     const settlement = await prisma.nidhiDepositSettlement.findFirst({
       where: { ...scope, id: target.settlementId, accountId: subjectRef,
@@ -1092,16 +1210,30 @@ async function readVerifiedObligation(
       select: { closureEventId: true },
     });
     return Boolean(secured?.closureEventId && await prisma.nidhiFinancialEvent.findFirst({
-      where: { ...scope, id: secured.closureEventId, subjectRef, kind: 'loan_v2_bank_receipt',
-        reversal: { is: null }, bankEvidenceId: { not: null } },
+      where: {
+        ...scope,
+        id: secured.closureEventId,
+        subjectRef,
+        reversal: { is: null },
+        OR: [
+          { kind: { in: [...ALL_V2_BANK_RECEIPT_KINDS] }, bankEvidenceId: { not: null } },
+          { kind: { in: [...ALL_V2_CASH_RECEIPT_KINDS] } },
+        ],
+      },
       select: { id: true },
     }));
   }
   if (target.kind === 'reverseEvent' || target.kind === 'loanV2BankReturn') {
     return Boolean(await prisma.nidhiFinancialEvent.findFirst({
       where: { ...scope, id: target.kind === 'reverseEvent' ? target.originalEventId : target.receiptEventId,
-        ...(target.kind === 'loanV2BankReturn' ? { subjectRef, kind: 'loan_v2_bank_receipt' } : {}),
+        ...(target.kind === 'loanV2BankReturn' ? { subjectRef, kind: { in: [...ALL_V2_LOAN_RECEIPT_KINDS] } } : {}),
         reversesEventId: null, reversal: null },
+      select: { id: true },
+    }));
+  }
+  if (target.kind === 'loanV2InterestAccrual' || target.kind === 'loanV2PenaltyAssess' || target.kind === 'loanV2PenaltyWaive') {
+    return Boolean(await prisma.nidhiSecuredLoan.findFirst({
+      where: { ...scope, loanId: subjectRef, schemeVersionId: { not: null } },
       select: { id: true },
     }));
   }

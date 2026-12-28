@@ -1,3 +1,7 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
+import { enforceCompanyPolicy } from '../companyProductPolicy';
+import { internalProductProfile } from '../internalProducts';
+import { internalSlabs } from './internalSlabs';
 import { Prisma, type NidhiDepositLimits, type NidhiDepositProductVersion } from '@prisma/client';
 import { z } from 'zod';
 import { lockSandboxLedger, requireNidhiSandboxDecision, runNidhiLedgerTransaction } from '@/lib/accounting/nidhiLedger';
@@ -301,7 +305,8 @@ export function approveNidhiDepositProduct(actor: Actor, id: string, decisionId:
     if (!bounds.valid) throw new Error(bounds.code);
     const validatedTerms = depositTerms.parse(version.terms);
     validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits, { verifyCustomClosureSeparately: true });
-    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
+    await enforceCompanyPolicy(tx, actor, depositKind.parse(version.product.kind), version.effectiveFrom, validatedTerms, limits.policyVersionId);
+    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom, version);
     const makerId = await requireNidhiSandboxDecision(tx, actor, decisionId, id, 'publishDepositProduct',
       depositProductIntent(actor, version, version.product.code, version.product.kind));
     if (makerId !== version.makerId) throw new Error('NIDHI_DEPOSIT_VERSION_MAKER');
@@ -343,7 +348,12 @@ export async function quoteNidhiDepositInTx(
   const terms = depositTerms.parse(version.terms);
   const kind = depositKind.parse(version.product.kind);
   validateDepositTerms(kind, terms, limits, { verifyCustomClosureSeparately: true });
-  await requireV2DepositPublicationEvidence(tx, actor, terms, date);
+  if (bankSession()) await enforceCompanyPolicy(tx,actor,kind,date,terms,limits.policyVersionId);
+  await requireV2DepositPublicationEvidence(tx, actor, terms, date, version);
+  if (terms.calculation !== 'DEPOSIT_V2' && terms.settlementPolicy?.prematureClosure?.policyMode === 'CLIENT_CUSTOM_SLAB' &&
+      await internalProductProfile(tx, actor, date)) {
+    internalSlabs(terms, input.tenureMonths, limits.maximumRate.toFixed(6));
+  }
   const quote = calculateDepositPreview(terms, input);
   return {
     kind,

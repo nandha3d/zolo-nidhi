@@ -7,14 +7,15 @@ import { anchoredCalendarMonth } from './calculationV2';
 import { DepositDecimal, depositRate, type NidhiDepositTermsV2 } from './terms';
 import { closureChartDraftSchema, type ClosureChartDraft } from './closureChartSchema';
 export { inspectOrdinaryClosureCoverage, type OrdinaryClosureCoverageReport } from './closureCoverage';
+export { detectClosureStatutoryConflicts, type ClosureStatutoryConflict } from './closureConflicts';
 
-const elapsedRateSchedule = z.array(z.object({
+export const elapsedRateSchedule = z.array(z.object({
   fromMonths: z.number().int().nonnegative(),
   toMonths: z.number().int().positive(),
   annualRate: depositRate,
 }).strict());
 
-const ruleParameters = z.object({
+export const ruleParameters = z.object({
   lockInMonths: z.number().int().nonnegative(),
   zeroInterestUntilMonths: z.number().int().positive(),
   earlyClosureRatePenaltyPct: depositRate,

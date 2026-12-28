@@ -9,6 +9,7 @@ import {
   allocateDisposalProceeds,
   collateralDisposalSchema,
   computeGoldAppraisedValue,
+  computeSilverAppraisedValue,
   goldAppraisalSchema,
   nidhiUpperRef,
   propertyCollateralSchema,
@@ -21,6 +22,11 @@ const CUSTODY_GROUP = 'nidhi_collateral_custody';
 const CustodyDecimal = Prisma.Decimal.clone({ precision: 34 });
 
 export interface CollateralCustodyRecord {
+  securityEvidenceId?: string;
+  securityCheckerId?: string;
+  evidenceRevision?: string;
+  valuationDate?: string;
+  pledgedLoanId?: string;
   barcode: string;
   collateralClass: 'GOLD' | 'PROPERTY';
   metalType?: 'GOLD' | 'SILVER';
@@ -29,6 +35,8 @@ export interface CollateralCustodyRecord {
   grossWeightGrams?: string;
   netWeightGrams?: string;
   purityKarat?: number;
+  silverFineness?: number;
+  itemSummary?: string;
   marketValue: string;
   maxLoanable: string;
   vaultLocation: string;
@@ -92,6 +100,7 @@ async function recordCustodyAuditAndValuationInTx(
     eligibleValue: string;
     evidenceHash: string;
     eventType: 'INTAKE' | 'DUAL_CUSTODY' | 'LIEN_CREATED' | 'MOVED' | 'DISCREPANCY' | 'RELEASED' | 'DISPOSED';
+    valuationDate?: string;
     vaultLocation?: string;
     notes?: string;
   },
@@ -100,7 +109,7 @@ async function recordCustodyAuditAndValuationInTx(
     where: { tenantId: actor.tenantId, appType: NIDHI_APP_TYPE, branchId: actor.branchId, customerId: input.customerId },
     select: { id: true },
   });
-  const now = new Date();
+  const now = input.valuationDate ? new Date(input.valuationDate) : new Date();
   const validUntil = new Date(now.getTime() + 90 * 86_400_000);
   if (member) {
     await tx.nidhiCollateralValuation.create({
@@ -197,11 +206,14 @@ export async function intakeGoldOrSilverAppraisal(
     });
     if (!customer) throw new Error('NIDHI_CUSTOMER_NOT_FOUND');
 
-    const { marketValue, maxLoanable } = computeGoldAppraisedValue({
+    const maxLtvPct = parsed.manualOverridePct ?? '80.00';
+    const { marketValue, maxLoanable } = parsed.metalType === 'SILVER'
+      ? computeSilverAppraisedValue(parsed.netWeightGrams, parsed.silverFineness!, parsed.marketRatePerGram, maxLtvPct)
+      : computeGoldAppraisedValue({
       netWeightGrams: parsed.netWeightGrams,
-      purityKarat: parsed.purityKarat,
+      purityKarat: parsed.purityKarat!,
       marketRatePerGram: parsed.marketRatePerGram,
-      maxLtvPct: parsed.manualOverridePct ?? '80.00',
+      maxLtvPct,
     });
 
     const now = new Date().toISOString();
@@ -209,6 +221,8 @@ export async function intakeGoldOrSilverAppraisal(
       barcode: parsed.packetBarcode,
       collateralClass: 'GOLD',
       metalType: parsed.metalType,
+      silverFineness: parsed.silverFineness,
+      itemSummary: parsed.itemSummary,
       customerId: parsed.customerId,
       grossWeightGrams: parsed.grossWeightGrams,
       netWeightGrams: parsed.netWeightGrams,
@@ -316,6 +330,7 @@ export async function intakePropertyCollateral(
       collateralClass: 'PROPERTY',
       customerId: parsed.customerId,
       titleNumber: parsed.titleNumber,
+      valuationDate: parsed.valuationDate,
       marketValue: valuation.toFixed(2),
       maxLoanable: maxLoanable.toFixed(2),
       vaultLocation: parsed.vaultLocation,
@@ -342,6 +357,7 @@ export async function intakePropertyCollateral(
       collateralClass: 'PROPERTY',
       customerId: parsed.customerId,
       grossMarketValue: valuation.toFixed(2),
+      valuationDate: parsed.valuationDate,
       haircutPct: '0.00',
       eligibleValue: valuation.toFixed(2),
       evidenceHash: parsed.evidenceHash,
@@ -376,6 +392,8 @@ export function acceptCollateralDualCustody(
     await lockSandboxLedger(tx, actor, 'check');
     const record = await readCustodyRecord(tx, actor.tenantId, cleanBarcode);
     if (!record) throw new Error('NIDHI_COLLATERAL_CUSTODY_NOT_FOUND');
+    await requirePacketMember(tx, actor, record);
+    if (record.pledgedLoanId || record.securityEvidenceId) throw new Error('NIDHI_COLLATERAL_ALREADY_ENCUMBERED');
     if (record.createdById === actor.userId) {
       throw new Error('NIDHI_POLICY_AUTHORITY_DENIED');
     }
@@ -416,6 +434,59 @@ export function acceptCollateralDualCustody(
     });
     return updated;
   });
+}
+
+async function requirePacketMember(tx: Prisma.TransactionClient, actor: Actor, record: CollateralCustodyRecord) {
+  const member = await tx.nidhiMemberProfile.findFirst({
+    where: { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId,
+      customerId: record.customerId, membershipStatus: 'approved' }, select: { id: true },
+  });
+  if (!member) throw new Error('NIDHI_COLLATERAL_CUSTODY_NOT_FOUND');
+  return member.id;
+}
+
+/** Separate legal security evidence from physical dual custody. */
+export function verifyLoanSecurity(actor: Actor, barcode: string, revision: string) {
+  return runNidhiLedgerTransaction(async tx => {
+    await lockSandboxLedger(tx, actor, 'check');
+    const record = await readCustodyRecord(tx, actor.tenantId, barcode);
+    if (!record || record.barcode !== barcode || record.status !== 'IN_CUSTODY' || !record.custodyVerified ||
+        record.discrepancyFlagged || record.coverageBreach || record.securityEvidenceId || record.pledgedLoanId ||
+        record.createdById === actor.userId || record.createdById === record.custodyVerifiedById ||
+        (record.metalType === 'SILVER' && !record.silverFineness) ||
+        (record.collateralClass === 'PROPERTY' && (!record.titleNumber || !record.valuationDate))) {
+      throw new Error('NIDHI_COLLATERAL_REQUIRED');
+    }
+    const memberProfileId = await requirePacketMember(tx, actor, record);
+    const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
+    const proof = await tx.nidhiEncryptedEvidence.findFirst({
+      where: { ...scope, category: 'COLLATERAL', subjectRef: barcode, revision, uploadedById: { not: actor.userId } },
+      select: { id: true, checksumSha256: true, uploadedById: true },
+    });
+    const valuation = await tx.nidhiCollateralValuation.findFirst({
+      where: { ...scope, memberProfileId, collateralClass: record.collateralClass, collateralRef: barcode,
+        status: 'ACTIVE', grossMarketValue: record.marketValue }, orderBy: { createdAt: 'desc' },
+    });
+    if (!proof || !valuation || !record.custodyVerifiedById || !await tx.nidhiCollateralCustodyEvent.findFirst({
+      where: { ...scope, collateralRef: barcode, eventType: 'DUAL_CUSTODY', actorId: record.createdById,
+        checkerId: record.custodyVerifiedById }, select: { id: true },
+    })) throw new Error('NIDHI_COLLATERAL_REQUIRED');
+    await tx.nidhiCollateralCustodyEvent.create({ data: { ...scope, collateralRef: barcode,
+      actorId: proof.uploadedById, checkerId: actor.userId, evidenceHash: proof.checksumSha256, eventType: 'SECURITY_VERIFIED' } });
+    await writeCustodyRecord(tx, actor.tenantId, { ...record, securityEvidenceId: proof.id,
+      securityCheckerId: actor.userId, collateralRecordId: valuation.id });
+    return { barcode, revision };
+  });
+}
+
+export async function updateLoanPacket(tx: Prisma.TransactionClient, actor: Actor, record: CollateralCustodyRecord,
+  loanId: string, status: 'PLEDGED' | 'RELEASED') {
+  if (status === 'PLEDGED' ? record.status !== 'IN_CUSTODY' : record.pledgedLoanId !== loanId) {
+    throw new Error('NIDHI_COLLATERAL_RELEASE_STATE_INVALID');
+  }
+  await writeCustodyRecord(tx, actor.tenantId, { ...record, status, pledgedLoanId: loanId });
+  await tx.nidhiCollateralCustodyEvent.create({ data: { tenantId: actor.tenantId, appType: actor.appType,
+    branchId: actor.branchId, collateralRef: record.barcode, loanId, actorId: actor.userId, eventType: status } });
 }
 
 const custodyMoveSchema = z.object({
@@ -899,12 +970,22 @@ export function approveCollateralDisposal(actor: Actor, approvalId: string) {
   });
 }
 
-export async function listCollateralCustodyRecords(tenantId: string): Promise<CollateralCustodyRecord[]> {
+export async function listCollateralCustodyRecords(tenantId: string, scope?: { appType: string; branchId: string }): Promise<CollateralCustodyRecord[]> {
+  const branch = scope && { tenantId, appType: scope.appType, branchId: scope.branchId };
+  const refs = branch && await prisma.nidhiCollateralCustodyEvent.findMany({
+    where: { ...branch, eventType: 'INTAKE' }, select: { collateralRef: true },
+  });
   const rows = await prisma.appSetting.findMany({
-    where: { tenantId, group: CUSTODY_GROUP },
+    where: { tenantId, group: CUSTODY_GROUP, ...(refs ? { key: { in: refs.map(r => custodyKey(r.collateralRef)) } } : {}) },
     orderBy: { updatedAt: 'desc' },
   });
-  return rows.map((r) => JSON.parse(r.value) as CollateralCustodyRecord);
+  const records = rows.map((r) => JSON.parse(r.value) as CollateralCustodyRecord);
+  if (!branch || !records.length) return records;
+  const proofs = await prisma.nidhiEncryptedEvidence.findMany({
+    where: { ...branch, category: 'COLLATERAL', subjectRef: { in: records.map(r => r.barcode) } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { subjectRef: true, revision: true },
+  });
+  return records.map(r => ({ ...r, evidenceRevision: proofs.find(p => p.subjectRef === r.barcode)?.revision }));
 }
 
 export async function uploadCollateralEvidence(
@@ -920,7 +1001,8 @@ export async function uploadCollateralEvidence(
   return runNidhiLedgerTransaction(async (tx) => {
     await lockSandboxLedger(tx, actor, 'make');
     const record = await readCustodyRecord(tx, actor.tenantId, cleanBarcode);
-    if (!record) throw new Error('NIDHI_COLLATERAL_CUSTODY_NOT_FOUND');
+    if (!record || record.barcode !== cleanBarcode) throw new Error('NIDHI_COLLATERAL_CUSTODY_NOT_FOUND');
+    if (record.securityEvidenceId || record.pledgedLoanId) throw new Error('NIDHI_COLLATERAL_ALREADY_ENCUMBERED');
     const customer = await tx.customer.findFirst({
       where: {
         id: record.customerId,

@@ -78,7 +78,7 @@ export async function getPhase4SetupOverview(
       where: { tenantId: actor.tenantId, appType: NIDHI_APP_TYPE, branchId },
       select: { id: true, status: true, principal: true },
     }),
-    listCollateralCustodyRecords(actor.tenantId),
+    listCollateralCustodyRecords(actor.tenantId, branchActor),
     prisma.nidhiCollateralValuation.findMany({
       where: { tenantId: actor.tenantId, appType: NIDHI_APP_TYPE, branchId, status: 'ACTIVE' },
       orderBy: { valuationDate: 'desc' },

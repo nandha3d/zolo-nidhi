@@ -11,6 +11,7 @@ import {
 } from '@/lib/accounting/nidhiLedger';
 import { nidhiApprovalIntentRef } from '@/lib/nidhi/approvalIntent';
 import { postNidhiLoanRepaymentInTx } from '@/lib/nidhi/collections';
+import { assertLegacyLoanServicing } from '@/lib/nidhi/loanV2Contract';
 import { requireNidhiMember } from '@/lib/nidhi/membership/members';
 import { assertSandboxPolicyAuthority, type NidhiPolicyActor } from '@/lib/nidhi/policyStore';
 import { assertNoUnresolvedCashTransfersInTx } from '@/lib/nidhi/tellerCustodyOps';
@@ -925,6 +926,7 @@ export async function receiveNidhiChequeInstrumentInTx(
     select: { id: true },
   });
   if (!loan) throw new Error('NIDHI_COLLECTION_TARGET_OWNERSHIP_MISMATCH');
+  await assertLegacyLoanServicing(tx, scope, loan.id);
 
   const pPaise = parsePaise(input.principalAmt, 'principalAmt');
   const iPaise = parsePaise(input.interestAmt ?? '0.00', 'interestAmt');
@@ -937,7 +939,7 @@ export async function receiveNidhiChequeInstrumentInTx(
       chequeNumber: input.chequeNumber.trim(),
       bankName: input.bankName.trim(),
       chequeDate: sandboxLedgerBusinessDay(input.chequeDate),
-      targetType: 'loan',
+      targetType: 'LOAN',
       targetId: loan.id,
       memberProfileId: member.id,
       amount: formatPaise(totalPaise),
@@ -1268,6 +1270,8 @@ export async function settleNidhiChequeInstrumentInTx(
   }
 
   transitionChequeStatus(cheque.status as NidhiChequeStatus, 'CLEARED');
+  if (cheque.targetType.toUpperCase() !== 'LOAN') throw new Error('NIDHI_INVALID_CHEQUE_TARGET_TYPE');
+  await assertLegacyLoanServicing(tx, scope, cheque.targetId);
   if (!input.settlementLineId) throw new Error('NIDHI_CHEQUE_CLEARING_BANK_EVIDENCE_REQUIRED');
 
   const bDate = sandboxLedgerBusinessDay(input.businessDate);
@@ -1305,9 +1309,16 @@ export async function settleNidhiChequeInstrumentInTx(
   const receiptLine = await tx.journalLine.findFirst({
     where: { entryId: event.journalEntryId, debit: { gt: 0 } },
     orderBy: { lineNo: 'asc' },
-    select: { id: true },
+    select: { id: true, account: { select: { subType: true } } },
   });
   if (!receiptLine) throw new Error('NIDHI_CHEQUE_CLEARING_BANK_EVIDENCE_REQUIRED');
+  const strictBankClearing = await tx.appSetting.findUnique({
+    where: { tenantId_key: { tenantId: actor.tenantId, key: 'nidhi_cheque_bank_clearing_strict' } },
+    select: { value: true },
+  });
+  if (strictBankClearing?.value === '1' && receiptLine.account.subType !== 'bank') {
+    throw new Error('NIDHI_CHEQUE_CLEARING_BANK_RULE_REQUIRED');
+  }
 
   const consumed = await tx.bankStatementLine.updateMany({
     where: {

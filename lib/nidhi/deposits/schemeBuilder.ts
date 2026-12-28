@@ -1,3 +1,5 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
+import { enforceCompanyPolicy } from '../companyProductPolicy';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -6,6 +8,11 @@ import prisma from '@/lib/db';
 import { nidhiEvidenceHash, nidhiReference } from '../approvalIntent';
 import { recordSandboxPolicyDecision, type NidhiPolicyActor } from '../policyStore';
 import { validateCompanyPolicyAgainstStatutoryBounds } from '../regulatory/bundleService';
+import {
+  evaluateStatutoryComplianceInTx,
+  mapClauseStatusToWorkflowStatus,
+  persistEvaluationSnapshotInTx,
+} from '../regulatory/evaluator';
 import { depositCalendarDay } from './calculation';
 import { syncEffectivePolicyRevisionToLimitsInTx } from './policyRevisions';
 import { currentNidhiDepositLimits, depositProductIntent, isDepositProductVersionRetiredInTx } from './products';
@@ -292,6 +299,52 @@ export function submitDepositSchemeVersion(actor: Actor, versionId: string) {
       terms: parsedTerms,
     })).digest('hex');
 
+    const statSubmit = await evaluateStatutoryComplianceInTx(tx, actor, {
+      command: 'publishDepositProduct',
+      subjectRef: version.id,
+      stage: 'SUBMIT',
+      businessDate: version.effectiveFrom.toISOString().slice(0, 10),
+      targetKind: 'publishDepositProduct',
+      targetPayload: {
+        versionId: version.id,
+        code: version.product.code,
+        versionCode: version.versionCode,
+        kind: version.product.kind,
+        terms: parsedTerms,
+      },
+    });
+    if (bankSession() && statSubmit.overallDisposition !== 'ALLOW') throw Error('NIDHI_WORKFLOW_COMPLIANCE_BLOCKED');
+    const effectiveFromIso = version.effectiveFrom.toISOString().slice(0, 10);
+    const observedAtIso = new Date().toISOString();
+    const workflowChecks = statSubmit.clauseResults.map((clause, idx) => ({
+      checkId: `${clause.clauseCode}:${idx}`,
+      ruleCode: /^N(?:0[1-9]|1[0-3])$/.test(clause.legacyGroup) ? clause.legacyGroup : 'N01',
+      titleKey: clause.title,
+      status: mapClauseStatusToWorkflowStatus(clause.status),
+      severity: clause.severity,
+      sourceType: 'MACHINE',
+      sourceRef: clause.citation || clause.sourceCode,
+      observedAt: observedAtIso,
+      businessDate: effectiveFromIso,
+      expected: clause.expected,
+      observed: clause.observed || clause.formulaTrace || clause.status,
+      evidenceIds: clause.evidenceIds,
+      reviewRequired: clause.reviewRequired,
+      messageKey: clause.messageKey,
+      remediationPath: clause.remediationPath ?? `/nidhi/app/deposits?tab=schemes&sub=review&versionId=${encodeURIComponent(version.id)}`,
+      policyVersionId: statSubmit.policyVersionId ?? null,
+      validUntil: null,
+      clauseCode: clause.clauseCode,
+      controlClass: clause.controlClass,
+      citation: clause.citation,
+      sourceCode: clause.sourceCode,
+      sourcePage: clause.sourcePage,
+      formulaTrace: clause.formulaTrace,
+      applicable: clause.applicable,
+      applicabilityReason: clause.applicabilityReason,
+      unit: clause.unit,
+    }));
+
     const workflow = await tx.nidhiWorkflowRequest.create({
       data: {
         tenantId,
@@ -306,18 +359,30 @@ export function submitDepositSchemeVersion(actor: Actor, versionId: string) {
         revision: version.revisionNumber,
         makerId: actor.userId,
         payloadHash,
+        policyVersionId: statSubmit.policyVersionId ?? null,
         payloadJson: {
           kind: 'publishDepositProduct',
           versionId: version.id,
           code: version.product.code,
           versionCode: version.versionCode,
         } as Prisma.InputJsonValue,
-        checksJson: [] as Prisma.InputJsonValue,
+        checksJson: workflowChecks as Prisma.InputJsonValue,
         evidenceArtifactIds: [] as Prisma.InputJsonValue,
         correlationId: randomUUID(),
         remediationPath: `/nidhi/app/deposits?tab=schemes&sub=review&versionId=${encodeURIComponent(version.id)}`,
         submittedAt: new Date(),
       },
+    });
+
+    await persistEvaluationSnapshotInTx(tx, {
+      actor,
+      evaluation: statSubmit,
+      workflowRequestId: workflow.id,
+      payloadHash,
+      stage: 'SUBMIT',
+      subjectRef: version.id,
+      productVersionId: version.id,
+      makerId: actor.userId,
     });
 
     await tx.nidhiWorkflowRevision.create({
@@ -437,9 +502,14 @@ export async function reviewDepositSchemeVersion(
       maximumDepositMonths: limits.maximumMonths,
     });
     if (!bounds.valid) throw new Error(bounds.code);
+    if (bankSession() && !await tx.nidhiEncryptedEvidence.findFirst({where:{tenantId,appType,branchId,
+      category:'DOCUMENT',subjectRef:version.product.code,checksumSha256:version.evidenceHash},select:{id:true}})) {
+      throw Error('NIDHI_WORKFLOW_EVIDENCE_NOT_FOUND');
+    }
     const validatedTerms = depositTerms.parse(version.terms);
     validateDepositTerms(depositKind.parse(version.product.kind), validatedTerms, limits, { verifyCustomClosureSeparately: true });
-    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom);
+    await enforceCompanyPolicy(tx, actor, depositKind.parse(version.product.kind), version.effectiveFrom, validatedTerms, limits.policyVersionId);
+    const closureEvidence = await requireV2DepositPublicationEvidence(tx, actor, validatedTerms, version.effectiveFrom, version);
 
     const overlapCandidates = await tx.nidhiDepositProductVersion.findMany({
       where: {
@@ -470,13 +540,48 @@ export async function reviewDepositSchemeVersion(
       include: { product: true, limits: { select: { policyVersionId: true } } },
     });
 
+    if (bankSession() && !version.workflowRequestId) throw Error('NIDHI_WORKFLOW_REQUIRED');
     if (version.workflowRequestId) {
+      const statExec = await evaluateStatutoryComplianceInTx(tx, actor, {
+        command: 'publishDepositProduct',
+        subjectRef: version.id,
+        stage: 'EXECUTE',
+        businessDate: input.businessDate,
+        targetKind: 'publishDepositProduct',
+        targetPayload: {
+          versionId: version.id,
+          code: version.product.code,
+          versionCode: version.versionCode,
+          kind: version.product.kind,
+          terms: validatedTerms,
+        },
+      });
+      if (bankSession() && statExec.overallDisposition !== 'ALLOW') throw Error('NIDHI_WORKFLOW_COMPLIANCE_BLOCKED');
+      await persistEvaluationSnapshotInTx(tx, {
+        actor,
+        evaluation: statExec,
+        workflowRequestId: version.workflowRequestId,
+        payloadHash: createHash('sha256').update(JSON.stringify({
+          versionId: version.id,
+          code: version.product.code,
+          versionCode: version.versionCode,
+          effectiveFrom: version.effectiveFrom.toISOString().slice(0, 10),
+          effectiveTo: version.effectiveTo.toISOString().slice(0, 10),
+          terms: validatedTerms,
+        })).digest('hex'),
+        stage: 'EXECUTE',
+        subjectRef: version.id,
+        productVersionId: version.id,
+        makerId: version.makerId,
+        checkerId: actor.userId,
+      });
       await tx.nidhiWorkflowRequest.update({
         where: { id: version.workflowRequestId },
         data: {
           stage: 'EXECUTED',
           executionStatus: 'POSTED',
           checkerId: actor.userId,
+          policyVersionId: statExec.policyVersionId ?? null,
           reviewedAt: now,
           executedAt: now,
         },
@@ -498,7 +603,7 @@ export async function reviewDepositSchemeVersion(
     return { updated, published: true as const };
   });
 
-  if (outcome.published) {
+  if (outcome.published && !bankSession()) {
     const makerUser = await prisma.user.findUnique({ where: { id: outcome.updated.makerId }, select: { role: true } });
     const makerActorForScheme = { ...actor, userId: outcome.updated.makerId, role: makerUser?.role ?? 'admin' };
     const intent = depositProductIntent(

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Worked Financial Examples (INR) — NidhiCore Finance User Manual</title>
+  <meta name="description" content="22 independently verified INR worked examples including FD V2, RD V2, and Loan V2 upgrades." />
+  <link rel="stylesheet" href="../assets/css/portal.css" />
+</head>
+<body data-base="../" data-page-id="financial-examples" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link active" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a><span class="sep">/</span><span>Worked Financial Examples (22)</span></nav>
+        
+      <header class="article-header">
+        <div class="article-eyebrow"><span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span><span class="badge badge-success">22 Verified Examples</span></div>
+        <h1>Worked Financial Examples (INR)</h1>
+        <p class="lead">Practical, independently verified calculations covering Shares, Savings, FD, RD, Loans, NOF Ceiling, Rule 14 Reserve, Collateral Disposal, and Double-Entry Reversals. All figures are synthetic demonstration data.</p>
+      </header>
+      
+    <article class="example-card" id="ex-01-share-purchase">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Share Capital</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">1. Share Purchase &amp; Allotment (Initial Membership Shares)</h3>
+      <p><strong>Scenario:</strong> A newly approved member subscribes to 10 equity shares at a face value of ₹10 each as the minimum qualifying shareholding for membership.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Number of Shares</td><td>10 shares</td></tr><tr><td>Face Value per Share</td><td>₹10.00</td></tr><tr><td>Payment Mode</td><td>Cash / Bank transfer (sandbox)</td></tr><tr><td>Approvals Required</td><td>Maker prepares → Checker approves allotment</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Minimum qualifying shareholding is governed by the company’s approved Phase 2 Share Policy and statutory rules (no fractional shares; face value must match the approved share class).</p>
+      <div class="example-formula">Total Share Subscription = 10 × ₹10.00 = ₹100.00</div>
+      <p><strong>Expected Result:</strong> ₹100.00 equity share capital credited; share certificate issued with unique folio and certificate number.</p>
+      <p><strong>Verified Application Result:</strong> Consistent with Phase 2 share allocation lifecycle and ledger accounting entries (Dr Cash/Bank ₹100.00 / Cr Share Capital ₹100.00).</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Share Capital Management</strong> <span class="badge badge-neutral">Admin / Maker / Checker / Accountant</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/31-share-capital.png" data-orig="../screenshots/original/31-share-capital.png" data-annot="../screenshots/annotated/31-share-capital.png" data-current="annot" data-zoomable data-title="Share Capital Management" data-caption="Manage share allocations, member holdings, certificates, transfers, and redemptions." alt="Share Capital Management" loading="lazy" />
+    <figcaption class="shot-caption">Manage share allocations, member holdings, certificates, transfers, and redemptions. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-02-savings-deposit">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Savings Accounts</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">2. Savings Account Opening &amp; Subsequent Deposit</h3>
+      <p><strong>Scenario:</strong> An active member opens a savings account with an opening deposit of ₹1,000.00 and later deposits ₹2,500.00 at the teller counter.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Opening Deposit</td><td>₹1,000.00</td></tr><tr><td>Subsequent Deposit</td><td>₹2,500.00</td></tr><tr><td>Annual Interest Rate (Demo)</td><td>4.00% p.a. (configure in Phase 4)</td></tr><tr><td>Minimum Balance</td><td>Per approved savings scheme</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Each deposit updates the member’s savings ledger balance after verification/approval and creates a matching cash or bank debit entry.</p>
+      <div class="example-formula">Closing Balance = ₹1,000.00 + ₹2,500.00 = ₹3,500.00</div>
+      <p><strong>Expected Result:</strong> Balance increases to ₹3,500.00 with two distinct transaction references and printed receipts.</p>
+      <p><strong>Verified Application Result:</strong> Confirmed against savings account ledger flows (balance updates only once per posted transaction).</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Deposits Hub (Savings, FD &amp; RD)</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/32-deposits-workspace.png" data-orig="../screenshots/original/32-deposits-workspace.png" data-annot="../screenshots/annotated/32-deposits-workspace.png" data-current="annot" data-zoomable data-title="Deposits Hub (Savings, FD &amp; RD)" data-caption="Central workspace for Savings accounts, Fixed Deposits, Recurring Deposits, and approved schemes." alt="Deposits Hub (Savings, FD &amp; RD)" loading="lazy" />
+    <figcaption class="shot-caption">Central workspace for Savings accounts, Fixed Deposits, Recurring Deposits, and approved schemes. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-03-savings-withdrawal">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Savings Accounts</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">3. Savings Account Withdrawal &amp; Balance Check</h3>
+      <p><strong>Scenario:</strong> The same member withdraws ₹1,200.00 in cash from the savings balance of ₹3,500.00.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Available Balance</td><td>₹3,500.00</td></tr><tr><td>Requested Withdrawal</td><td>₹1,200.00</td></tr><tr><td>Withdrawal Mode</td><td>Cash via Teller Counter</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Withdrawals cannot drop the account below the scheme’s required minimum balance or exceed branch/teller cash limits without approval.</p>
+      <div class="example-formula">Remaining Balance = ₹3,500.00 − ₹1,200.00 = ₹2,300.00</div>
+      <p><strong>Expected Result:</strong> Member receives ₹1,200.00 cash; savings ledger shows ₹2,300.00 remaining; teller cash drawer reduces by ₹1,200.00.</p>
+      <p><strong>Verified Application Result:</strong> Verified in teller cash movement and savings withdrawal guardrails.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Teller Cash Drawer (Least-Privilege View)</strong> <span class="badge badge-neutral">Teller</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/45-teller-workspace.png" data-orig="../screenshots/original/45-teller-workspace.png" data-annot="../screenshots/annotated/45-teller-workspace.png" data-current="annot" data-zoomable data-title="Teller Cash Drawer (Least-Privilege View)" data-caption="Pure Teller sidebar shows only counter operations — Governance, Setup, and Staff links are hidden." alt="Teller Cash Drawer (Least-Privilege View)" loading="lazy" />
+    <figcaption class="shot-caption">Pure Teller sidebar shows only counter operations — Governance, Setup, and Staff links are hidden. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-04-fd-interest">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Fixed Deposits</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">4. Fixed Deposit (FD) Monthly Interest Payout (FD-V2)</h3>
+      <p><strong>Scenario:</strong> A member invests ₹1,00,000.00 in a 12-month Fixed Deposit at 10.25% p.a. with monthly interest payouts.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Principal (P)</td><td>₹1,00,000.00</td></tr><tr><td>Annual Interest Rate (r)</td><td>10.25% p.a.</td></tr><tr><td>Tenure</td><td>12 months</td></tr><tr><td>Payout Frequency</td><td>Monthly</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Annual interest is rounded to 2 decimal places; months 1–11 pay the rounded monthly instalment, and month 12 pays the residual so total payouts exactly equal annual interest.</p>
+      <div class="example-formula">Annual = round2(1,00,000 × 0.1025) = ₹10,250.00 | Months 1–11 = round2(10,250 / 12) = ₹854.17 | Month 12 Residual = 10,250.00 − (11 × 854.17) = ₹854.13</div>
+      <p><strong>Expected Result:</strong> Months 1–11: ₹854.17 each; Month 12: ₹854.13; Total annual interest: ₹10,250.00.</p>
+      <p><strong>Verified Application Result:</strong> Independently verified (FD-V2): ₹10,250.00 exact match; variance ₹0.00.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Active FD 360° — Timeline &amp; Contract (Part 1 of 2)</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/38a-fd-active-overview-part1.png" data-orig="../screenshots/original/38a-fd-active-overview-part1.png" data-annot="../screenshots/annotated/38a-fd-active-overview-part1.png" data-current="annot" data-zoomable data-title="Active FD 360° — Timeline &amp; Contract (Part 1 of 2)" data-caption="Top half: 5-stage FD timeline, posted principal, maturity date, contract details, and action buttons." alt="Active FD 360° — Timeline &amp; Contract (Part 1 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Top half: 5-stage FD timeline, posted principal, maturity date, contract details, and action buttons. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-05-fd-maturity">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Fixed Deposits</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">5. Fixed Deposit (FD) Cumulative Maturity (FD-V1)</h3>
+      <p><strong>Scenario:</strong> A member places ₹50,000.00 for 12 months at 8.00% p.a. payable at maturity (simple annual interest basis).</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Principal (P)</td><td>₹50,000.00</td></tr><tr><td>Annual Interest Rate (r)</td><td>8.00% p.a.</td></tr><tr><td>Tenure</td><td>12 months</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Cumulative maturity equals Principal plus accrued interest over the tenure (less applicable TDS if configured and threshold met).</p>
+      <div class="example-formula">Interest = ₹50,000.00 × 8.00% × (12 / 12) = ₹4,000.00 | Gross Maturity = ₹50,000.00 + ₹4,000.00 = ₹54,000.00</div>
+      <p><strong>Expected Result:</strong> Gross maturity amount of ₹54,000.00 (₹50,000.00 principal + ₹4,000.00 interest).</p>
+      <p><strong>Verified Application Result:</strong> Independently verified (FD-V1): ₹4,000.00 interest, ₹54,000.00 maturity; variance ₹0.00.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Active FD 360° — Timeline &amp; Contract (Part 1 of 2)</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/38a-fd-active-overview-part1.png" data-orig="../screenshots/original/38a-fd-active-overview-part1.png" data-annot="../screenshots/annotated/38a-fd-active-overview-part1.png" data-current="annot" data-zoomable data-title="Active FD 360° — Timeline &amp; Contract (Part 1 of 2)" data-caption="Top half: 5-stage FD timeline, posted principal, maturity date, contract details, and action buttons." alt="Active FD 360° — Timeline &amp; Contract (Part 1 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Top half: 5-stage FD timeline, posted principal, maturity date, contract details, and action buttons. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-06-premature-closure">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Fixed Deposits</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">6. Premature Deposit Closure — Three Lock-In Bands (Rule 13(6))</h3>
+      <p><strong>Scenario:</strong> A ₹50,000.00 Fixed Deposit is requested for premature closure at different elapsed durations.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Principal (P)</td><td>₹50,000.00</td></tr><tr><td>Case A — Under 3 months</td><td>Lock-in period</td></tr><tr><td>Case B — 3 to 6 months</td><td>Zero-interest return of principal</td></tr><tr><td>Case C — 8 months (elapsed slab 6.00% p.a.)</td><td>Penalty deduction of 2.00% below elapsed slab</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Deposits under 3 months are blocked from premature closure under the lock-in rule. Between 3 and 6 months, principal only is returned (0% interest). After 6 months, interest is paid at (applicable elapsed slab rate − 2.00% penalty).</p>
+      <div class="example-formula">Case A: Blocked | Case B: ₹50,000.00 + ₹0.00 = ₹50,000.00 | Case C: ₹50,000 × 4.00% × (8 / 12) = ₹1,333.33 → Payout ₹51,333.33</div>
+      <p><strong>Expected Result:</strong> Case A blocked; Case B ₹50,000.00; Case C ₹51,333.33 gross (before any prior paid interest adjustments).</p>
+      <p><strong>Verified Application Result:</strong> Independently verified across all three bands against the policy calculation engine.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Deposit Maturity &amp; Premature Closure</strong> <span class="badge badge-neutral">Maker / Checker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/40-deposit-maturity-closure.png" data-orig="../screenshots/original/40-deposit-maturity-closure.png" data-annot="../screenshots/annotated/40-deposit-maturity-closure.png" data-current="annot" data-zoomable data-title="Deposit Maturity &amp; Premature Closure" data-caption="Shows Rule 13(6) lock-in/penalty calculation, prior paid interest adjustment, and approval flow." alt="Deposit Maturity &amp; Premature Closure" loading="lazy" />
+    <figcaption class="shot-caption">Shows Rule 13(6) lock-in/penalty calculation, prior paid interest adjustment, and approval flow. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-07-fd-prior-paid">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Fixed Deposits</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">7. Deposit Settlement Adjusted for Prior Paid Interest (FD-V4)</h3>
+      <p><strong>Scenario:</strong> A ₹50,000.00 deposit earned ₹4,000.00 total interest over its tenure, of which ₹1,000.00 was already paid out earlier.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Principal (P)</td><td>₹50,000.00</td></tr><tr><td>Total Accrued Interest</td><td>₹4,000.00</td></tr><tr><td>Interest Already Paid</td><td>₹1,000.00</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Net remaining gross payout subtracts interest already paid so the member is never paid the same interest twice.</p>
+      <div class="example-formula">Remaining Gross Payout = ₹50,000.00 + ₹4,000.00 − ₹1,000.00 = ₹53,000.00</div>
+      <p><strong>Expected Result:</strong> ₹53,000.00 payable at final closure.</p>
+      <p><strong>Verified Application Result:</strong> Independently verified (FD-V4): ₹53,000.00 exact remaining gross.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Deposit Maturity &amp; Premature Closure</strong> <span class="badge badge-neutral">Maker / Checker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/40-deposit-maturity-closure.png" data-orig="../screenshots/original/40-deposit-maturity-closure.png" data-annot="../screenshots/annotated/40-deposit-maturity-closure.png" data-current="annot" data-zoomable data-title="Deposit Maturity &amp; Premature Closure" data-caption="Shows Rule 13(6) lock-in/penalty calculation, prior paid interest adjustment, and approval flow." alt="Deposit Maturity &amp; Premature Closure" loading="lazy" />
+    <figcaption class="shot-caption">Shows Rule 13(6) lock-in/penalty calculation, prior paid interest adjustment, and approval flow. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-08-rd-instalment">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Recurring Deposits</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">8. Recurring Deposit (RD) Normal Instalment &amp; Maturity (RD-V2)</h3>
+      <p><strong>Scenario:</strong> A member deposits ₹1,000.00 every month on time for 12 months at 9.00% p.a. simple equal-month basis.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Monthly Instalment</td><td>₹1,000.00</td></tr><tr><td>Tenure</td><td>12 months</td></tr><tr><td>Total Principal Contributed</td><td>₹12,000.00</td></tr><tr><td>Annual Interest Rate (Demo)</td><td>9.00% p.a.</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Each instalment earns interest for the remaining months of the tenure under the approved day-count convention (EQUAL_MONTHS or ACTUAL_365).</p>
+      <div class="example-formula">Equal-Months: Interest = ₹1,000 × 0.09 × (78 / 12) = ₹585.00 → Maturity = ₹12,585.00 | Actual/365 simple ≈ ₹587.34 → ₹12,587.34</div>
+      <p><strong>Expected Result:</strong> ₹12,585.00 on equal-month simple basis (confirm exact convention configured in your company’s approved RD scheme).</p>
+      <p><strong>Verified Application Result:</strong> Independently verified: equal-month matches ₹12,585.00 exactly; note that compounding/deposit-date conventions produce different figures and require your company CA’s approval before launch.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Recurring Deposit (RD) Account 360° (Part 1 of 2)</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/39a-rd-account-360-part1.png" data-orig="../screenshots/original/39a-rd-account-360-part1.png" data-annot="../screenshots/annotated/39a-rd-account-360-part1.png" data-current="annot" data-zoomable data-title="Recurring Deposit (RD) Account 360° (Part 1 of 2)" data-caption="Live top view: 5-stage RD lifecycle, monthly instalment, progress (1/36), maturity date, and contract details." alt="Recurring Deposit (RD) Account 360° (Part 1 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Live top view: 5-stage RD lifecycle, monthly instalment, progress (1/36), maturity date, and contract details. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-09-rd-late">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Recurring Deposits</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">9. Recurring Deposit (RD) Late / Missed Instalment Handling</h3>
+      <p><strong>Scenario:</strong> A member misses month 4’s ₹1,000.00 instalment on its due date and pays it 15 days late in the next cycle.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Monthly Instalment</td><td>₹1,000.00</td></tr><tr><td>Days Delayed</td><td>15 days (example)</td></tr><tr><td>Grace Period / Late Fee</td><td>Configured per approved RD scheme</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Late instalments are tracked in the RD Arrears Ageing register. Interest accrues only from actual value date where configured, and any approved late penalty is posted separately from principal.</p>
+      <div class="example-formula">Payment Allocation = Late Penalty (if applicable) + Instalment Principal (₹1,000.00)</div>
+      <p><strong>Expected Result:</strong> Arrears status clears upon posting; receipt clearly distinguishes instalment principal from any scheme-configured late fee.</p>
+      <p><strong>Verified Application Result:</strong> Demonstrated via RD instalment and arrears tracking workflow.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Recurring Deposit (RD) Account 360° (Part 1 of 2)</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/39a-rd-account-360-part1.png" data-orig="../screenshots/original/39a-rd-account-360-part1.png" data-annot="../screenshots/annotated/39a-rd-account-360-part1.png" data-current="annot" data-zoomable data-title="Recurring Deposit (RD) Account 360° (Part 1 of 2)" data-caption="Live top view: 5-stage RD lifecycle, monthly instalment, progress (1/36), maturity date, and contract details." alt="Recurring Deposit (RD) Account 360° (Part 1 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Live top view: 5-stage RD lifecycle, monthly instalment, progress (1/36), maturity date, and contract details. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-10-loan-io">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Loan Management</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">10. Loan Interest-Only Monthly Instalment (P4-LOAN-IO)</h3>
+      <p><strong>Scenario:</strong> A secured member loan of ₹55,000.00 carries an interest-only monthly schedule at 14.50% p.a.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Disbursed Principal</td><td>₹55,000.00</td></tr><tr><td>Annual Interest Rate</td><td>14.50% p.a.</td></tr><tr><td>Schedule Type</td><td>Interest-Only Monthly</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Monthly interest is computed on outstanding principal and rounded to 2 decimal places; principal remains unchanged until principal payment or closure.</p>
+      <div class="example-formula">Monthly Interest = round2(₹55,000.00 × 14.50% / 12) = round2(₹664.5833...) = ₹664.58</div>
+      <p><strong>Expected Result:</strong> ₹664.58 monthly interest due; ₹55,000.00 remaining principal.</p>
+      <p><strong>Verified Application Result:</strong> Independently verified (P4-LOAN-IO): ₹664.58 exact match.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Loans &amp; Secured Lending Workspace</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/41-lending-workspace.png" data-orig="../screenshots/original/41-lending-workspace.png" data-annot="../screenshots/annotated/41-lending-workspace.png" data-current="annot" data-zoomable data-title="Loans &amp; Secured Lending Workspace" data-caption="Manage loan schemes, quotations, applications, sanctions, disbursements, repayments, and closures." alt="Loans &amp; Secured Lending Workspace" loading="lazy" />
+    <figcaption class="shot-caption">Manage loan schemes, quotations, applications, sanctions, disbursements, repayments, and closures. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-11-repayment-allocation">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Loan Management</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">11. Loan Repayment Allocation Order (Partial &amp; Normal)</h3>
+      <p><strong>Scenario:</strong> A borrower owes ₹120.00 late fee, ₹664.58 accrued interest, and ₹5,000.00 principal instalment, and makes a partial payment of ₹1,500.00.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Payment Received</td><td>₹1,500.00</td></tr><tr><td>Penalties / Fees Due</td><td>₹120.00</td></tr><tr><td>Interest Due</td><td>₹664.58</td></tr><tr><td>Principal Instalment Due</td><td>₹5,000.00</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Repayments apply in strict configured allocation order: (1) Fees / Penalties → (2) Accrued Interest → (3) Principal. Verify your loan product’s approved allocation setting before posting.</p>
+      <div class="example-formula">₹1,500.00 − ₹120.00 (penalty) = ₹1,380.00 | ₹1,380.00 − ₹664.58 (interest) = ₹715.42 applied to Principal</div>
+      <p><strong>Expected Result:</strong> Penalty cleared (₹0.00 left), interest cleared (₹0.00 left), principal reduced by ₹715.42 (₹4,284.58 instalment overdue remains).</p>
+      <p><strong>Verified Application Result:</strong> Standard allocation verified by the server calculation suite.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Collections Management Workspace</strong> <span class="badge badge-neutral">Agent / Teller / Manager</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/44-collections-workspace.png" data-orig="../screenshots/original/44-collections-workspace.png" data-annot="../screenshots/annotated/44-collections-workspace.png" data-current="annot" data-zoomable data-title="Collections Management Workspace" data-caption="Look up member dues, record cash/cheque/digital collections, and reconcile daily receipts." alt="Collections Management Workspace" loading="lazy" />
+    <figcaption class="shot-caption">Look up member dues, record cash/cheque/digital collections, and reconcile daily receipts. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-12-nof-ceiling">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Compliance &amp; Governance</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">12. Net Owned Funds (NOF) &amp; 20× Deposit Ceiling</h3>
+      <p><strong>Scenario:</strong> Company submits financial inputs showing paid-up equity of ₹15,00,000, free reserves of ₹30,00,000, intangible/loss deductions of ₹3,00,000, and existing deposits of ₹50,00,000.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Paid-up Equity Share Capital</td><td>₹15,00,000.00</td></tr><tr><td>Free Reserves</td><td>₹30,00,000.00</td></tr><tr><td>Regulatory Deductions</td><td>₹3,00,000.00</td></tr><tr><td>Existing Deposits</td><td>₹50,00,000.00</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Net Owned Funds (NOF) = Equity + Free Reserves − Deductions. Maximum permitted deposit ceiling is 20 × NOF (Rule 11). Always confirm deductions with your Chartered Accountant.</p>
+      <div class="example-formula">NOF = ₹15L + ₹30L − ₹3L = ₹42,00,000.00 | 20× Ceiling = ₹8,40,00,000.00 | Headroom = ₹8.40 Cr − ₹50L = ₹7,90,00,000.00</div>
+      <p><strong>Expected Result:</strong> NOF ₹42.00 Lakh; Deposit Ceiling ₹8.40 Crore; Available Headroom ₹7.90 Crore (before deductions would be ₹45L / ₹9.00 Cr / ₹8.50 Cr).</p>
+      <p><strong>Verified Application Result:</strong> Independently verified (P1-NOF-CEILING).</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Compliance &amp; Governance Report</strong> <span class="badge badge-neutral">Compliance / Admin</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/55-compliance-governance.png" data-orig="../screenshots/original/55-compliance-governance.png" data-annot="../screenshots/annotated/55-compliance-governance.png" data-current="annot" data-zoomable data-title="Compliance &amp; Governance Report" data-caption="Inspect as-of-date statutory snapshots, source library completeness, and audit logs." alt="Compliance &amp; Governance Report" loading="lazy" />
+    <figcaption class="shot-caption">Inspect as-of-date statutory snapshots, source library completeness, and audit logs. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-13-rule14-reserve">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Compliance &amp; Governance</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">13. Rule 14 Unencumbered Term Deposit Reserve (10%)</h3>
+      <p><strong>Scenario:</strong> Reference total deposits on the last working day of the 2nd preceding month are ₹50,00,000.00, and eligible unencumbered term deposits held are ₹6,00,000.00.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Reference Deposits</td><td>₹50,00,000.00</td></tr><tr><td>Mandatory Reserve Percentage</td><td>10.00%</td></tr><tr><td>Eligible Unencumbered Term Deposits Held</td><td>₹6,00,000.00</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Nidhi Companies must hold at least 10% of outstanding deposits in unencumbered term deposits (or approved securities) as verified in Phase 1 Section 04.</p>
+      <div class="example-formula">Required = 10% × ₹50,00,000 = ₹5,00,000.00 | Surplus = ₹6,00,000.00 − ₹5,00,000.00 = ₹1,00,000.00</div>
+      <p><strong>Expected Result:</strong> Status: SURPLUS of ₹1,00,000.00 (compliant with 10% liquidity reserve requirement).</p>
+      <p><strong>Verified Application Result:</strong> Independently verified (P1-RULE14-RESERVE).</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Company Setup — Legal &amp; Statutory (Phase 1)</strong> <span class="badge badge-neutral">Maker / Checker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/09-company-setup-phase1.png" data-orig="../screenshots/original/09-company-setup-phase1.png" data-annot="../screenshots/annotated/09-company-setup-phase1.png" data-current="annot" data-zoomable data-title="Company Setup — Legal &amp; Statutory (Phase 1)" data-caption="Current Phase 1 hub showing Legal Identity, Statutory Info, Financials &amp; NOF, Rule 14 Reserve, Readiness, and Setup Summary progress ring." alt="Company Setup — Legal &amp; Statutory (Phase 1)" loading="lazy" />
+    <figcaption class="shot-caption">Current Phase 1 hub showing Legal Identity, Statutory Info, Financials &amp; NOF, Rule 14 Reserve, Readiness, and Setup Summary progress ring. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-14-collateral-disposal">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Collateral &amp; Secured Lending</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">14. Overdue Secured Loan — Collateral Disposal Proceeds &amp; Surplus</h3>
+      <p><strong>Scenario:</strong> An overdue gold-secured loan has ₹55,000.00 principal, ₹2,500.00 accrued interest, and ₹500.00 approved disposal charges (total dues ₹58,000.00). Approved auction proceeds are ₹64,000.00.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Total Loan Dues (P + I + Charges)</td><td>₹58,000.00</td></tr><tr><td>Approved Disposal Proceeds</td><td>₹64,000.00</td></tr><tr><td>Required Controls</td><td>Overdue notice + Maker submission + independent Checker approval</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Disposal proceeds first extinguish loan charges, accrued interest, and outstanding principal. Any surplus belongs to the borrower; any shortfall remains a receivable pending authorized recovery.</p>
+      <div class="example-formula">Surplus to Member = ₹64,000.00 − ₹58,000.00 = ₹6,000.00</div>
+      <p><strong>Expected Result:</strong> Loan status moves to Settled/Closed via Disposal; collateral status updates to Disposed; ₹6,000.00 surplus credited/payable to the member.</p>
+      <p><strong>Verified Application Result:</strong> Conceptual worked example following the verified collateral disposal workflow.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Loans &amp; Secured Lending Workspace</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/41-lending-workspace.png" data-orig="../screenshots/original/41-lending-workspace.png" data-annot="../screenshots/annotated/41-lending-workspace.png" data-current="annot" data-zoomable data-title="Loans &amp; Secured Lending Workspace" data-caption="Manage loan schemes, quotations, applications, sanctions, disbursements, repayments, and closures." alt="Loans &amp; Secured Lending Workspace" loading="lazy" />
+    <figcaption class="shot-caption">Manage loan schemes, quotations, applications, sanctions, disbursements, repayments, and closures. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-15-journal-reversal">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="badge badge-primary">Accounting &amp; Ledger</span>
+        <span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span>
+      </div>
+      <h3 style="margin:0 0 8px;">15. Double-Entry Journal Posting &amp; Transaction Reversal</h3>
+      <p><strong>Scenario:</strong> A ₹5,000.00 cash deposit posted to the wrong member account is discovered before day-end closing.</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Original Entry</td><td>Dr Cash-in-Hand ₹5,000.00 / Cr Member Deposit Liability (A) ₹5,000.00</td></tr><tr><td>Correction Method</td><td>Approved Reversal Entry (never delete posted entries)</td></tr></tbody></table></div>
+      <p><strong>Applicable Business Rule:</strong> Posted financial entries are immutable to preserve the audit trail. Errors are corrected solely via a balanced reversal entry (requiring Checker approval), followed by a new correct posting.</p>
+      <div class="example-formula">Reversal: Dr Member Deposit Liability (A) ₹5,000.00 / Cr Cash-in-Hand ₹5,000.00 | Net Effect on A = ₹0.00</div>
+      <p><strong>Expected Result:</strong> Original and reversal entries both remain visible in the audit trail; total debits equal total credits at all times.</p>
+      <p><strong>Verified Application Result:</strong> Confirmed by double-entry accounting invariants (total debits = total credits across all ledger entries).</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Accounting, Ledger &amp; Trial Balance</strong> <span class="badge badge-neutral">Accountant / Admin</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../screenshots/annotated/52-accounting-ledger.png" data-orig="../screenshots/original/52-accounting-ledger.png" data-annot="../screenshots/annotated/52-accounting-ledger.png" data-current="annot" data-zoomable data-title="Accounting, Ledger &amp; Trial Balance" data-caption="Inspect Chart of Accounts, General Ledger, subledger totals, Trial Balance, and exports." alt="Accounting, Ledger &amp; Trial Balance" loading="lazy" />
+    <figcaption class="shot-caption">Inspect Chart of Accounts, General Ledger, subledger totals, Trial Balance, and exports. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    
+        
+    <article class="example-card" id="ex-16-fd-v2-slab">
+      <div class="v2-meta-row"><span class="badge badge-primary">FD V2 · Override</span><span class="v2-pill v2-pill-ok">Verified E2E · PAID</span><span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span></div>
+      <h3 class="v2-h3-flush">16. FD 12M 10.25% Premature Closure Using 3.00% Custom Slab Override (<code>FD-202611-C2E4145D</code>)</h3>
+      <p><strong>Scenario:</strong> A ₹10,000.00 12-month FD (<code>fd-pwcli-12m-1025:v1</code>) is closed prematurely after 45 days (1 completed month) under the active verified 4-override slab chart (<code>OVR-SLAB-PWCLI-01</code>: 1–2m = 3.00%, 3–5m = 5.25%, 6–8m = 7.75%, 9–11m = 8.50%).</p>
+      <div class="table-wrap"><table><thead><tr><th>Input Parameter</th><th>Value</th></tr></thead><tbody><tr><td>Principal (P)</td><td>₹10,000.00</td></tr><tr><td>Elapsed Days / Completed Months</td><td>45 days (1 completed month → <code>[1, 3)</code>)</td></tr><tr><td>Matched Final Annual Rate</td><td>3.000000% p.a. (no double penalty subtraction)</td></tr><tr><td>Matched Bank Debit Ref</td><td><code>settle-pay-cmy4l0lqq001cfpyipsuzfa2g</code></td></tr></tbody></table></div>
+      <div class="example-formula">Gross Interest = round2(₹10,000.00 × 3.00% × 45 / 365) = ₹36.99 | Net Payable = ₹10,000.00 + ₹36.99 = ₹10,036.99</div>
+      <p><strong>Verified Application Result:</strong> Settled <code>PAID</code> in 26-step Playwright CLI run with balanced journal (Trial Balance diff ₹0.00). Note: requires real verified statutory exemption for live production eligibility.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD Preclosure Quote (3.00% Override)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../screenshots/v2-upgrade/v2-11-fd-preclosure-quote-3pct.png" data-orig="../screenshots/v2-upgrade/v2-11-fd-preclosure-quote-3pct.png" data-annot="../screenshots/v2-upgrade/v2-11-fd-preclosure-quote-3pct.png" data-current="annot" data-zoomable data-title="FD Preclosure Quote (3.00% Override)" data-caption="Server-computed ₹36.99 interest and ₹10,036.99 net payout." alt="FD Preclosure Quote (3.00% Override)" loading="lazy" />
+    <figcaption class="shot-caption">Server-computed ₹36.99 interest and ₹10,036.99 net payout. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-17-rd-v2-preclose">
+      <div class="v2-meta-row"><span class="badge badge-primary">RD V2 · Rule 13(6)</span><span class="v2-pill v2-pill-ok">Verified E2E · PAID</span><span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span></div>
+      <h3 class="v2-h3-flush">17. RD Premature Closure at 6 Completed Months (<code>RD-202606-5F266F6E</code>)</h3>
+      <p><strong>Scenario:</strong> Member pays ₹1,000.00 RD instalment on <code>2026-06-14</code> (<code>rd-pwcli-12m:v1</code>, 8.00% ordinary rate) and requests premature closure after 195 days (6 completed months).</p>
+      <div class="example-formula">Eligible Rate = 8.00% − 2.00% (Rule 13(6) penalty) = 6.000000% p.a. | Interest = round2(₹1,000 × 6.00% × 195 / 365) = ₹32.05 | Net Payable = ₹1,032.05</div>
+      <p><strong>Verified Application Result:</strong> Settled <code>PAID</code> against matched bank debit <code>settle-pay-cmy4l18y3006rfpyix7w6k30u</code>.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>RD Preclosure Quote (6.00% Net)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../screenshots/v2-upgrade/v2-13-rd-preclosure-quote-6pct.png" data-orig="../screenshots/v2-upgrade/v2-13-rd-preclosure-quote-6pct.png" data-annot="../screenshots/v2-upgrade/v2-13-rd-preclosure-quote-6pct.png" data-current="annot" data-zoomable data-title="RD Preclosure Quote (6.00% Net)" data-caption="Rule 13(6) 8.00% − 2.00% = 6.00% p.a. → ₹1,032.05." alt="RD Preclosure Quote (6.00% Net)" loading="lazy" />
+    <figcaption class="shot-caption">Rule 13(6) 8.00% − 2.00% = 6.00% p.a. → ₹1,032.05. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-18-loan-v2-gold">
+      <div class="v2-meta-row"><span class="badge badge-primary">Loan V2 · GOLD</span><span class="v2-pill v2-pill-ok">Verified 56/56 E2E · CLOSED</span><span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span></div>
+      <h3 class="v2-h3-flush">18. Gold Loan V2 Chronological Interest, Partial Repayment &amp; Foreclosure (<code>LN-E2E-GOLD-01</code>)</h3>
+      <p><strong>Scenario:</strong> Member D.JANANI pledges <code>GLD-E2E-JANANI-01</code> (22K, 24g net, ₹1,80,000) under <code>ln-e2e-gold-v2 v1</code> (12.00% p.a. = 1%/month, 75% LTV, <code>EQUAL_PRINCIPAL</code>) and borrows ₹50,000.00 on <code>2026-12-10</code>.</p>
+      <div class="example-formula">10d Interest (Dec 10→20) = 10/31 × ₹50,000 × 1% = ₹161.29 | Partial Pay ₹10,000 → Interest ₹161.29 + Principal ₹9,838.71 → Bal ₹40,161.29<br/>7d Interest (Dec 20→27) = 7/31 × ₹40,161.29 × 1% = ₹90.69 | Foreclosure Payoff = ₹40,161.29 + ₹90.69 = ₹40,251.98 → Closing ₹0.00</div>
+      <p><strong>Verified Application Result:</strong> Disbursed via <code>utrgold01disb</code>, partial via <code>utrgold01rep1</code>, foreclosed via <code>utrgold01foreclose</code>, and packet atomically <code>RELEASED Verified</code>.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Gold Loan Partial Repayment Posted</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../screenshots/v2-upgrade/v2-27-gold-partial-repayment.png" data-orig="../screenshots/v2-upgrade/v2-27-gold-partial-repayment.png" data-annot="../screenshots/v2-upgrade/v2-27-gold-partial-repayment.png" data-current="annot" data-zoomable data-title="Gold Loan Partial Repayment Posted" data-caption="₹10,000 clears ₹161.29 interest and ₹9,838.71 principal." alt="Gold Loan Partial Repayment Posted" loading="lazy" />
+    <figcaption class="shot-caption">₹10,000 clears ₹161.29 interest and ₹9,838.71 principal. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-19-fd-lien">
+      <div class="v2-meta-row"><span class="badge badge-primary">Loan V2 · FD_LIEN</span><span class="v2-pill v2-pill-ok">Verified E2E · ACTIVE</span><span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span></div>
+      <h3 class="v2-h3-flush">19. FD-Lien V2 Loan Security &amp; No-Automatic-Setoff Principle (<code>LN-E2E-FD-01</code>)</h3>
+      <p><strong>Scenario:</strong> Member A.SARASWATHI pledges <code>FD-TRIAL-001</code> (₹2,14,400.00 maturing <code>2027-04-02</code>) for a 3-month ₹1,00,000.00 loan @ 12.00% p.a. (<code>2026-12-27</code> → <code>2027-03-27</code> &lt; FD maturity). Reference test principle: a ₹1,00,000 FD securing a ₹70,000 loan stays at ₹1,00,000.00.</p>
+      <div class="example-formula">Loan Principal = ₹1,00,000.00 | Collateral FD Balance After Funding = ₹2,14,400.00 (Locked, untouched) | LTV = 1,00,000 / 2,14,400 = 46.64% ≤ 75%</div>
+      <p><strong>Verified Application Result:</strong> Funded via <code>utrfd01disb</code>; withdrawal/preclosure on pledged FD remains blocked until loan closure and authorized release.</p>
+      
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD-Lien V2 Loan ACTIVE</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../screenshots/v2-upgrade/v2-32-fd-lien-loan-active.png" data-orig="../screenshots/v2-upgrade/v2-32-fd-lien-loan-active.png" data-annot="../screenshots/v2-upgrade/v2-32-fd-lien-loan-active.png" data-current="annot" data-zoomable data-title="FD-Lien V2 Loan ACTIVE" data-caption="LN-E2E-FD-01 active with FD_LIEN lock and untouched FD principal." alt="FD-Lien V2 Loan ACTIVE" loading="lazy" />
+    <figcaption class="shot-caption">LN-E2E-FD-01 active with FD_LIEN lock and untouched FD principal. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+    </article>
+    <article class="example-card" id="ex-20-stepped-slab">
+      <div class="v2-meta-row"><span class="badge badge-primary">Loan V2 · Stepped Slabs</span><span class="v2-pill v2-pill-info">NIDHI-52M / 52N / 52O</span><span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span></div>
+      <h3 class="v2-h3-flush">20. Calendar-Month (<code>ACTUAL_365_FIXED</code>) &amp; Stepped Overdue-Rate Slab (<code>OVR-RULE16-LOAN-SLAB-01</code>)</h3>
+      <p><strong>Scenario:</strong> Monthly <code>INTEREST_ONLY</code> loan on <code>CALENDAR_MONTH</code> basis with Maker-input 4-tier chart (<code>14.75% / 15.25% / 16.00% / 18.00%</code> p.a. <code>FINAL_ANNUAL_PCT</code>). Interest accrues daily on exact principal over <code>36,500</code> — never compounding unpaid interest.</p>
+      <div class="example-formula">Period Interest = round2(Σ(DailyPrincipal × ActiveTierRatePct × ActualDays) / 36,500) | Example (31d @ 14.75%): round2(₹1,00,000 × 14.75 × 31 / 36,500) = ₹1,252.74 (daily ≈ ₹40.41)</div>
+      <p><strong>Business Rule:</strong> Clearing all overdue bills restores the base rate on the value date. Outside internal training, every tier must stay ≤ Company Policy ceiling.</p>
+    </article>
+    <article class="example-card" id="ex-21-accrual-receipt">
+      <div class="v2-meta-row"><span class="badge badge-primary">Accounting · Accrual Basis</span><span class="v2-pill v2-pill-ok">NIDHI-53 Verified</span><span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span></div>
+      <h3 class="v2-h3-flush">21. Loan V2 Accrual-Basis Receipt — Zero Duplicate Income</h3>
+      <p><strong>Scenario:</strong> A loan has ₹10,000.00 principal due and ₹1,000.00 interest already accrued (<code>Dr Loan Interest Receivable ₹1,000 / Cr Loan Interest Income ₹1,000</code>). Borrower pays ₹11,000.00.</p>
+      <div class="example-formula">Receipt: Dr Bank/Cash ₹11,000.00 | Cr Loan Receivable ₹10,000.00 | Cr Loan Interest Receivable ₹1,000.00 → Incremental Receipt Income = ₹0.00</div>
+      <p><strong>Verified Application Result:</strong> Tested in <code>tests/e2e-business/nidhiLoanV2FullLifecycleDb.test.ts</code> (8/8 PASS, zero duplicate income across partial accrual, two receipts, reversal, NPA, and retry).</p>
+    </article>
+    <article class="example-card" id="ex-22-multi-tranche">
+      <div class="v2-meta-row"><span class="badge badge-primary">Loan V2 · Multi-Tranche</span><span class="v2-pill v2-pill-info">NIDHI-52M</span><span class="badge badge-warning">DEMO / NOT FOR FINANCIAL USE</span></div>
+      <h3 class="v2-h3-flush">22. Multi-Tranche Top-Up Disbursement (<code>allowMultiTranche: true</code>)</h3>
+      <p><strong>Scenario:</strong> Borrower holds an active Gold loan of ₹50,000.00 backed by ₹1,80,000.00 gold (75% LTV = ₹1,35,000 max). Borrower requests a ₹30,000.00 top-up tranche via <code>LoanV2TrancheModal</code>.</p>
+      <div class="example-formula">Cumulative Principal = ₹50,000.00 + ₹30,000.00 = ₹80,000.00 | LTV = 80,000 / 1,80,000 = 44.44% ≤ 75% (OK) | Appends loan_funded seq = 2</div>
+      <p><strong>Business Rule:</strong> Immutable <code>v2_contract</code> is never edited. Tranche posts as a separate bank-debit-backed <code>loan_funded</code> event while enforcing cumulative scheme cap, member exposure limit, overdue/NPA check, and LTV.</p>
+    </article>
+        <div class="article-pager">
+        <a class="pager-card" href="../workflows/index.html"><div class="pager-label">← Previous</div><div class="pager-title">Walkthroughs &amp; Diagrams</div></a>
+        <a class="pager-card" style="text-align:right" href="../daily-operations/index.html"><div class="pager-label">Next →</div><div class="pager-title">18. Daily Operations</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#ex-01-share-purchase">1. Share Purchase &amp; Allotment </a></li><li><a href="#ex-02-savings-deposit">2. Savings Account Opening &amp; S</a></li><li><a href="#ex-03-savings-withdrawal">3. Savings Account Withdrawal </a></li><li><a href="#ex-04-fd-interest">4. Fixed Deposit (FD) Monthly </a></li><li><a href="#ex-05-fd-maturity">5. Fixed Deposit (FD) Cumulati</a></li><li><a href="#ex-06-premature-closure">6. Premature Deposit Closure —</a></li><li><a href="#ex-07-fd-prior-paid">7. Deposit Settlement Adjusted</a></li><li><a href="#ex-08-rd-instalment">8. Recurring Deposit (RD) Norm</a></li><li><a href="#ex-09-rd-late">9. Recurring Deposit (RD) Late</a></li><li><a href="#ex-10-loan-io">10. Loan Interest-Only Monthly</a></li><li><a href="#ex-11-repayment-allocation">11. Loan Repayment Allocation </a></li><li><a href="#ex-12-nof-ceiling">12. Net Owned Funds (NOF) &amp; 20</a></li><li><a href="#ex-13-rule14-reserve">13. Rule 14 Unencumbered Term </a></li><li><a href="#ex-14-collateral-disposal">14. Overdue Secured Loan — Col</a></li><li><a href="#ex-15-journal-reversal">15. Double-Entry Journal Posti</a></li><li><a href="#ex-16-fd-v2-slab">16. FD V2 3.00% Slab Closure</a></li><li><a href="#ex-17-rd-v2-preclose">17. RD V2 Rule 13(6) Closure</a></li><li><a href="#ex-18-loan-v2-gold">18. Gold Loan V2 Full E2E</a></li><li><a href="#ex-19-fd-lien">19. FD-Lien V2 Security</a></li><li><a href="#ex-20-stepped-slab">20. Stepped Overdue Slabs</a></li><li><a href="#ex-21-accrual-receipt">21. Accrual Zero Dup Income</a></li><li><a href="#ex-22-multi-tranche">22. Multi-Tranche Top-Up</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../search-index/search-index.js"></script>
+  <script src="../assets/js/portal.js"></script>
+  
+</body>
+</html>

@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fixed Deposit (FD V2) Management — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Complete end-to-end FD V2 guide: Company Policy Manager, Rule 13(6) vs 4-override custom slabs, previewInternalFd, bank funding, accruals, death claims, FD-lien, and two-stage settlement." />
+  <link rel="stylesheet" href="../../assets/css/portal.css" />
+</head>
+<body data-base="../../" data-page-id="fixed-deposits" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link active" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a><span class="sep">/</span><a href="../../index.html#by-module">Guides</a><span class="sep">/</span><span>Fixed Deposit (FD V2) Management</span></nav>
+        
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span class="badge badge-primary">Chapter 7 · V2 Upgraded</span>
+        <span class="badge badge-neutral">Audience: Maker, Checker, Authorized Mgmt, Branch Manager, CS/CA/Legal, Teller, Accountant, Member (view)</span>
+        <span class="badge badge-info">DOC v1.2.0 · SANDBOX VERIFIED</span>
+      </div>
+      <h1>Fixed Deposit (FD V2) Management — Complete End-to-End Guide</h1>
+      <p class="lead">Configure Company Policy FD ceilings, build and clone immutable V1 / <code>DEPOSIT_V2</code> FD schemes, compare statutory Rule 13(6) vs governed custom preclosure slab charts (<code>RULE_13_6_PRECLOSURE_SLAB_CHART</code>), fund against matched bank debits, handle periodic payouts, withholding, accrual corrections, renewals, death claims, FD-lien collateral, and two-stage premature closure settlement.</p>
+      <div class="article-toolbar">
+        <button type="button" class="btn btn-secondary btn-sm" id="bookmarkBtn">Bookmark</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="completeBtn">Mark Complete</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Guide</button>
+        <a class="btn btn-primary btn-sm" href="../../downloads/fd-rd-loan-v2-upgrade-guide.html">Printable V2 Handbook</a>
+      </div>
+    </header>
+
+    <div class="v2-kpi-row">
+      <div class="v2-kpi"><span class="v2-kpi__label">Calculation Modes</span><span class="v2-kpi__val">V1 + DEPOSIT_V2</span><span class="v2-kpi__sub">Simple, Quarterly Compound, Configurable V2</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">Default Closure Rule</span><span class="v2-kpi__val">Rule 13(6)</span><span class="v2-kpi__sub">3m lock-in · 0% &lt;6m · −2% penalty</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">Custom Slab Gate</span><span class="v2-kpi__val">4 Overrides</span><span class="v2-kpi__sub">CS/Legal + CA + Mgmt + Checker</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">Verified E2E Sample</span><span class="v2-kpi__val">₹10,036.99</span><span class="v2-kpi__sub">45d @ 3.00% override · PAID</span></div>
+    </div>
+
+    <div class="callout callout-warning">
+      <span class="callout-title">Legal &amp; Production Execution Boundary (NIDHI-52E–L)</span>
+      <strong>Rule 13(6) of Nidhi Rules, 2014 remains the mandatory default.</strong> A custom early-exit slab chart (e.g., 1-month lock-in with positive interest from month 1) is <strong>not</strong> live-eligible merely because an internal Checker approves it. Live eligibility requires archived statutory instruments, practicing CS/Legal + CA signed opinions, Board resolution/delegation, active matching <code>VERIFIED_STATUTORY_EXCEPTION</code> overrides, and the dual-signed manual-bank release gate. Local training mode (<code>NIDHI_INTERNAL_PRODUCTS_BRANCH</code>) is strictly blocked in production.
+    </div>
+
+    <section class="guide-section" id="sec-1"><h2><span class="section-num">1</span>Feature Name</h2><p><strong>Fixed Deposit (FD V2) Management</strong> (Chapter 7 — upgraded for <code>NIDHI-11..21</code>, <code>NIDHI-51A–Y</code>, and <code>NIDHI-52A–L</code>).</p></section>
+
+    <section class="guide-section" id="sec-2"><h2><span class="section-num">2</span>Overview</h2>
+      <p>NidhiCore supports both historical <strong>V1</strong> Fixed Deposits (preserved byte-identically for audit reproducibility) and upgraded <strong><code>DEPOSIT_V2</code></strong> Fixed Deposits with effective-dated immutable scheme versions, exact decimal calculations on the server, branch-level Company Policy Manager ceilings (<code>/company-policies</code>), read-only internal slab previewing (<code>previewInternalFd</code>), governed premature-closure override reconciliation, and two-stage liability-then-bank-payout settlement.</p>
+      <div class="table-wrap"><table><thead><tr><th>Capability</th><th>V1 (Historical / Standard)</th><th>DEPOSIT_V2 (Upgraded Engine)</th></tr></thead><tbody>
+        <tr><td>Scheme Calculation Mode</td><td><code>SIMPLE_ACTUAL_365</code>, <code>COMPOUND_QUARTERLY_ACTUAL_365</code></td><td><code>DEPOSIT_V2</code> (explicit rate basis, compounding, payout cadence, day-count)</td></tr>
+        <tr><td>Scheme Editing Once Submitted</td><td>Immutable — use <strong>Clone as new draft</strong></td><td>Immutable — only <code>DRAFT</code> &amp; <code>RETURNED</code> edit in place; submitted/approved clone into a new draft</td></tr>
+        <tr><td>Preclosure Range Convention</td><td>Inclusive lower-first (<code>1–2</code>, <code>3–5</code>, <code>6–8</code>, <code>9–11</code>)</td><td>Half-open <code>[from, to)</code> (<code>[1,3)</code>, <code>[3,6)</code>, <code>[6,9)</code>, <code>[9,12)</code>)</td></tr>
+        <tr><td>Displayed Maturity Payout</td><td>Historical hashed payload preserved</td><td>Exposes server-computed gross maturity payout outside hashed payload (<code>NIDHI-51G</code>)</td></tr>
+        <tr><td>Quote Hash &amp; Serialization</td><td>Unchanged legacy hash domain</td><td>Separate V2 version &amp; hash domain (never mixed with V1)</td></tr>
+        <tr><td>Premature Closure Settlement</td><td>Reconciles active <code>RULE_13_6_*</code> overrides if present</td><td>Two-stage: liability journal + independent payout against matched bank debit (<code>NIDHI-52C/D</code>)</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-3"><h2><span class="section-num">3</span>Business Purpose</h2>
+      <p>Protect company liquidity and statutory compliance across every branch by enforcing NOF 20× deposit ceilings, Rule 14 reserves, branch-specific maximum interest/tenure envelopes from the Company Policy Manager, dual-control opening/funding, tax-year PAN withholding aggregation, and auditable premature-exit settlements with zero silent editing of signed contracts.</p>
+    </section>
+
+    <section class="guide-section" id="sec-4"><h2><span class="section-num">4</span>Who Can Use This Feature</h2>
+      <div class="table-wrap"><table><thead><tr><th>Role</th><th>End-to-End FD V2 Responsibility</th></tr></thead><tbody>
+        <tr><td><strong>Maker</strong></td><td>Proposes FD Company Policy revisions, builds/clones FD schemes, runs read-only <code>previewInternalFd</code>, initiates FD opening/renewal/closure/claim requests, uploads evidence PDFs, submits statutory overrides when legally required.</td></tr>
+        <tr><td><strong>CS / Legal Reviewer</strong></td><td>Reviews statutory basis on <code>RULE_13_6_*</code> overrides (in-app designation or external uploaded signed opinion) and certifies applicability revisions (<code>P1-S07</code>).</td></tr>
+        <tr><td><strong>Chartered Accountant (CA)</strong></td><td>Reviews <code>RULE_13_6_PRECLOSURE_SLAB_CHART</code> (<code>STATUTORY_INTEREST_ELIGIBILITY</code>), tax/TDS policies, and Rule 14/NOF financial revisions (<code>P1-S10</code>).</td></tr>
+        <tr><td><strong>Authorized Management</strong></td><td>Endorses FD Company Policy ceilings (<code>/company-policies</code>), approves Board-delegated override step, and signs off escalated closure amounts exceeding Branch Manager limits.</td></tr>
+        <tr><td><strong>Branch Manager</strong></td><td>Signs off routine deposit closure limits within personal + Category C policy thresholds via <code>signOffClosureLimit</code> (never replaces the independent ledger Checker).</td></tr>
+        <tr><td><strong>Independent Checker</strong></td><td>Approves FD Company Policies, publishes FD schemes, approves FD applications, verifies matched bank credits/debits, posts liability journals, and releases final bank payouts.</td></tr>
+        <tr><td><strong>Accountant / Auditor</strong></td><td>Reconciles accrual runs, compensating accrual corrections (<code>NIDHI-15</code>), withholding credits, FD/RD Deposit Ledger, matured/unclaimed payables, and Trial Balance.</td></tr>
+        <tr><td><strong>Member (Self-Service)</strong></td><td>Read-only view of own FD certificates, maturity schedule, and recorded transactions on <code>/nidhi/member</code>.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-5"><h2><span class="section-num">5</span>Required Permissions &amp; Tenant Feature Gates</h2>
+      <div class="table-wrap"><table><thead><tr><th>Control / Flag</th><th>Default</th><th>Effect</th></tr></thead><tbody>
+        <tr><td><code>nidhi_company_product_policies</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Requires an active branch FD policy at <code>/company-policies</code> before publishing any new FD scheme (<code>NIDHI-52I/J</code>).</td></tr>
+        <tr><td><code>nidhi_fd_v2_verified_closure_overrides</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Allows FD closure Checker to bind a custom chart to all 3 verified scalar exceptions + slab exception (<code>NIDHI-52F</code>).</td></tr>
+        <tr><td><code>nidhi_v2_death_claim</code> / <code>extended</code> / <code>exceptional</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Opt-in verified nominee, joint survivor/legal heir, and multi-payee death claim workflows (<code>NIDHI-51O/Q/T</code>).</td></tr>
+        <tr><td><code>nidhi_v2_multi_beneficiary_withholding</code> / <code>legacy_tax_reconciliation</code> / <code>claim_tax_reallocation</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Opt-in PAN tax-year reconciliation, multi-beneficiary TDS, and immutable tax attribution (<code>NIDHI-51U/V/W/X</code>).</td></tr>
+        <tr><td><code>NIDHI_INTERNAL_PRODUCTS_BRANCH</code></td><td><span class="v2-pill v2-pill-warn">Local Sandbox Only</span></td><td>Server env var restricted to loopback dev/test sandbox for internal training slab execution (<code>NIDHI-52G/H</code>). Hard-blocked in production.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-6"><h2><span class="section-num">6</span>Prerequisites</h2>
+      <ol class="step-list">
+        <li>Phase 1 complete: Legal Entity, archived non-synthetic statutory source bundle (<code>D07</code>, <code>D09</code>, <code>D10</code>), CA-certified NOF (20× deposit ceiling headroom), and Rule 14 (10% reserve) verified.</li>
+        <li>Phase 2 complete: Active branch, house bank account + GL mapping, open accounting period, and distinct Maker / Management / Checker / CS / CA grants.</li>
+        <li>Phase 3 complete: Effective external rate cap evidence (missing/expired source flags unresolved deposit limits under <code>NIDHI-4A</code>), approved deposit limits, tax/TDS opinion, disclosure templates, and Closure Policy revision.</li>
+        <li>If <code>nidhi_company_product_policies=1</code>: Active FD revision approved in <code>/company-policies</code> (max annual rate &amp; contractual min/max term — note: minimum contractual term is distinct from premature lock-in).</li>
+        <li>Eligible active member with verified KYC, qualifying equity shares (Rule 8(4) snapshot taken at initial FD funding!), and verified nominee record.</li>
+      </ol>
+    </section>
+
+    <section class="guide-section" id="sec-7"><h2><span class="section-num">7</span>Navigation Path</h2>
+      <p><strong>Company Policy Manager:</strong> <code>/company-policies</code> (linked from Phase 3) · <strong>Overrides &amp; Certification Guide:</strong> <code>/nidhi/app/compliance?tab=statutoryOverrides</code> &amp; <code>?tab=certificationGuide</code> · <strong>Phase 3 Closure Policy:</strong> <code>/nidhi/app/company/setup?phase=3</code> · <strong>FD Schemes &amp; Accounts:</strong> <code>/nidhi/app/deposits</code> (Schemes, Open Deposit, Accounts, Closures, Payouts).</p>
+    </section>
+
+    <section class="guide-section" id="sec-8"><h2><span class="section-num">8</span>Step-by-Step End-to-End Instructions</h2>
+      <ol class="step-list">
+        <li><strong>Configure Statutory Overrides (Only if deviating from Rule 13(6)):</strong> Open <code>Compliance → Statutory Overrides</code> and submit the 4 linked rules (<code>RULE_13_6_MIN_LOCK_IN</code>, <code>RULE_13_6_ZERO_INTEREST_PERIOD</code>, <code>RULE_13_6_RATE_REDUCTION</code>, <code>RULE_13_6_PRECLOSURE_SLAB_CHART</code>). Complete CS/Legal + CA review (inline PDF uploader auto-fills checksum), Management Authority Board resolution approval, and independent Checker activation.</li>
+        <li><strong>Set Company Policy FD Ceiling:</strong> Open <code>/company-policies</code> → <em>New Policy Revision</em> → Product <code>FD</code>, enter maximum annual rate (e.g., <code>10.25%</code>) and contractual term envelope (e.g., <code>12–12m</code>). Route Maker → Management Authority endorse → Checker approve (reuses verified <code>D07·D09·D10</code> clauses locally).</li>
+        <li><strong>Approve Phase 3 Closure Policy Revision:</strong> In <code>/nidhi/app/company/setup?phase=3</code>, align closure policy with Rule 13(6) default — or bind verified overrides if legally authorized — and approve with Checker. Client-side conflict detection (<code>closureConflicts.ts</code>) warns immediately on any Rule 13(6) deviation.</li>
+        <li><strong>Build &amp; Preview FD Scheme:</strong> Open <code>/nidhi/app/deposits?tab=schemes</code> → <em>New Deposit Scheme</em> (<code>DepositSchemeEditorModal</code>). Select calculation engine (<code>DEPOSIT_V2</code> or V1), exact rate, contractual tenure bounds, payout frequency, and closure mode (<code>STATUTORY_RULE_13_6</code> or <code>CLIENT_CUSTOM_SLAB</code>). Click <strong>Preview internal slabs</strong> (<code>previewInternalFd</code>) to verify exact Actual/365 sample outputs before submitting. To modify a submitted/approved scheme, click <strong>Clone as new draft</strong> (original stays immutable).</li>
+        <li><strong>Checker Publishes Scheme:</strong> Independent Checker opens Schemes Review, verifies alignment against active Company Policy ceiling, external rate cap, closure revision, and overrides, and approves to publish.</li>
+        <li><strong>Open &amp; Fund FD Account (Matched Bank Credit Only):</strong> Open <em>Deposit Wizard</em>, select KYC-verified member, approved FD scheme, principal, tenure, payout cadence, and nominee. Server computes quote + hash + gross maturity payout. Submit application; Checker approves (records zero balance until funded). Fund strictly via verified matched bank credit line (cash FD opening is <strong>blocked</strong> under the channel matrix!). Funding captures the immutable Rule 8(4) share-restriction snapshot.</li>
+        <li><strong>Ongoing Accrual &amp; Periodic Payouts:</strong> Daily accrual runs in 100-account keyset pages (<code>NIDHI-51Y</code>) posting <code>Dr Deposit Interest Expense / Cr Interest Payable</code>. Periodic payouts bind effective PAN/tax-year withholding policy and verified beneficiary bank account. Any backdated receipt/reversal affecting already-accrued principal requires a compensating accrual correction first (<code>NIDHI-15</code>).</li>
+        <li><strong>Maturity, Renewal, or Two-Stage Premature Closure (<code>NIDHI-52C/D</code>):</strong>
+          <ul>
+            <li><em>Maturity / Renewal:</em> Transfers principal + unpaid interest payable into Matured Payable, then pays out once against an exact matched bank debit (or rolls over via approved renewal).</li>
+            <li><em>Premature Closure — Stage 1 (Liability):</em> Maker quotes early exit (server checks <code>resolveClosureRules()</code>, lien exclusion, prior paid interest recovery, withholding, and approval limit). If over Branch Manager limit, Management signs off via <code>signOffClosureLimit</code>; independent Checker posts the balanced settlement-payable liability journal.</li>
+            <li><em>Premature Closure — Stage 2 (Bank Payout):</em> Separate approval + unmatched bank debit matching the exact settlement reference, amount, and posting date marks the FD <code>PAID</code> &amp; <code>CLOSED</code>.</li>
+          </ul>
+        </li>
+      </ol>
+    </section>
+
+    <section class="guide-section" id="sec-9"><h2><span class="section-num">9</span>Actual Application Screenshots (Baseline + Live V2 E2E)</h2>
+      <p>Verified live captures from the 26-step Playwright CLI run (isolated disposable schema <code>nidhi_sandbox_e2e_pwcli_ops</code>) testing the complete 4-override <code>3.00%</code> custom slab path, Company Policy Manager, FD opening, premature closure, and matched bank settlement.</p>
+      <div class="shot-grid">
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>New RULE_13_6_PRECLOSURE_SLAB_CHART Override</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-01-override-new-modal.png" data-orig="../../screenshots/v2-upgrade/v2-01-override-new-modal.png" data-annot="../../screenshots/v2-upgrade/v2-01-override-new-modal.png" data-current="annot" data-zoomable data-title="New RULE_13_6_PRECLOSURE_SLAB_CHART Override" data-caption="4-band custom slab chart (3.00% / 5.25% / 7.75% / 8.50%, FINAL_ANNUAL_PCT, INCLUSIVE_LOWER_FIRST)." alt="New RULE_13_6_PRECLOSURE_SLAB_CHART Override" loading="lazy" />
+    <figcaption class="shot-caption">4-band custom slab chart (3.00% / 5.25% / 7.75% / 8.50%, FINAL_ANNUAL_PCT, INCLUSIVE_LOWER_FIRST). <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>All 4 FD Overrides ACTIVE &amp; Verified</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-02-override-active-verified.png" data-orig="../../screenshots/v2-upgrade/v2-02-override-active-verified.png" data-annot="../../screenshots/v2-upgrade/v2-02-override-active-verified.png" data-current="annot" data-zoomable data-title="All 4 FD Overrides ACTIVE &amp; Verified" data-caption="1m lock-in, 1m zero-interest, 1% penalty, and 3.00% slab chart active after CS + CA + Mgmt + Checker." alt="All 4 FD Overrides ACTIVE &amp; Verified" loading="lazy" />
+    <figcaption class="shot-caption">1m lock-in, 1m zero-interest, 1% penalty, and 3.00% slab chart active after CS + CA + Mgmt + Checker. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Company Policy Manager — FD Ceiling Modal</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-03-company-policy-fd-modal.png" data-orig="../../screenshots/v2-upgrade/v2-03-company-policy-fd-modal.png" data-annot="../../screenshots/v2-upgrade/v2-03-company-policy-fd-modal.png" data-current="annot" data-zoomable data-title="Company Policy Manager — FD Ceiling Modal" data-caption="Max 10.25% p.a., 12–12m contractual term (distinct from 1m premature lock-in)." alt="Company Policy Manager — FD Ceiling Modal" loading="lazy" />
+    <figcaption class="shot-caption">Max 10.25% p.a., 12–12m contractual term (distinct from 1m premature lock-in). <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Company Policies Active (FD · RD · Loan)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-04-company-policy-all-active.png" data-orig="../../screenshots/v2-upgrade/v2-04-company-policy-all-active.png" data-annot="../../screenshots/v2-upgrade/v2-04-company-policy-all-active.png" data-current="annot" data-zoomable data-title="Company Policies Active (FD · RD · Loan)" data-caption="Maker → Management Authority → Checker with locally reused verified clauses D07·D09·D10 and E06." alt="Company Policies Active (FD · RD · Loan)" loading="lazy" />
+    <figcaption class="shot-caption">Maker → Management Authority → Checker with locally reused verified clauses D07·D09·D10 and E06. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Phase 3 Closure Policy (4-Override Linked)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-05-phase3-closure-policy-active.png" data-orig="../../screenshots/v2-upgrade/v2-05-phase3-closure-policy-active.png" data-annot="../../screenshots/v2-upgrade/v2-05-phase3-closure-policy-active.png" data-current="annot" data-zoomable data-title="Phase 3 Closure Policy (4-Override Linked)" data-caption="Approved closure revision bound to all four verified Rule 13(6) overrides." alt="Phase 3 Closure Policy (4-Override Linked)" loading="lazy" />
+    <figcaption class="shot-caption">Approved closure revision bound to all four verified Rule 13(6) overrides. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD 12M 10.25% Scheme Editor (Client Custom Slab)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-06-fd-scheme-editor-slabs.png" data-orig="../../screenshots/v2-upgrade/v2-06-fd-scheme-editor-slabs.png" data-annot="../../screenshots/v2-upgrade/v2-06-fd-scheme-editor-slabs.png" data-current="annot" data-zoomable data-title="FD 12M 10.25% Scheme Editor (Client Custom Slab)" data-caption="V2 half-open bands [1,3)=3.00%, [3,6)=5.25%, [6,9)=7.75%, [9,12)=8.50%." alt="FD 12M 10.25% Scheme Editor (Client Custom Slab)" loading="lazy" />
+    <figcaption class="shot-caption">V2 half-open bands [1,3)=3.00%, [3,6)=5.25%, [6,9)=7.75%, [9,12)=8.50%. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Read-Only Slab Preview (previewInternalFd)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-07-fd-scheme-internal-preview.png" data-orig="../../screenshots/v2-upgrade/v2-07-fd-scheme-internal-preview.png" data-annot="../../screenshots/v2-upgrade/v2-07-fd-scheme-internal-preview.png" data-current="annot" data-zoomable data-title="Read-Only Slab Preview (previewInternalFd)" data-caption="Server-computed Actual/365 sample outputs across all 4 custom bands prior to submission." alt="Read-Only Slab Preview (previewInternalFd)" loading="lazy" />
+    <figcaption class="shot-caption">Server-computed Actual/365 sample outputs across all 4 custom bands prior to submission. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD Scheme Approved &amp; Published</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-08-fd-scheme-published.png" data-orig="../../screenshots/v2-upgrade/v2-08-fd-scheme-published.png" data-annot="../../screenshots/v2-upgrade/v2-08-fd-scheme-published.png" data-current="annot" data-zoomable data-title="FD Scheme Approved &amp; Published" data-caption="Validated against active FD Company Policy ceiling and all 4 statutory overrides." alt="FD Scheme Approved &amp; Published" loading="lazy" />
+    <figcaption class="shot-caption">Validated against active FD Company Policy ceiling and all 4 statutory overrides. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD Active &amp; RD Funding Pending</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-orig="../../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-annot="../../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-current="annot" data-zoomable data-title="FD Active &amp; RD Funding Pending" data-caption="FD-202611-C2E4145D (₹10,000 @ 10.25%) Active alongside RD-202606-5F266F6E with unclipped status badges." alt="FD Active &amp; RD Funding Pending" loading="lazy" />
+    <figcaption class="shot-caption">FD-202611-C2E4145D (₹10,000 @ 10.25%) Active alongside RD-202606-5F266F6E with unclipped status badges. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD Premature Closure Quote (3.00% Override)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-11-fd-preclosure-quote-3pct.png" data-orig="../../screenshots/v2-upgrade/v2-11-fd-preclosure-quote-3pct.png" data-annot="../../screenshots/v2-upgrade/v2-11-fd-preclosure-quote-3pct.png" data-current="annot" data-zoomable data-title="FD Premature Closure Quote (3.00% Override)" data-caption="45 days (1 completed month): eligibleRate = 3.000000%, grossEarned = ₹36.99, netPayable = ₹10,036.99." alt="FD Premature Closure Quote (3.00% Override)" loading="lazy" />
+    <figcaption class="shot-caption">45 days (1 completed month): eligibleRate = 3.000000%, grossEarned = ₹36.99, netPayable = ₹10,036.99. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD Preclosure PAID &amp; Closed (Bank Matched)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-12-fd-payout-paid.png" data-orig="../../screenshots/v2-upgrade/v2-12-fd-payout-paid.png" data-annot="../../screenshots/v2-upgrade/v2-12-fd-payout-paid.png" data-current="annot" data-zoomable data-title="FD Preclosure PAID &amp; Closed (Bank Matched)" data-caption="Settled PAID against exact matched bank debit settle-pay-cmy4l0lqq001cfpyipsuzfa2g." alt="FD Preclosure PAID &amp; Closed (Bank Matched)" loading="lazy" />
+    <figcaption class="shot-caption">Settled PAID against exact matched bank debit settle-pay-cmy4l0lqq001cfpyipsuzfa2g. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Active FD 360° Overview &amp; Timeline</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span><button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button></span>
+    </div>
+    <img src="../../screenshots/annotated/38a-fd-active-overview-part1.png" data-orig="../../screenshots/original/38a-fd-active-overview-part1.png" data-annot="../../screenshots/annotated/38a-fd-active-overview-part1.png" data-current="annot" data-zoomable data-title="Active FD 360° Overview &amp; Timeline" data-caption="5-stage FD lifecycle, posted principal, maturity date, and printable FD certificate." alt="Active FD 360° Overview &amp; Timeline" loading="lazy" />
+    <figcaption class="shot-caption">5-stage FD lifecycle, posted principal, maturity date, and printable FD certificate. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+      </div>
+    </section>
+
+    <section class="guide-section" id="sec-10"><h2><span class="section-num">10</span>Field-by-Field Explanation (11-Column Reference)</h2>
+      <div class="table-wrap"><table><thead><tr><th>Field Name</th><th>Description</th><th>Mandatory / Optional</th><th>Data Type</th><th>Accepted Values</th><th>Default Value</th><th>Validation Rules</th><th>Example Value</th><th>Editable?</th><th>Role Restrictions</th><th>Financial Impact</th></tr></thead><tbody>
+        <tr><td>Calculation Engine</td><td>Selects V1 vs V2 math &amp; hash domain</td><td>Mandatory</td><td>Dropdown</td><td><code>SIMPLE_ACTUAL_365</code>, <code>COMPOUND_QUARTERLY_ACTUAL_365</code>, <code>DEPOSIT_V2</code></td><td>Scheme default</td><td>Immutable after submit</td><td><code>DEPOSIT_V2</code></td><td>Draft / Clone</td><td>Maker</td><td>Controls accrual &amp; maturity basis</td></tr>
+        <tr><td>Closure Rate Policy Mode</td><td>Default Rule 13(6) vs custom slab chart</td><td>Mandatory</td><td>Dropdown</td><td><code>STATUTORY_RULE_13_6</code>, <code>CLIENT_CUSTOM_SLAB</code></td><td><code>STATUTORY_RULE_13_6</code></td><td>Custom chart needs 4 verified overrides (or local training flag)</td><td><code>CLIENT_CUSTOM_SLAB</code></td><td>Draft / Clone</td><td>Maker</td><td>Sets early-exit interest</td></tr>
+        <tr><td>Slab Chart JSON / Rows</td><td>Non-overlapping final annual % p.a. bands</td><td>Conditional</td><td>Structured array</td><td>1–40 slabs, 0–100% p.a.</td><td>Empty</td><td>No interior overlap; V2 half-open <code>[a,b)</code>; no double penalty subtraction</td><td><code>1–2: 3.00%</code></td><td>Draft / Clone</td><td>Maker</td><td>Determines preclosure rate</td></tr>
+        <tr><td>Member &amp; Nominee</td><td>Eligible investor &amp; death-claim beneficiary</td><td>Mandatory</td><td>Selector</td><td>Active KYC + share-eligible</td><td>None</td><td>Checks NOF 20× cap &amp; nominee proof</td><td>Arun Kumar / Priya</td><td>Wizard</td><td>Maker/Checker</td><td>Certificate &amp; claim target</td></tr>
+        <tr><td>Principal Amount (₹)</td><td>Lump-sum deposit</td><td>Mandatory</td><td>Decimal INR</td><td>Within scheme min/max</td><td>Blank</td><td>Cannot exceed 20× NOF headroom</td><td><code>₹10,000.00</code></td><td>Wizard</td><td>Maker/Checker</td><td>FD liability principal</td></tr>
+        <tr><td>Contractual Tenure (m)</td><td>Contract duration (distinct from lock-in!)</td><td>Mandatory</td><td>Integer</td><td>Within Company Policy &amp; scheme bounds</td><td>Blank</td><td>Must cover all custom slab bands</td><td><code>12</code></td><td>Wizard</td><td>Maker/Checker</td><td>Maturity date</td></tr>
+        <tr><td>Payout Frequency</td><td>Interest timing</td><td>Mandatory</td><td>Dropdown</td><td>Cumulative / Monthly / Quarterly*</td><td>Per scheme</td><td>Confirm monthly vs maturity before publish</td><td>At Maturity</td><td>Wizard</td><td>Maker</td><td>Sets payout &amp; TDS events</td></tr>
+        <tr><td>Bank Credit / Debit Ref</td><td>Single-use exact statement match ref</td><td>Mandatory (Fund / Payout)</td><td>Text / Picker</td><td>Unmatched bank line ref</td><td>None</td><td>Exact account, branch, dir, date, amount</td><td><code>utr-fd-fund-001</code></td><td>Post modal</td><td>Checker</td><td>Prevents double posting</td></tr>
+        <tr><td>Closure Reason &amp; Limit Sign-Off</td><td>Early-exit justification &amp; limit approval</td><td>Conditional</td><td>Text + Signature</td><td><code>signOffClosureLimit</code> if over BM limit</td><td>Blank</td><td>Distinct from ledger Checker</td><td>Medical emergency</td><td>Closure modal</td><td>Maker / BM / Mgmt</td><td>Audit &amp; payout gate</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-11"><h2><span class="section-num">11</span>Mandatory &amp; Optional Fields</h2>
+      <p>Calculation engine, Company Policy ceiling (when enabled), approved closure policy mode, verified member, nominee, principal, contractual tenure, payout frequency, and matched bank reference (for funding &amp; payout) are mandatory. Optional controls apply only to death claims, tax-reconciliation links, and FD-lien pledges.</p>
+    </section>
+
+    <section class="guide-section" id="sec-12"><h2><span class="section-num">12</span>Validation Rules</h2>
+      <ul>
+        <li><strong>Rule 13(6) Default Floor:</strong> Lock-in &lt; 3m blocked; 3–6m returns principal at 0% interest; &gt;6m pays elapsed slab − 2.00% penalty.</li>
+        <li><strong>4-Override Verification:</strong> <code>RULE_13_6_PRECLOSURE_SLAB_CHART</code> allows touching edges under <code>INCLUSIVE_LOWER_FIRST</code> (month 3 → band 1–3) and rejects interior overlaps (<code>NIDHI_CLOSURE_SLAB_OVERLAP</code>), inverted ranges, or rates &gt; 100%. Any <code>COMPANY_EXCEPTION</code> stays <code>NON_COMPLIANT_DEVIATION</code> and blocks live settlement.</li>
+        <li><strong>External Rate Gate (<code>NIDHI-4A</code>):</strong> Missing or expired external rate-cap source flags unresolved deposit limits and blocks V2 publication.</li>
+        <li><strong>Immutable Submitted Schemes:</strong> Only <code>DRAFT</code> and <code>RETURNED</code> versions save in place; submitted/approved versions must use <strong>Clone as new draft</strong>.</li>
+        <li><strong>FD Cash Block &amp; Lien Guard:</strong> Cash FD opening is <strong>blocked</strong>. Active lien (<code>FD_LIEN</code>) blocks withdrawal and premature closure; maturity under lien requires authorized loan release first (no automatic setoff!).</li>
+      </ul>
+    </section>
+
+    <section class="guide-section" id="sec-13"><h2><span class="section-num">13</span>Business Rules &amp; Custom Slab Boundary Mapping</h2>
+      <p>The table below shows the exact mapping between <strong>V2 half-open intervals <code>[from, to)</code></strong> and <strong><code>INCLUSIVE_LOWER_FIRST</code> exception intervals</strong> (e.g., E2E override <code>OVR-SLAB-PWCLI-01</code> — final annual % p.a. already includes any reduction, so penalty is <strong>never</strong> subtracted a second time!):</p>
+      <div class="table-wrap"><table><thead><tr><th>Completed Months</th><th>V2 Half-Open Range</th><th>Inclusive Exception Range</th><th>Sample Override Rate (E2E)</th><th>Client 10.25% Reference Rate</th><th>Ordinary Rate if −1%</th></tr></thead><tbody>
+        <tr><td>0</td><td>Locked</td><td>None</td><td>Blocked</td><td>Blocked</td><td>—</td></tr>
+        <tr><td>1, 2</td><td><code>[1, 3)</code></td><td>1–2 months</td><td><strong>3.00% p.a.</strong></td><td>2.55% p.a.</td><td>3.55% / 4.00%</td></tr>
+        <tr><td>3, 4, 5</td><td><code>[3, 6)</code></td><td>3–5 months</td><td><strong>5.25% p.a.</strong></td><td>5.10% p.a.</td><td>6.10% / 6.25%</td></tr>
+        <tr><td>6, 7, 8</td><td><code>[6, 9)</code></td><td>6–8 months</td><td><strong>7.75% p.a.</strong></td><td>7.65% p.a.</td><td>8.65% / 8.75%</td></tr>
+        <tr><td>9, 10, 11</td><td><code>[9, 12)</code></td><td>9–11 months</td><td><strong>8.50% p.a.</strong></td><td>8.25% p.a.</td><td>9.25% / 9.50%</td></tr>
+        <tr><td>12</td><td>Maturity</td><td>None</td><td>10.25% p.a.</td><td>10.25% p.a.</td><td>—</td></tr>
+      </tbody></table></div>
+      <p class="v2-table-note"><strong>FD-Lien Principle (No Automatic Setoff):</strong> For a ₹1,00,000 FD securing a ₹70,000 loan, funding the loan leaves FD principal untouched at ₹1,00,000.00. Loan maturity must fall on or before the FD maturity date unless explicitly renewed under approved policy.</p>
+      <p class="v2-table-note"><strong>Monthly Payout Residual:</strong> ₹1,00,000 @ 10.25% = 11 × ₹854.17 + ₹854.13 = ₹10,250.00 exact.</p>
+    </section>
+
+    <section class="guide-section" id="sec-14"><h2><span class="section-num">14</span>Approval Requirements</h2>
+      <p>Every FD lifecycle mutation enforces strict Maker ≠ Checker segregation. Over-limit closures additionally require Branch Manager or Authorized Management <code>signOffClosureLimit</code> before Checker approval (distinct identity). Custom slab overrides require <strong>Maker → CS/Legal + CA → Authorized Management → Checker</strong>. Production manual-bank execution requires a time-limited, dual-signed Ed25519 branch release manifest (<code>NIDHI-52K/L</code>).</p>
+    </section>
+
+    <section class="guide-section" id="sec-15"><h2><span class="section-num">15</span>Financial Impact &amp; Double-Entry Journals</h2>
+      <div class="table-wrap"><table><thead><tr><th>FD Event</th><th>Debit (Dr)</th><th>Credit (Cr)</th><th>Rule / Notes</th></tr></thead><tbody>
+        <tr><td>FD Opening / Funding (Bank Only)</td><td>Verified House Bank</td><td>FD Liability</td><td>Cash opening blocked; Rule 8(4) snapshot captured</td></tr>
+        <tr><td>Daily Interest Accrual (<code>NIDHI-51Y</code>)</td><td>Deposit Interest Expense</td><td>Interest Payable</td><td>100-account keyset pages; idempotent per cutoff date</td></tr>
+        <tr><td>Accrual Correction (<code>NIDHI-15</code>)</td><td>Interest Expense / Payable delta</td><td>Interest Payable / Expense delta</td><td>Immutable child correction + revision; never mutates history</td></tr>
+        <tr><td>Maturity Transfer (No Tax)</td><td>FD Liability + Unpaid Interest Payable</td><td>Matured Payable</td><td>Example: ₹1,00,000 + ₹8,000 → ₹1,08,000</td></tr>
+        <tr><td>Maturity / Preclosure Payout (Stage 2)</td><td>Matured / Settlement Payable</td><td>Verified House Bank</td><td>Single matched bank debit (exact ref, date, amount)</td></tr>
+        <tr><td>Tax Withholding (When Policy Applies)</td><td>Interest / Settlement Payable</td><td>TDS Payable</td><td>Aggregated per PAN &amp; accounting year; deducted once</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-16"><h2><span class="section-num">16</span>Expected Outcome</h2>
+      <p>Active FD certificate issued with immutable contract hash, daily accrual matches actual funding &amp; terms, FD/RD Deposit Ledger balances cleanly to GL control accounts, and premature/maturity settlements reconcile to a single bank debit line (Trial Balance difference ₹0.00).</p>
+    </section>
+
+    <section class="guide-section" id="sec-17"><h2><span class="section-num">17</span>Status Changes &amp; FD V2 Lifecycle Diagram</h2>
+      <div class="v2-svg-wrap" role="img" aria-label="FD V2 End-to-End Lifecycle Diagram">
+        <svg viewBox="0 0 880 210" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="fdArr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" class="v2-svg-arrow-head"/></marker></defs>
+          <rect x="10" y="20" width="150" height="58" rx="10" class="v2-svg-node-primary"/>
+          <text x="85" y="44" text-anchor="middle" class="v2-svg-title">1. Policy &amp; Overrides</text>
+          <text x="85" y="61" text-anchor="middle" class="v2-svg-sub">/company-policies + P3</text>
+          <rect x="190" y="20" width="150" height="58" rx="10" class="v2-svg-node"/>
+          <text x="265" y="44" text-anchor="middle" class="v2-svg-title">2. Scheme Draft/Clone</text>
+          <text x="265" y="61" text-anchor="middle" class="v2-svg-sub">previewInternalFd → Publish</text>
+          <rect x="370" y="20" width="150" height="58" rx="10" class="v2-svg-node"/>
+          <text x="445" y="44" text-anchor="middle" class="v2-svg-title">3. Open &amp; Bank Fund</text>
+          <text x="445" y="61" text-anchor="middle" class="v2-svg-sub">Matched Credit · Rule 8(4)</text>
+          <rect x="550" y="20" width="150" height="58" rx="10" class="v2-svg-node-ok"/>
+          <text x="625" y="44" text-anchor="middle" class="v2-svg-title">4. ACTIVE &amp; Accrue</text>
+          <text x="625" y="61" text-anchor="middle" class="v2-svg-sub">Daily Keyset · Payout/TDS</text>
+          <rect x="730" y="20" width="140" height="58" rx="10" class="v2-svg-node-warn"/>
+          <text x="800" y="44" text-anchor="middle" class="v2-svg-title">5. Quote Exit</text>
+          <text x="800" y="61" text-anchor="middle" class="v2-svg-sub">Rule 13(6) / 4 Overrides</text>
+          <line x1="160" y1="49" x2="188" y2="49" class="v2-svg-arrow" marker-end="url(#fdArr)"/>
+          <line x1="340" y1="49" x2="368" y2="49" class="v2-svg-arrow" marker-end="url(#fdArr)"/>
+          <line x1="520" y1="49" x2="548" y2="49" class="v2-svg-arrow" marker-end="url(#fdArr)"/>
+          <line x1="700" y1="49" x2="728" y2="49" class="v2-svg-arrow" marker-end="url(#fdArr)"/>
+          <rect x="280" y="128" width="190" height="58" rx="10" class="v2-svg-node-warn"/>
+          <text x="375" y="152" text-anchor="middle" class="v2-svg-title">Stage 1: Liability Journal</text>
+          <text x="375" y="169" text-anchor="middle" class="v2-svg-sub">BM/Mgmt Limit Sign-Off + Checker</text>
+          <rect x="520" y="128" width="190" height="58" rx="10" class="v2-svg-node-ok"/>
+          <text x="615" y="152" text-anchor="middle" class="v2-svg-title">Stage 2: Bank Payout (PAID)</text>
+          <text x="615" y="169" text-anchor="middle" class="v2-svg-sub">Exact Matched Debit · CLOSED</text>
+          <rect x="50" y="128" width="180" height="58" rx="10" class="v2-svg-node-danger"/>
+          <text x="140" y="152" text-anchor="middle" class="v2-svg-title">Blocked / Lien / Hold</text>
+          <text x="140" y="169" text-anchor="middle" class="v2-svg-sub">NON_COMPLIANT · FD_LIEN · &lt;3m</text>
+          <path d="M800,78 L800,104 L375,104 L375,126" class="v2-svg-arrow" marker-end="url(#fdArr)"/>
+          <line x1="470" y1="157" x2="518" y2="157" class="v2-svg-arrow" marker-end="url(#fdArr)"/>
+          <path d="M625,78 L625,104 L140,104 L140,126" class="v2-svg-arrow" marker-end="url(#fdArr)"/>
+        </svg>
+      </div>
+      <div class="callout callout-info"><span class="callout-title">Lifecycle Transitions</span>Draft → Submitted → Approved (Funding Pending) → Active (Optional: Pledged FD_LIEN) → Matured / Renewal Requested / Premature Quote → Liability Posted → <strong>PAID / CLOSED</strong> (or Unclaimed / Death Claim flow).</div>
+    </section>
+
+    <section class="guide-section" id="sec-18"><h2><span class="section-num">18</span>Generated Documents</h2>
+      <p>Fixed Deposit Certificate (watermarked in sandbox), Maturity &amp; Payout Quote Sheet, Two-Stage Closure Settlement Statement, Withholding / PAN Tax-Year Credit Trace, Rule 8(4) Share Restriction Snapshot, and enriched <code>FD_RD_DEPOSIT_LEDGER</code> report.</p>
+    </section>
+
+    <section class="guide-section" id="sec-19"><h2><span class="section-num">19</span>Common Mistakes</h2>
+      <div class="callout callout-warning"><span class="callout-title">Watch Out For</span>
+        Setting a 12–36 month scheme when your custom slab chart only covers months 1–12 (uncovered months fail validation); subtracting penalty twice on a <code>FINAL_ANNUAL_PCT</code> chart; trying to edit a submitted scheme directly instead of cloning; attempting cash FD opening; confusing local training mode (<code>NIDHI_INTERNAL_PRODUCTS_BRANCH</code>) with legal production eligibility.
+      </div>
+    </section>
+
+    <section class="guide-section" id="sec-20"><h2><span class="section-num">20</span>Error Handling &amp; Recovery</h2>
+      <div class="table-wrap"><table><thead><tr><th>Error Code</th><th>Cause</th><th>Safe Action</th></tr></thead><tbody>
+        <tr><td><code>NIDHI_CLOSURE_SLAB_OVERLAP</code></td><td>Interior overlap in custom slab chart</td><td>Align non-overlapping bands (touching edges OK on <code>INCLUSIVE_LOWER_FIRST</code>)</td></tr>
+        <tr><td><code>NIDHI_CLOSURE_SLAB_RATE_INVALID</code></td><td>Negative rate or &gt; 100% p.a.</td><td>Enter valid 0–100% decimal up to 6 places</td></tr>
+        <tr><td><code>NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE</code></td><td><code>COMPANY_EXCEPTION</code>, expired, or revoked override</td><td>Use Rule 13(6) default or verify statutory exemption with CS/CA</td></tr>
+        <tr><td><code>NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED</code></td><td>Reference/amount/date mismatch on bank line</td><td>Select the exact unmatched bank statement line reference</td></tr>
+        <tr><td><code>NIDHI_SHARE_TRANSFER_BASELINE_MISSING</code></td><td>No verified Rule 8(4) activation snapshot</td><td>Resolve missing baseline before outbound share transfer</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-21"><h2><span class="section-num">21</span>Reversal &amp; Correction Procedure</h2>
+      <p>Approved FDs, accrual events, tax credits, and posted settlements are <strong>immutable</strong>. Backdated corrections affecting accrued principal require a compensating accrual correction (<code>NIDHI-15</code>). Erroneous payouts require an approved linked compensating event — never delete journals or free consumed bank lines for reuse.</p>
+    </section>
+
+    <section class="guide-section" id="sec-22"><h2><span class="section-num">22</span>Frequently Asked Questions</h2>
+      <p><strong>Q: Does <code>previewInternalFd</code> approve my custom slab chart?</strong> A: No — it is strictly a read-only Actual/365 sample calculator with zero regulatory or ledger authority.<br/>
+      <strong>Q: Why does an approved <code>FD-202611-C2E4145D</code> pay ₹36.99 for 45 days on ₹10,000?</strong> A: Under the verified E2E 3.00% slab override: <code>₹10,000 × 3.00% × (45 / 365) = ₹36.99</code> → <code>₹10,036.99</code> net payout.<br/>
+      <strong>Q: Can a pledged FD be automatically adjusted against an overdue loan?</strong> A: No — no automatic setoff; release requires authorized loan closure or reviewed legal settlement.</p>
+    </section>
+
+    <section class="guide-section" id="sec-23"><h2><span class="section-num">23</span>Related Features</h2>
+      <p>Chapter 8 (RD V2) · Chapter 9 (Loan V2 &amp; FD-Lien) · Chapter 14 (Accounting &amp; Bank Reconciliation) · Chapter 15 (Policy Governance &amp; Overrides) · Worked Examples #4–#7, #16, #19 · <a href="../../downloads/production-operations-handbook.html">Production Operations &amp; Manual-Bank Runbook</a>.</p>
+    </section>
+
+    <section class="guide-section" id="sec-24"><h2><span class="section-num">24</span>Next Recommended Activity</h2>
+      <p>Continue to <a href="../recurring-deposits/index.html">Chapter 8 — Recurring Deposit (RD V2) Management</a>.</p>
+    </section>
+  
+        <div class="article-pager"><a class="pager-card" href="../../guides/savings/index.html"><div class="pager-label">← Previous</div><div class="pager-title">Chapter 6 — Savings Account Management</div></a><a class="pager-card v2-pager-right" href="../../guides/recurring-deposits/index.html"><div class="pager-label">Next →</div><div class="pager-title">Chapter 8 — Recurring Deposit (RD V2) Management</div></a></div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#sec-1">1. Feature Name</a></li><li><a href="#sec-2">2. Overview</a></li><li><a href="#sec-3">3. Business Purpose</a></li><li><a href="#sec-4">4. Who Can Use This Feature</a></li><li><a href="#sec-5">5. Required Permissions</a></li><li><a href="#sec-6">6. Prerequisites</a></li><li><a href="#sec-7">7. Navigation Path</a></li><li><a href="#sec-8">8. Step-by-Step Instructions</a></li><li><a href="#sec-9">9. Actual Application Screenshots</a></li><li><a href="#sec-10">10. Field-by-Field Reference</a></li><li><a href="#sec-11">11. Mandatory &amp; Optional Fields</a></li><li><a href="#sec-12">12. Validation Rules</a></li><li><a href="#sec-13">13. Business Rules &amp; V2 Engine</a></li><li><a href="#sec-14">14. Approval Requirements</a></li><li><a href="#sec-15">15. Financial Impact &amp; GL</a></li><li><a href="#sec-16">16. Expected Outcome</a></li><li><a href="#sec-17">17. Status Changes &amp; Diagrams</a></li><li><a href="#sec-18">18. Generated Documents</a></li><li><a href="#sec-19">19. Common Mistakes</a></li><li><a href="#sec-20">20. Error Handling &amp; Recovery</a></li><li><a href="#sec-21">21. Reversal &amp; Correction</a></li><li><a href="#sec-22">22. Frequently Asked Questions</a></li><li><a href="#sec-23">23. Related Features</a></li><li><a href="#sec-24">24. Next Recommended Activity</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../../search-index/search-index.js"></script>
+  <script src="../../assets/js/portal.js"></script>
+</body>
+</html>

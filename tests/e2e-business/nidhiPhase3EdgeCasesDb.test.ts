@@ -161,7 +161,8 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
   const unresolvedRateOv = await getPhase3SetupOverview(makerActor, day, brHo.id);
   const limitsCardNoRate = unresolvedRateOv.readiness.cards.find((c) => c.code === 'P3_LIMITS');
   assert.ok(limitsCardNoRate);
-  assert.notEqual(limitsCardNoRate.status, 'ACTIVE');
+  assert.equal(limitsCardNoRate.status, 'UNRESOLVED');
+  assert.equal(limitsCardNoRate.rateSourceUnresolved, true);
   const draftWhileUnresolved = await saveDepositPolicyRevisionDraft(makerActor, {
     policyVersionId: pv.id,
     effectiveFrom: day,
@@ -170,7 +171,7 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
     minimumRdMonths: 12,
     maximumMonths: 60,
     maximumRate: '11.00',
-    maximumDepositLiability: '500000.00',
+    maximumDepositLiability: '5500000.00',
   });
   assert.equal(draftWhileUnresolved.status, 'DRAFT');
   await assert.rejects(
@@ -184,7 +185,7 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
     tenantId,
   );
 
-  // Active initial limits revision v1: 2026-05-15 .. 2026-06-01 (10% cap, 300k company cap)
+  // Active initial limits revision v1: 2026-05-15 .. 2026-06-01 (10% cap, 300k above the 5m opening FD liability)
   const revV1 = await saveDepositPolicyRevisionDraft(makerActor, {
     policyVersionId: pv.id,
     effectiveFrom: '2026-05-15',
@@ -193,8 +194,8 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
     minimumRdMonths: 12,
     maximumMonths: 60,
     maximumRate: '10.00',
-    maximumDepositLiability: '300000.00',
-    branchAllocations: [{ branchId: brHo.id, allocatedCap: '200000.00' }],
+    maximumDepositLiability: '5300000.00',
+    branchAllocations: [{ branchId: brHo.id, allocatedCap: '3200000.00' }],
     notes: 'Pre-cutover v1',
   });
   await submitDepositPolicyRevision(makerActor, revV1.id);
@@ -209,8 +210,8 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
     minimumRdMonths: 12,
     maximumMonths: 60,
     maximumRate: '11.00',
-    maximumDepositLiability: '500000.00',
-    branchAllocations: [{ branchId: brHo.id, allocatedCap: '300000.00' }],
+    maximumDepositLiability: '5500000.00',
+    branchAllocations: [{ branchId: brHo.id, allocatedCap: '3300000.00' }],
     notes: 'Future June cutover v2',
   });
   await submitDepositPolicyRevision(makerActor, revV2.id);
@@ -223,7 +224,7 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
 
   // On 2026-05-15 (before cutover), v1 remains active
   const beforeCutover = await getPhase3SetupOverview(makerActor, '2026-05-20', brHo.id);
-  assert.match(beforeCutover.readiness.cards.find((c) => c.code === 'P3_LIMITS')!.observed, /Rev v1|Cap INR 300000/);
+  assert.match(beforeCutover.readiness.cards.find((c) => c.code === 'P3_LIMITS')!.observed, /Rev v1|Cap INR 5300000/);
 
   // P3-08-AC08B: Creating overlapping revision (2026-07-01 .. 2030-12-31) WITHOUT superseding SCHEDULED_FUTURE v2 rejects overlap
   // Supersedes v1 instead of v2, overlapping v2's [2026-06-01, 2030-12-31)
@@ -235,7 +236,7 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
     minimumRdMonths: 12,
     maximumMonths: 60,
     maximumRate: '10.50',
-    maximumDepositLiability: '400000.00',
+    maximumDepositLiability: '5400000.00',
     supersedesId: revV1.id,
     notes: 'Unlinked overlap against future v2',
   });
@@ -254,7 +255,7 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
     minimumRdMonths: 12,
     maximumMonths: 60,
     maximumRate: '10.50',
-    maximumDepositLiability: '450000.00',
+    maximumDepositLiability: '5450000.00',
     supersedesId: revV2.id,
     notes: 'Explicitly supersedes v2',
   });
@@ -279,7 +280,7 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
         minimumRdMonths: 12,
         maximumMonths: 60,
         maximumRate: '9.00',
-        maximumDepositLiability: '300000.00',
+        maximumDepositLiability: '5300000.00',
       }),
     /NIDHI_DEPOSIT_POLICY_IMMUTABLE/,
   );
@@ -409,7 +410,7 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
   // P3-08-AC05B: Pending reservation counted once before funding and transitions to CONSUMED (not double-counted!) after funding
   const ovWithRes = await getPhase3SetupOverview(makerActor, '2026-06-01', brHo.id);
   assert.equal(ovWithRes.limits.capacityProjection.pendingReservations, '100000.00');
-  assert.equal(ovWithRes.limits.capacityProjection.countedLiability, '0.00');
+  assert.equal(ovWithRes.limits.capacityProjection.countedLiability, '5000000.00');
   assert.equal(ovWithRes.limits.capacityProjection.availableHeadroom, '400000.00');
 
   await prisma.$transaction((tx) => ensureNidhiSandboxCoaAndPeriodInTx(tx, tenantId, makerActor.appType, new Date('2026-06-01T00:00:00.000Z')));
@@ -421,7 +422,7 @@ test('Phase 3 P3-08 & P3-00: rate-source expiry, pending reservation dedup, futu
 
   const ovAfterFund = await getPhase3SetupOverview(makerActor, '2026-06-01', brHo.id);
   assert.equal(ovAfterFund.limits.capacityProjection.pendingReservations, '0.00');
-  assert.equal(ovAfterFund.limits.capacityProjection.countedLiability, '100000.00');
+  assert.equal(ovAfterFund.limits.capacityProjection.countedLiability, '5100000.00');
   assert.equal(ovAfterFund.limits.capacityProjection.availableHeadroom, '400000.00');
 
   // P3-08-AC09B (part 2): Retired/stale quote cannot reopen old terms without requote
@@ -745,7 +746,7 @@ test('Phase 3 P3-09B: elapsed gap review, prior payout recovery, negative block,
     minimumRdMonths: 12,
     maximumMonths: 60,
     maximumRate: '11.00',
-    maximumDepositLiability: '2000000.00',
+    maximumDepositLiability: '7000000.00',
   });
   await submitDepositPolicyRevision(makerActor, limRev.id);
   await reviewDepositPolicyRevision(checkerActor, { revisionId: limRev.id, action: 'APPROVE', businessDate: day });
@@ -1107,7 +1108,7 @@ test('Phase 3 P3-09C: multi-locale translations, fallback confirmation gate, sta
 
   // Ensure active DepositLimits revision & Scheme
   const limRev = await saveDepositPolicyRevisionDraft(makerActor, {
-    policyVersionId: pv.id, effectiveFrom: '2026-01-01', effectiveTo: '2030-12-31', minimumFdMonths: 6, minimumRdMonths: 12, maximumMonths: 60, maximumRate: '11.00', maximumDepositLiability: '1000000.00',
+    policyVersionId: pv.id, effectiveFrom: '2026-01-01', effectiveTo: '2030-12-31', minimumFdMonths: 6, minimumRdMonths: 12, maximumMonths: 60, maximumRate: '11.00', maximumDepositLiability: '6000000.00',
   });
   await submitDepositPolicyRevision(makerActor, limRev.id);
   await reviewDepositPolicyRevision(checkerActor, { revisionId: limRev.id, action: 'APPROVE', businessDate: day });

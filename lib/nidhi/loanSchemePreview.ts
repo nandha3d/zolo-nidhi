@@ -6,6 +6,7 @@ import { nidhiMoney, nidhiReference } from './approvalIntent';
 import { depositCalendarDay } from './deposits/calculation';
 import { DepositDecimal, depositMonths, depositRate, depositTerms } from './deposits/terms';
 import { calculateNidhiLoanV2Schedule, nidhiLoanCalculationV2Schema, nidhiLoanV2AllocationOrder } from './lendingCalculationV2';
+import { illustrateLoanRateSlabs } from './loanRateSlabs';
 import type { NidhiPolicyActor } from './policyStore';
 import { validateCompanyPolicyAgainstStatutoryBounds } from './regulatory/bundleService';
 import { STARTER_STATUTORY_CLAUSES } from './regulatory/clauseCatalogue';
@@ -32,6 +33,7 @@ export function evaluateLoanSchemeProposal(input: {
   collateralClass: string; companyMaxLtvPct: string; companyMaxTenureMonths: number;
   companyMaxExposure: string; companyMaxSpreadPct: string; highestOfferedDepositRatePct: string | null;
   statutoryMaxSpreadPct?: string;
+  slabRates?: readonly string[];
 }) {
   const diagnostics: string[] = [];
   if (new DepositDecimal(input.maxLtvPct).gt(input.companyMaxLtvPct) ||
@@ -50,7 +52,9 @@ export function evaluateLoanSchemeProposal(input: {
       input.companyMaxSpreadPct,
     ));
   if (!maximumRate) diagnostics.push('NIDHI_LOAN_RATE_EVIDENCE_REQUIRED');
-  else if (new DepositDecimal(input.annualRatePct).gt(maximumRate)) diagnostics.push('NIDHI_STATUTORY_RATE_CAP_EXCEEDED');
+  else if ([input.annualRatePct, ...(input.slabRates ?? [])].some(rate => new DepositDecimal(rate).gt(maximumRate))) {
+    diagnostics.push('NIDHI_STATUTORY_RATE_CAP_EXCEEDED');
+  }
   return { diagnostics, maximumRatePct: maximumRate?.toFixed(6) ?? null };
 }
 
@@ -115,6 +119,7 @@ export function previewCanonicalLoanScheme(actor: NidhiPolicyActor, raw: z.input
     ]);
     const statutoryParameters = lendingRateParameters.safeParse(reviewedRule?.parameters);
     const comparison = evaluateLoanSchemeProposal({
+      slabRates: config.rateSlabs?.policyMode === 'CLIENT_CUSTOM_SLAB' ? config.rateSlabs.tiers.map(t => t.annualRatePct) : undefined,
       annualRatePct: rate, maxLtvPct: row.maxLtvPct.toFixed(6), maxTenureMonths: row.maxTenureMonths,
       maxPrincipal: row.maxPrincipal.toFixed(2), collateralClass: row.collateralClass,
       companyMaxLtvPct: company.maxLtvPct.toFixed(6), companyMaxTenureMonths: company.maxTenureMonths,
@@ -122,7 +127,10 @@ export function previewCanonicalLoanScheme(actor: NidhiPolicyActor, raw: z.input
       highestOfferedDepositRatePct,
       ...(statutoryParameters.success ? { statutoryMaxSpreadPct: statutoryParameters.data.maxSpreadAboveHighestDepositPct } : {}),
     });
-    const diagnostics = [...comparison.diagnostics, 'NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED'];
+    const diagnostics = [
+      ...comparison.diagnostics,
+      ...(config.servicing ? [] : ['NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED']),
+    ];
     if (!company.policyVersion.approval || company.policyVersion.appliesFrom > date || company.policyVersion.appliesUntil <= date) {
       diagnostics.push('NIDHI_LENDING_TERMS_MISMATCH');
     }
@@ -141,15 +149,22 @@ export function previewCanonicalLoanScheme(actor: NidhiPolicyActor, raw: z.input
         maximumRatePct: comparison.maximumRatePct, diagnostics: [...new Set(diagnostics)],
         quoteOnly: true as const, liveExecutionAllowed: false as const };
     }
+    const slabIllustration = config.interestAccrualBasis === 'EQUAL_MONTH' && config.rateSlabs?.policyMode === 'CLIENT_CUSTOM_SLAB'
+      ? illustrateLoanRateSlabs(config.rateSlabs, input.principal, config.rounding)
+      : null;
     const servicing = input.servicing ? simulateNidhiLoanServicing(result, allocationOrder, input.servicing) : null;
     const previewHash = createHash('sha256').update(JSON.stringify({
       domain: 'NIDHI_LOAN_V2_PREVIEW',
       ...scope, schemeVersionId: row.id, lendingTermsId: row.lendingTermsId,
       schemeEvidenceHash: row.evidenceHash, policyVersionId: company.policyVersionId,
-      allocationOrder, regulatoryEvidence, highestOfferedDepositRatePct, result, ...(servicing ? { servicing } : {}),
+      allocationOrder, regulatoryEvidence, highestOfferedDepositRatePct, result,
+      ...(slabIllustration ? { slabIllustration } : {}),
+      ...(servicing ? { servicing } : {}),
     })).digest('hex');
     return { ...result, schemeVersionId: row.id, lendingTermsId: row.lendingTermsId, status: row.status,
-      allocationOrder, previewHash, regulatoryEvidence, ...(servicing ? { servicing } : {}),
+      allocationOrder, previewHash, regulatoryEvidence,
+      ...(slabIllustration ? { slabIllustration } : {}),
+      ...(servicing ? { servicing } : {}),
       maximumRatePct: comparison.maximumRatePct, diagnostics: [...new Set(diagnostics)], liveExecutionAllowed: false as const };
   });
 }

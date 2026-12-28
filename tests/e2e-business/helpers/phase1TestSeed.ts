@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import prisma from '../../../lib/db';
-import { ensureNidhiSandboxCoaAndPeriodInTx } from '../../../lib/nidhi/activation';
+import { buildSandboxLedgerMatrixSummary, ensureNidhiSandboxCoaAndPeriodInTx } from '../../../lib/nidhi/activation';
+import { planNidhiPosting } from '../../../lib/accounting/nidhiPostingPlan';
+import { NIDHI_JOURNAL_SOURCE } from '../../../lib/accounting/postingKeys';
+import { calculateDepositPreview, depositQuoteHash } from '../../../lib/nidhi/deposits/calculation';
+import { depositTerms } from '../../../lib/nidhi/deposits/terms';
 import { NIDHI_APP_TYPE } from '../../../lib/nidhi/edition';
 import { buildVerifiedSourceRegister } from '../../../lib/nidhi/regulatorySourceCatalogue';
 
@@ -16,14 +20,13 @@ export async function seedPhase1MultiBranchBaseline(params: {
   checkerId: string;
   businessDate: string;
   lastWorkingDay: string;
+  openingHoFd?: string;
   sourceRegister?: ReturnType<typeof buildVerifiedSourceRegister>;
 }) {
   const { tenantId, brHoId, brSecondId, makerId, checkerId, businessDate, lastWorkingDay } = params;
   const appType = NIDHI_APP_TYPE;
   const refDt = new Date(`${lastWorkingDay}T00:00:00.000Z`);
   const bizDt = new Date(`${businessDate}T00:00:00.000Z`);
-  const matDt = new Date('2027-10-30T00:00:00.000Z');
-  const matStr = matDt.toISOString().slice(0, 10);
 
   await prisma.$transaction((tx) => ensureNidhiSandboxCoaAndPeriodInTx(tx, tenantId, appType));
 
@@ -180,62 +183,87 @@ export async function seedPhase1MultiBranchBaseline(params: {
     },
   });
 
+  const { matrix, sha256 } = buildSandboxLedgerMatrixSummary();
+  const accounts = await prisma.account.findMany({ where: { tenantId, isActive: true }, select: { id: true, code: true } });
+  function ledgerAccount(key: keyof typeof matrix.accounts) {
+    const id = accounts.find(row => row.code === matrix.accounts[key])?.id;
+    if (!id) throw new Error(`Missing fixture account for ${key}`);
+    return id;
+  }
+  const components = { share_subscription: 'subscription', share_allotment: 'allotment', fd_receipt: 'principal' };
   async function createDecisionJournalEvent(
     branchId: string,
-    kind: string,
+    kind: keyof typeof components,
     subjectRef: string,
     sourceRef: string,
     amountStr: string,
     entryDate: Date,
   ) {
-    const dec = await prisma.nidhiPolicyDecision.create({
-      data: {
-        tenantId,
-        appType,
-        branchId,
-        actorId: makerId,
-        subjectRef,
-        decisionRef: `dec-${sourceRef}-${randomUUID().slice(0, 6)}`,
-        command: kind,
-        inputHash: sha(`${sourceRef}-in`),
-        evaluation: { overall: 'ALLOW' },
-        evaluatedAt: entryDate,
-      },
+    const plan = planNidhiPosting(kind, { [components[kind]]: amountStr });
+    const allocation = plan.allocation.map(row => ({
+      ...row, debitAccountId: ledgerAccount(row.debitKey), creditAccountId: ledgerAccount(row.creditKey),
+    }));
+    return prisma.$transaction(async (tx) => {
+      const dec = await tx.nidhiPolicyDecision.create({
+        data: {
+          tenantId,
+          appType,
+          branchId,
+          actorId: makerId,
+          subjectRef,
+          decisionRef: `dec-${sourceRef}-${randomUUID().slice(0, 6)}`,
+          command: kind,
+          inputHash: sha(`${sourceRef}-in`),
+          evaluation: { overall: 'ALLOW' },
+          evaluatedAt: entryDate,
+        },
+      });
+      const eventId = randomUUID();
+      const draft = await tx.journalEntry.create({
+        data: {
+          tenantId,
+          appType,
+          branchId,
+          entryNo: `JE-${sourceRef.slice(-8)}-${randomUUID().slice(0, 4)}`,
+          entryDate,
+          narration: `Seeded ${kind} (${amountStr})`,
+          status: 'draft',
+          sourceType: NIDHI_JOURNAL_SOURCE,
+          sourceId: eventId,
+          approvedAt: entryDate,
+          approvedById: checkerId,
+          totalDebit: plan.totalDebit,
+          totalCredit: plan.totalCredit,
+          lines: { create: allocation.flatMap((row, index) => [
+            { accountId: row.debitAccountId, debit: row.amount, lineNo: index * 2 + 1 },
+            { accountId: row.creditAccountId, credit: row.amount, lineNo: index * 2 + 2 },
+          ]) },
+          createdById: makerId,
+        },
+      });
+      const je = await tx.journalEntry.update({
+        where: { id: draft.id, tenantId, appType, branchId }, data: { status: 'posted' },
+      });
+      const ev = await tx.nidhiFinancialEvent.create({
+        data: {
+          id: eventId,
+          tenantId,
+          appType,
+          branchId,
+          kind,
+          sourceRef,
+          sequence: 1,
+          subjectRef,
+          businessDate: entryDate,
+          requestHash: sha(`req-${sourceRef}`),
+          matrixHash: sha256,
+          policyDecisionId: dec.id,
+          journalEntryId: je.id,
+          allocation,
+        },
+      });
+      return { dec, je, ev };
     });
-    const je = await prisma.journalEntry.create({
-      data: {
-        tenantId,
-        appType,
-        branchId,
-        entryNo: `JE-${sourceRef.slice(-8)}-${randomUUID().slice(0, 4)}`,
-        entryDate,
-        narration: `Seeded ${kind} (${amountStr})`,
-        status: 'posted',
-        sourceType: 'nidhi',
-        sourceId: sourceRef,
-        totalDebit: amountStr,
-        totalCredit: amountStr,
-        createdById: makerId,
-      },
-    });
-    const ev = await prisma.nidhiFinancialEvent.create({
-      data: {
-        tenantId,
-        appType,
-        branchId,
-        kind,
-        sourceRef,
-        sequence: 1,
-        subjectRef,
-        businessDate: entryDate,
-        requestHash: sha(`req-${sourceRef}`),
-        matrixHash: sha(`mat-${sourceRef}`),
-        policyDecisionId: dec.id,
-        journalEntryId: je.id,
-        allocation: { amount: amountStr },
-      },
-    });
-    return { dec, je, ev };
   }
 
   // Share Allotment (15 shares) + 1 Share Transaction + 2 Journal Entries (share allot + fd ho / second)
@@ -377,9 +405,21 @@ export async function seedPhase1MultiBranchBaseline(params: {
     },
   });
 
-  const fdEvHo = await createDecisionJournalEvent(brHoId, 'fd_receipt', 'fd-ho-1', `fd-ho-${tenantId}`, '3000000.00', refDt);
+  const fdEvHo = await createDecisionJournalEvent(brHoId, 'fd_receipt', 'fd-ho-1', `fd-ho-${tenantId}`, params.openingHoFd ?? '3000000.00', refDt);
   const fdEvSecond = await createDecisionJournalEvent(brSecondId, 'fd_receipt', 'fd-2-1', `fd-2-${tenantId}`, '2000000.00', refDt);
 
+  function contract(versionId: string, amount: string) {
+    const quote = calculateDepositPreview(depositTerms.parse(termsJson), {
+      openedOn: lastWorkingDay, tenureMonths: 12, amount,
+    });
+    return {
+      maturityDate: new Date(quote.maturityDate),
+      tenureMonths: quote.tenureMonths,
+      contractedAmount: amount,
+      annualRate: quote.annualRate,
+      quoteHash: depositQuoteHash(versionId, quote),
+    };
+  }
   const fdHo = await prisma.nidhiDepositAccount.create({
     data: {
       tenantId,
@@ -395,11 +435,7 @@ export async function seedPhase1MultiBranchBaseline(params: {
       kind: 'FD',
       status: 'active',
       openedOn: refDt,
-      maturityDate: matDt,
-      tenureMonths: 12,
-      contractedAmount: '3000000.00',
-      annualRate: '8.50',
-      quoteHash: sha(`qh-ho-${matStr}`),
+      ...contract(prodVerHo.id, fdEvHo.je.totalDebit.toFixed(2)),
       evidenceHash: sha(`eh-ho-${tenantId}`),
       makerId,
       checkerId,
@@ -421,11 +457,7 @@ export async function seedPhase1MultiBranchBaseline(params: {
       kind: 'FD',
       status: 'active',
       openedOn: refDt,
-      maturityDate: matDt,
-      tenureMonths: 12,
-      contractedAmount: '2000000.00',
-      annualRate: '8.50',
-      quoteHash: sha(`qh-2-${matStr}`),
+      ...contract(prodVerSecond.id, fdEvSecond.je.totalDebit.toFixed(2)),
       evidenceHash: sha(`eh-2-${tenantId}`),
       makerId,
       checkerId,
@@ -435,8 +467,8 @@ export async function seedPhase1MultiBranchBaseline(params: {
 
   await prisma.nidhiDepositContribution.createMany({
     data: [
-      { tenantId, appType, branchId: brHoId, accountId: fdHo.id, requestKey: 'c-ho', amount: '3000000.00', valueDate: refDt, eventId: fdEvHo.ev.id },
-      { tenantId, appType, branchId: brSecondId, accountId: fdSecond.id, requestKey: 'c-2', amount: '2000000.00', valueDate: refDt, eventId: fdEvSecond.ev.id },
+      { tenantId, appType, branchId: brHoId, accountId: fdHo.id, requestKey: 'c-ho', amount: fdHo.contractedAmount, valueDate: refDt, eventId: fdEvHo.ev.id },
+      { tenantId, appType, branchId: brSecondId, accountId: fdSecond.id, requestKey: 'c-2', amount: fdSecond.contractedAmount, valueDate: refDt, eventId: fdEvSecond.ev.id },
     ],
   });
 

@@ -322,6 +322,7 @@ export async function quoteNidhiCollectionFromServer(
         select: { id: true, loanCode: true },
       });
       if (!loan) throw new Error(`NIDHI_LOAN_NOT_COLLECTIBLE_IN_SCOPE:${item.targetId}`);
+      await assertLegacyLoanServicing(prisma, scope, loan.id);
       resolvedAllocations.push({
         ...item,
         targetCode: loan.loanCode,
@@ -818,6 +819,7 @@ export async function postNidhiUnifiedBranchCashCollectionInTx(
         select: { id: true },
       });
       if (!ownedLoan) throw new Error('NIDHI_COLLECTION_TARGET_OWNERSHIP_MISMATCH');
+      await assertLegacyLoanServicing(tx, scope, child.targetId);
 
       const derived =
         child.principalAmt === undefined && child.interestAmt === undefined
@@ -1083,6 +1085,7 @@ export async function confirmNidhiDigitalCollectionInTx(
         select: { id: true },
       });
       if (!ownedLoan) throw new Error('NIDHI_COLLECTION_TARGET_OWNERSHIP_MISMATCH');
+      await assertLegacyLoanServicing(tx, scope, child.targetId);
 
       const derived =
         child.principalAmt === undefined && child.interestAmt === undefined

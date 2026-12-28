@@ -1,12 +1,19 @@
+import { bankSession, requireLiveInstruments } from '@/lib/nidhi/execution/manualBank';
+import { INTERNAL_PRODUCT_MODE, internalProductProfile } from '../internalProducts';
+import { internalClosureRate } from './internalSlabs';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '@/lib/db';
+import { readClosurePoliciesInTx, closureControlSnapshot, enforceClosureControl } from '../governanceOperationalPolicies';
+import { pickInclusiveLowerFirstSlab, resolveClosureRules } from './closureGovernance';
+import { matchesFdClosureOverrideApproval, readFdClosureOverrideApproval } from './closureOverrideApproval';
+import { assertSandboxOnlyFeatureAllowed } from '../execution/router';
 import {
   lockSandboxLedger,
   postNidhiSandboxEventInTx,
   requireNidhiSandboxDecision,
-  runNidhiLedgerTransaction,
+  closureTransactionOptions, runNidhiLedgerTransaction,
   sandboxLedgerBusinessDay,
 } from '@/lib/accounting/nidhiLedger';
 import type { NidhiPostingMatrix } from '@/lib/accounting/nidhiPostingPlan';
@@ -178,9 +185,20 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
   await assertNidhiDepositUnencumberedInTx(tx, scope, input.accountId);
 
   const pos = await getNidhiDepositPositionInTx(tx, actor, input.accountId, reqDate);
+  if (bankSession() && (pos.terms.calculation !== 'DEPOSIT_V2' ||
+      pos.terms.settlementPolicy?.taxTreatment !== 'APPROVED_WITHHOLDING_POLICY' ||
+      input.requestedDate !== bankSession()?.date || input.businessDate !== bankSession()?.date)) {
+    throw Error('NIDHI_SETTLEMENT_CONTRACT_REQUIRED');
+  }
   if (!pos.account.productVersion.approvedAt || reqDate < pos.account.openedOn) throw new Error('NIDHI_SETTLEMENT_CONTRACT_REQUIRED');
   if (pos.account.status !== 'active') throw new Error('NIDHI_SETTLEMENT_ACCOUNT_STATE');
-  const isV2Preclosure = pos.terms.calculation === 'DEPOSIT_V2' && input.settlementType === 'PREMATURE_CLOSURE';
+  const internalProfile = input.settlementType === 'PREMATURE_CLOSURE' &&
+    pos.terms.settlementPolicy?.prematureClosure?.policyMode === 'CLIENT_CUSTOM_SLAB'
+    ? await internalProductProfile(tx, actor, reqDate) : null;
+  const simulation = internalProfile ? { mode: INTERNAL_PRODUCT_MODE, profileId: internalProfile.id,
+    versionId: pos.account.productVersionId, terms: pos.terms.settlementPolicy?.prematureClosure } : undefined;
+  // Reuse the balanced preclosure journal, including the accrued-interest true-up, for legacy custom slabs.
+  const isV2Preclosure = (pos.terms.calculation === 'DEPOSIT_V2' || Boolean(simulation)) && input.settlementType === 'PREMATURE_CLOSURE';
   const isV2DeathClaim = pos.terms.calculation === 'DEPOSIT_V2' && input.settlementType === 'DECEASED_CLAIM';
   const isV2MaturityClaim = isV2DeathClaim && reqDate >= pos.account.maturityDate;
   const isV2RepricedClosure = isV2Preclosure || (isV2DeathClaim && !isV2MaturityClaim);
@@ -237,6 +255,11 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
   let reviewReason: string | null = null;
   let eligibleRate = new DepositDecimal(pos.quote.annualRate);
   let grossEarned = new DepositDecimal(0);
+  let rules: Awaited<ReturnType<typeof resolveClosureRules>> | undefined;
+  let statutoryInterest: string | undefined;
+  let companyInterest: string | undefined;
+  let companyRate: string | undefined;
+  let adjustedInterest: string | undefined;
   let closureEvidence: Awaited<ReturnType<typeof resolveV2ClosureRule>> = null;
 
   if (input.settlementType === 'MATURITY' || input.settlementType === 'RENEWAL' || isV2MaturityClaim) {
@@ -263,7 +286,13 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
   } else if (input.settlementType === 'PREMATURE_CLOSURE') {
     if (reqDate >= pos.account.maturityDate) throw new Error('NIDHI_SETTLEMENT_ALREADY_MATURED');
     const closure = resolvedClosure;
-    if (pos.terms.calculation === 'DEPOSIT_V2') {
+    if (simulation) {
+      if (!pos.account.productVersion.checkerId || pos.account.productVersion.checkerId === pos.account.productVersion.makerId) {
+        throw new Error('NIDHI_SETTLEMENT_CONTRACT_REQUIRED');
+      }
+      eligibleRate = internalClosureRate(pos.terms, pos.account.tenureMonths, elapsedMonths);
+      grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
+    } else if (pos.terms.calculation === 'DEPOSIT_V2') {
       const contractedClosure = pos.terms.settlementPolicy?.prematureClosure;
       const chart = pos.terms.closureChartDraft;
       const usesCustomChart = contractedClosure?.policyMode === 'CLIENT_CUSTOM_SLAB';
@@ -272,20 +301,66 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
           dbClosurePolicy.monthConvention === 'EXACT_CALENDAR_MONTH' && matchesV2ClosureRevision(pos.terms, dbClosurePolicy)) {
         closureEvidence = await resolveV2ClosureRule(tx, actor, input.requestedDate, governance.id, dbClosurePolicy.sourceClauseRef);
         if (closureEvidence) {
-          const comparison = chart
-            ? compareV2ClosureWithReviewedRule(dbClosurePolicy, closureEvidence.parameters, elapsedMonths)
-            : compareOrdinaryV2Closure(contractedClosure, closureEvidence.parameters, elapsedMonths);
-          if (comparison.status === 'LOCKED') throw new Error('NIDHI_SETTLEMENT_LOCKIN_BLOCKED');
-          // Recheck the applicable slab at settlement. A changed rule can hold an
-          // existing contract, but it cannot replace the agreed rate.
-          const slab = chart ? findConfirmedClosureChartSlab(chart, elapsedMonths) : null;
-          if (comparison.status === 'MATCH' && (!chart ||
-              (slab && new DepositDecimal(slab.ratePct).eq(comparison.annualRatePct)))) {
-            eligibleRate = new DepositDecimal(comparison.annualRatePct);
-            grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, comparison.annualRatePct, pos.terms.rounding);
+          rules = await resolveClosureRules(tx, {
+            ...scope, productId: pos.account.productVersion.productId, productCategory: pos.account.kind,
+            policyVersionId: governance.id, transactionId: nidhiApprovalIntentRef(actor, 'closeDeposit', input.accountId, [input.requestKey]),
+          }, input.requestedDate, closureEvidence.parameters);
+          const approvedOverrides = chart && pos.account.kind === 'FD'
+            ? await readFdClosureOverrideApproval(tx, dbClosurePolicy) : null;
+          if (bankSession() && rules.overrides.length) {
+            if (!approvedOverrides || !chart || !rules.slabChart || rules.blocked ||
+                !matchesFdClosureOverrideApproval(approvedOverrides,rules)) throw Error('NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE');
+            await requireLiveInstruments(tx,approvedOverrides);
+            if (elapsedMonths < rules.parameters.lockInMonths) throw Error('NIDHI_SETTLEMENT_LOCKIN_BLOCKED');
+            const signed = findConfirmedClosureChartSlab(chart,elapsedMonths);
+            const resolved = pickInclusiveLowerFirstSlab(rules.slabChart.slabs,elapsedMonths);
+            if (!signed || !resolved || !new DepositDecimal(signed.ratePct).eq(resolved.annualRatePct)) {
+              throw Error('NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE');
+            }
+          }
+          if (approvedOverrides && !matchesFdClosureOverrideApproval(approvedOverrides, rules)) rules.blocked = true;
+          const baseline = compareV2ClosureWithReviewedRule(dbClosurePolicy, closureEvidence.parameters, elapsedMonths);
+          if (baseline.status === 'MATCH') {
+            statutoryInterest = actualDepositInterest(pos.contributions, input.requestedDate, baseline.annualRatePct, pos.terms.rounding).toFixed(2);
+          }
+          if (rules.slabChart && !rules.blocked) {
+            if (elapsedMonths < rules.parameters.lockInMonths) throw new Error('NIDHI_SETTLEMENT_LOCKIN_BLOCKED');
+            const overrideSlab = pickInclusiveLowerFirstSlab(rules.slabChart.slabs, elapsedMonths);
+            if (overrideSlab) {
+              adjustedInterest = actualDepositInterest(pos.contributions, input.requestedDate, overrideSlab.annualRatePct, pos.terms.rounding).toFixed(2);
+              eligibleRate = new DepositDecimal(overrideSlab.annualRatePct);
+              grossEarned = new DepositDecimal(adjustedInterest);
+            } else {
+              status = 'REVIEW_REQUIRED';
+              reviewReason = 'SIGNED_ELAPSED_RATE_REQUIRED';
+            }
           } else {
-            status = 'REVIEW_REQUIRED';
-            reviewReason = comparison.status === 'MISSING_RATE' ? 'SIGNED_ELAPSED_RATE_REQUIRED' : 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED';
+            const adjusted = compareV2ClosureWithReviewedRule(dbClosurePolicy, rules.parameters, elapsedMonths);
+            if (adjusted.status === 'MATCH' && rules.overrides.length) {
+              adjustedInterest = actualDepositInterest(pos.contributions, input.requestedDate, adjusted.annualRatePct, pos.terms.rounding).toFixed(2);
+            }
+            const comparison = chart ? adjusted : compareOrdinaryV2Closure(contractedClosure, rules.parameters, elapsedMonths);
+            if (!rules.blocked && comparison.status === 'LOCKED') throw new Error('NIDHI_SETTLEMENT_LOCKIN_BLOCKED');
+            // Recheck the applicable slab at settlement. A changed rule can hold an
+            // existing contract, but it cannot replace the agreed rate.
+            const slab = chart ? findConfirmedClosureChartSlab(chart, elapsedMonths) : null;
+            const signed = compareOrdinaryV2Closure(contractedClosure, {
+              lockInMonths: contractedClosure.minLockInMonths,
+              zeroInterestUntilMonths: contractedClosure.noInterestBeforeMonths,
+              earlyClosureRatePenaltyPct: contractedClosure.penaltyRateReductionPct,
+            }, elapsedMonths);
+            companyRate = chart ? slab?.ratePct : signed.status === 'MATCH' ? signed.annualRatePct : undefined;
+            if (companyRate !== undefined) {
+              companyInterest = actualDepositInterest(pos.contributions, input.requestedDate, companyRate, pos.terms.rounding).toFixed(2);
+            }
+            if (!rules.blocked && comparison.status === 'MATCH' && (!chart ||
+                (slab && new DepositDecimal(slab.ratePct).eq(comparison.annualRatePct)))) {
+              eligibleRate = new DepositDecimal(comparison.annualRatePct);
+              grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, comparison.annualRatePct, pos.terms.rounding);
+            } else {
+              status = 'REVIEW_REQUIRED';
+              reviewReason = comparison.status === 'MISSING_RATE' ? 'SIGNED_ELAPSED_RATE_REQUIRED' : 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED';
+            }
           }
         }
       }
@@ -296,30 +371,60 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
     } else if (!closure) {
       status = 'REVIEW_REQUIRED';
       reviewReason = 'SIGNED_CLOSURE_POLICY_REQUIRED';
-    } else if (elapsedMonths < closure.minLockInMonths) {
-      throw new Error('NIDHI_SETTLEMENT_LOCKIN_BLOCKED');
-    } else if (closure.policyMode === 'CLIENT_CUSTOM_SLAB') {
-      // Client custom rate chart encodes the final net annual rate per elapsed slab (no double penalty subtraction).
-      const rate = closure.elapsedRates.find(({ fromMonths, toMonths }) => fromMonths <= elapsedMonths && elapsedMonths <= toMonths);
-      if (rate) {
-        eligibleRate = DepositDecimal.max(0, new DepositDecimal(rate.annualRate));
-        grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
-      } else if (elapsedMonths < closure.noInterestBeforeMonths) {
+    } else {
+      const effectiveClosure = {
+        lockInMonths: closure.minLockInMonths,
+        zeroInterestUntilMonths: closure.noInterestBeforeMonths,
+        earlyClosureRatePenaltyPct: closure.penaltyRateReductionPct,
+      };
+      rules = await resolveClosureRules(tx, {
+        ...scope,
+        productId: pos.account.productVersion.productId,
+        productCategory: pos.account.kind,
+        policyVersionId: governance.id,
+        transactionId: nidhiApprovalIntentRef(actor, 'closeDeposit', input.accountId, [input.requestKey]),
+      }, input.requestedDate, effectiveClosure);
+      if (rules.blocked) {
+        status = 'REVIEW_REQUIRED';
+        reviewReason = 'NIDHI_V2_CLOSURE_LEGAL_REVIEW_REQUIRED';
+      } else if (elapsedMonths < rules.parameters.lockInMonths) {
+        throw new Error('NIDHI_SETTLEMENT_LOCKIN_BLOCKED');
+      } else if (rules.slabChart) {
+        // Verified statutory slab override encodes final annual % p.a. (no extra penalty subtraction).
+        const overrideSlab = pickInclusiveLowerFirstSlab(rules.slabChart.slabs, elapsedMonths);
+        if (overrideSlab) {
+          eligibleRate = new DepositDecimal(overrideSlab.annualRatePct);
+          grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
+          adjustedInterest = grossEarned.toFixed(2);
+        } else if (elapsedMonths < rules.parameters.zeroInterestUntilMonths) {
+          eligibleRate = new DepositDecimal(0);
+        } else {
+          status = 'REVIEW_REQUIRED';
+          reviewReason = 'SIGNED_ELAPSED_RATE_REQUIRED';
+        }
+      } else if (closure.policyMode === 'CLIENT_CUSTOM_SLAB') {
+        // Client custom rate chart encodes the final net annual rate per elapsed slab (no double penalty subtraction).
+        const rate = closure.elapsedRates.find(({ fromMonths, toMonths }) => fromMonths <= elapsedMonths && elapsedMonths <= toMonths);
+        if (rate) {
+          eligibleRate = DepositDecimal.max(0, new DepositDecimal(rate.annualRate));
+          grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
+        } else if (elapsedMonths < rules.parameters.zeroInterestUntilMonths) {
+          eligibleRate = new DepositDecimal(0);
+        } else {
+          status = 'REVIEW_REQUIRED';
+          reviewReason = 'SIGNED_ELAPSED_RATE_REQUIRED';
+        }
+      } else if (elapsedMonths < rules.parameters.zeroInterestUntilMonths) {
         eligibleRate = new DepositDecimal(0);
       } else {
-        status = 'REVIEW_REQUIRED';
-        reviewReason = 'SIGNED_ELAPSED_RATE_REQUIRED';
-      }
-    } else if (elapsedMonths < closure.noInterestBeforeMonths) {
-      eligibleRate = new DepositDecimal(0);
-    } else {
-      const rate = closure.elapsedRates.find(({ fromMonths, toMonths }) => fromMonths <= elapsedMonths && elapsedMonths <= toMonths);
-      if (!rate) {
-        status = 'REVIEW_REQUIRED';
-        reviewReason = 'SIGNED_ELAPSED_RATE_REQUIRED';
-      } else {
-        eligibleRate = DepositDecimal.max(0, new DepositDecimal(rate.annualRate).minus(closure.penaltyRateReductionPct));
-        grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
+        const rate = closure.elapsedRates.find(({ fromMonths, toMonths }) => fromMonths <= elapsedMonths && elapsedMonths <= toMonths);
+        if (!rate) {
+          status = 'REVIEW_REQUIRED';
+          reviewReason = 'SIGNED_ELAPSED_RATE_REQUIRED';
+        } else {
+          eligibleRate = DepositDecimal.max(0, new DepositDecimal(rate.annualRate).minus(rules.parameters.earlyClosureRatePenaltyPct));
+          grossEarned = actualDepositInterest(pos.contributions, input.requestedDate, eligibleRate.toFixed(6), pos.terms.rounding);
+        }
       }
     }
   } else if (input.settlementType === 'DECEASED_CLAIM' && !isV2DeathClaim) {
@@ -427,7 +532,10 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
           where: {
             tenantId: actor.tenantId,
             appType: actor.appType,
-            ...(pos.terms.calculation === 'DEPOSIT_V2' ? { id: pos.terms.taxPolicyRef, OR: [{ branchId: actor.branchId }, { branchId: null }] } : { policyCode: pos.terms.taxPolicyRef }),
+            ...(simulation && pos.terms.calculation !== 'DEPOSIT_V2'
+              ? { AND: [{ OR: [{ id: pos.terms.taxPolicyRef }, { policyCode: pos.terms.taxPolicyRef }] },
+                { OR: [{ branchId: actor.branchId }, { branchId: null }] }] }
+              : pos.terms.calculation === 'DEPOSIT_V2' ? { id: pos.terms.taxPolicyRef, OR: [{ branchId: actor.branchId }, { branchId: null }] } : { policyCode: pos.terms.taxPolicyRef }),
             approvedAt: { not: null },
             appliesFrom: { lte: reqDate },
             appliesUntil: { gt: reqDate },
@@ -436,7 +544,7 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
         if (!dbTaxPolicy) {
           status = 'REVIEW_REQUIRED';
           reviewReason = 'APPROVED_TAX_POLICY_REQUIRED_AT_SETTLEMENT';
-        } else if (pos.terms.calculation === 'DEPOSIT_V2') {
+        } else if (pos.terms.calculation === 'DEPOSIT_V2' || simulation) {
           const checked = dbTaxPolicy.checkerId && dbTaxPolicy.checkerId !== dbTaxPolicy.makerId;
           const syntheticNoTax = dbTaxPolicy.isSyntheticNoWithholding && dbTaxPolicy.taxRegime === 'SANDBOX_NO_WITHHOLDING';
           const reviewedBeneficiary = taxPayee && taxPayee.withholdingPolicyId === dbTaxPolicy.id &&
@@ -499,9 +607,34 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
   if (status === 'QUOTED' && deathClaim?.payees && !payable.plus(deathClaim.splitTax ? taxWithheld : 0).eq(claimPayeeTotal(deathClaim.payees))) {
     throw new Error('NIDHI_V2_DEATH_CLAIM_ENTITLEMENT_REVIEW_REQUIRED');
   }
+  const operation = isV2Preclosure ? 'PREMATURE_CLOSURE' : 'MATURITY';
+  const policies = (pos.terms.calculation === 'DEPOSIT_V2' || simulation) && !isV2DeathClaim
+    ? await readClosurePoliciesInTx(tx, actor.tenantId, operation) : undefined;
+  if (status === 'QUOTED' && policies?.maturity) {
+    const maturity = policies.maturity;
+    const method = input.settlementType === 'RENEWAL' ? 'INTERNAL_TRANSFER' : 'BANK_TRANSFER';
+    if (!maturity.allowedPaymentMethods.includes(method)) {
+      status = 'REVIEW_REQUIRED';
+      reviewReason = 'NIDHI_V2_PAYOUT_RECONCILIATION_REQUIRED';
+    } else if (maturity.taxDeductionRequired && unpaidInterest.gt(0) && !taxBooking) {
+      status = 'REVIEW_REQUIRED';
+      reviewReason = 'APPROVED_TAX_POLICY_REQUIRED_AT_SETTLEMENT';
+    }
+  }
   const netPayable = status === 'QUOTED' ? payable : new DepositDecimal(0);
   if (netPayable.lt(0)) throw new Error('NIDHI_SETTLEMENT_NEGATIVE_PAYABLE');
-
+  const control = policies && closureControlSnapshot(policies, operation, netPayable.toFixed(2));
+  if (control && !bankSession()) assertSandboxOnlyFeatureAllowed();
+  const overrides = rules?.overrides ?? [];
+  const appliedOverride = overrides.find(row => !row.liveTransactionEligible) ?? overrides[0];
+  const comparison = isV2Preclosure && closureEvidence && statutoryInterest !== undefined
+    ? buildClosureComparisonPreview({
+        principal: fundedPrincipal.toFixed(2), contractedRatePct: pos.quote.annualRate, actualTenureRatePct: companyRate ?? eligibleRate.toFixed(6),
+        statutoryInterest, statutoryPenaltyReductionPct: closureEvidence.parameters.earlyClosureRatePenaltyPct,
+        companyPolicyInterest: companyInterest ?? grossEarned.toFixed(2), appliedOverride, overrideAdjustedInterest: adjustedInterest,
+        interestAdjustments: interestAlreadyPaid.negated().toFixed(2), taxDeductions: taxWithheld.toFixed(2), policyVersionId: governance.id,
+      }) : undefined;
+  if (comparison && status !== 'QUOTED') comparison.liveTransactionEligible = false;
   const quoteHash = createHash('sha256')
     .update(JSON.stringify({
       ...scope,
@@ -512,6 +645,9 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
       requestKey: input.requestKey,
       evidenceHash: input.evidenceHash,
       governance: governance.id,
+      ...(simulation ? { simulation } : {}),
+      ...(control ? { control } : {}),
+      ...(overrides.length ? { overrides, comparison } : {}),
       productVersionId: pos.account.productVersionId,
       settlementPolicyEvidence: policy?.evidenceHash,
       ...(closureEvidence ? { regulatoryClosureEvidence: closureEvidence.evidence } : {}),
@@ -547,6 +683,7 @@ async function computeSettlementQuote(tx: Tx, actor: Actor, input: z.infer<typeo
 
   return {
     account: pos.account,
+    control, overrides, comparison, simulation,
     reqDate,
     bDate,
     status,
@@ -583,26 +720,33 @@ function v2DepositSettlementDraft(settlementId: string, businessDate: string, co
   };
 }
 
-export function quoteV2DepositSettlementPosting(actor: Actor, settlementId: string, businessDate: string) {
+export async function readSettlementForApproval(tx: Tx, actor: Actor, settlementId: string, businessDate?: string) {
+  const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
+  const row = await tx.nidhiDepositSettlement.findFirst({
+    where: { ...scope, id: settlementId, status: 'QUOTED', settlementType: { in: ['PREMATURE_CLOSURE', 'DECEASED_CLAIM', 'MATURITY'] } },
+  });
+  if (!row || (businessDate !== undefined && row.businessDate.getTime() !== sandboxLedgerBusinessDay(businessDate).getTime())) {
+    throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+  }
+  const computed = await computeSettlementQuote(tx, actor, {
+    accountId: row.accountId, requestKey: row.requestKey, settlementType: settlementTypeSchema.parse(row.settlementType),
+    requestedDate: row.requestedDate.toISOString().slice(0, 10), businessDate: row.businessDate.toISOString().slice(0, 10),
+    evidenceHash: row.evidenceHash, policyVersionId: row.policyVersionId,
+    deathClaimId: row.deathClaimId ?? undefined,
+  });
+  if (computed.status !== 'QUOTED' || computed.quoteHash !== row.quoteHash) {
+    throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+  }
+  return { row, computed };
+}
+
+export function quoteV2DepositSettlementPosting(actor: Actor, settlementId: string, businessDate: string, reviewRequestId?: string) {
   return runNidhiLedgerTransaction(async tx => {
     await lockSandboxLedger(tx, actor, 'evaluate');
-    const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
-    const row = await tx.nidhiDepositSettlement.findFirst({
-      where: { ...scope, id: settlementId, status: 'QUOTED', settlementType: { in: ['PREMATURE_CLOSURE', 'DECEASED_CLAIM', 'MATURITY'] } },
-    });
-    if (!row || row.businessDate.getTime() !== sandboxLedgerBusinessDay(businessDate).getTime()) {
-      throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
-    }
-    const computed = await computeSettlementQuote(tx, actor, {
-      accountId: row.accountId, requestKey: row.requestKey, settlementType: settlementTypeSchema.parse(row.settlementType),
-      requestedDate: row.requestedDate.toISOString().slice(0, 10), businessDate, evidenceHash: row.evidenceHash, policyVersionId: row.policyVersionId,
-      deathClaimId: row.deathClaimId ?? undefined,
-    });
-    if (computed.status !== 'QUOTED' || computed.quoteHash !== row.quoteHash) {
-      throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
-    }
+    const { row, computed } = await readSettlementForApproval(tx, actor, settlementId, businessDate);
+    if (reviewRequestId) await enforceClosureControl(tx, actor, computed.control, row.quoteHash, { requestId: reviewRequestId });
     return computed.isV2RepricedClosure || computed.taxBooking || computed.splitTaxBookings.length ? v2DepositSettlementDraft(row.id, businessDate, computed) : null;
-  });
+  }, closureTransactionOptions);
 }
 
 export function quoteNidhiSettlement(actor: Actor, input: QuoteNidhiSettlementInput) {
@@ -622,9 +766,9 @@ export function quoteNidhiSettlement(actor: Actor, input: QuoteNidhiSettlementIn
     const computed = await computeSettlementQuote(tx, actor, parsed);
     if (existing) {
       if (existing.quoteHash !== computed.quoteHash) throw new Error('NIDHI_SETTLEMENT_REQUEST_CONFLICT');
-      return existing;
+      return { ...existing, control: computed.control, comparison: computed.comparison, overrides: computed.overrides };
     }
-    return tx.nidhiDepositSettlement.create({
+    const created = await tx.nidhiDepositSettlement.create({
       data: {
         ...scope,
         accountId: parsed.accountId,
@@ -653,7 +797,14 @@ export function quoteNidhiSettlement(actor: Actor, input: QuoteNidhiSettlementIn
         makerId: actor.userId,
       },
     });
-  });
+    const snapshot = { ...(bankSession() ? {manualReleaseId:bankSession()!.releaseId} : {}), ...(computed.simulation ? { simulation: computed.simulation } : {}), control: computed.control, comparison: computed.comparison, overrides: computed.overrides };
+    if (bankSession() || computed.simulation || computed.control || computed.comparison || computed.overrides.length) {
+      await tx.auditLog.create({ data: { tenantId: actor.tenantId, userId: actor.userId,
+        action: 'nidhi_closure_quote_snapshot', entityType: 'nidhi_deposit_settlement', entityId: created.id,
+        newValue: JSON.stringify({ ...scope, quoteHash: created.quoteHash, ...snapshot }) } });
+    }
+    return { ...created, ...snapshot };
+  }, closureTransactionOptions);
 }
 
 export function nidhiSettlementApprovalIntentRef(
@@ -749,7 +900,9 @@ export async function executeNidhiSettlementInTx(
     deathClaimId: settlement.deathClaimId ?? undefined,
     ...deceasedClaimMeta,
   });
-  if (recomputed.quoteHash !== settlement.quoteHash) throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+  if (recomputed.status !== 'QUOTED' || recomputed.quoteHash !== settlement.quoteHash) throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+  for (const override of recomputed.overrides) assertSettlementOverrideLiveEligible(override);
+  await enforceClosureControl(tx, actor, recomputed.control, settlement.quoteHash, { decisionId: parsed.approvalDecisionId });
 
   const makerId = await requireNidhiSandboxDecision(tx, actor, parsed.approvalDecisionId, settlement.accountId,
     'closeDeposit', nidhiSettlementApprovalIntentRef(actor, settlement));
@@ -859,7 +1012,7 @@ export function executeNidhiSettlement(
   matrix: NidhiPostingMatrix,
   input: z.input<typeof executeSettlementSchema>,
 ) {
-  return runNidhiLedgerTransaction((tx) => executeNidhiSettlementInTx(tx, actor, matrix, input));
+  return runNidhiLedgerTransaction((tx) => executeNidhiSettlementInTx(tx, actor, matrix, input), closureTransactionOptions);
 }
 
 const settlePayoutSchema = z.object({
@@ -882,6 +1035,10 @@ export function nidhiUnclaimedClaimIntentRef(
     'verified-member-unclaimed-maturity', claim.settlementId, customerId, amount, claim.businessDate,
     claim.settlementLineId, claim.claimantEvidenceHash,
   ]);
+}
+
+export function settlementPayoutReference(settlementId: string) {
+  return (`settle-pay-${settlementId}`).slice(0, 128);
 }
 
 export function nidhiUnclaimedClaimSourceRef(settlementId: string, claimantEvidenceHash: string) {
@@ -1001,7 +1158,7 @@ async function settleNidhiDepositPayableInTx(
   const unclaimed = originalDepositor || (Boolean(claimId) && settlement.status === 'UNCLAIMED');
   const kind = unclaimed ? 'unclaimed_maturity_paid' : 'maturity_paid';
   const sourceRef = originalDepositor
-    ? nidhiUnclaimedClaimSourceRef(settlement.id, parsed.claimantEvidenceHash) : `settle-pay-${settlement.id}`;
+    ? nidhiUnclaimedClaimSourceRef(settlement.id, parsed.claimantEvidenceHash) : settlementPayoutReference(settlement.id);
   if (originalDepositor) {
     const account = await scopedDepositAccount(tx, actor, settlement.accountId);
     const member = await requireNidhiMember(tx, actor, account.memberProfileId);
@@ -1032,6 +1189,37 @@ async function settleNidhiDepositPayableInTx(
 
   const account = await scopedDepositAccount(tx, actor, settlement.accountId);
   await lockNidhiMemberAndDeposits(tx, scope, account.memberProfileId, [settlement.accountId]);
+  // A booked liability keeps its original amount. Recheck its exceptions before
+  // releasing funds, without applying a newer policy to the signed contract.
+  if (settlement.settlementType === 'PREMATURE_CLOSURE') {
+    const snapshot = await tx.auditLog.findFirst({ where: {
+      tenantId: actor.tenantId, entityType: 'nidhi_deposit_settlement', entityId: settlement.id,
+      action: 'nidhi_closure_quote_snapshot',
+    }, select: { newValue: true } });
+    if (bankSession() && !snapshot) throw Error('NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE');
+    if (snapshot) {
+      const evidence = z.object({
+        appType: z.literal(actor.appType), branchId: z.literal(actor.branchId), quoteHash: z.literal(settlement.quoteHash),
+        simulation: z.object({ mode: z.literal(INTERNAL_PRODUCT_MODE), profileId: z.string() }).optional(),
+        overrides: z.array(z.object({ id: z.string(), versionNumber: z.number() })),
+      }).parse(JSON.parse(snapshot.newValue ?? 'null'));
+      if (evidence.simulation && (await internalProductProfile(tx, actor, date))?.id !== evidence.simulation.profileId) {
+        throw new Error('NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE');
+      }
+      await requireLiveInstruments(tx,evidence.overrides.map(item=>item.id));
+      for (const item of evidence.overrides) {
+        if (!bankSession()) assertSandboxOnlyFeatureAllowed();
+        const active = await tx.nidhiStatutoryOverride.findFirst({ where: {
+          tenantId: actor.tenantId, appType: actor.appType, id: item.id, versionNumber: item.versionNumber,
+          AND: [{ OR: [{ branchId: actor.branchId }, { branchId: null }] },
+            { OR: [{ effectiveTo: null }, { effectiveTo: { gt: date } }] }],
+          effectiveFrom: { lte: date },
+        } });
+        if (!active) throw new Error('NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE');
+        assertSettlementOverrideLiveEligible(active);
+      }
+    }
+  }
   const deathPayout = claimId
     ? await buildV2DeathClaimPayoutDraft(tx, actor, settlement, parsed.businessDate, parsed.settlementLineId)
     : null;
@@ -1098,7 +1286,7 @@ export function settleNidhiMaturityPayout(
   matrix: NidhiPostingMatrix,
   input: z.input<typeof settlePayoutSchema>,
 ) {
-  return runNidhiLedgerTransaction((tx) => settleNidhiMaturityPayoutInTx(tx, actor, matrix, input));
+  return runNidhiLedgerTransaction((tx) => settleNidhiMaturityPayoutInTx(tx, actor, matrix, input), closureTransactionOptions);
 }
 
 const renewalSchema = z.object({
@@ -1167,7 +1355,9 @@ export async function executeNidhiDepositRenewalInTx(
     requestedDate: settlement.requestedDate.toISOString().slice(0, 10), businessDate: parsed.businessDate,
     evidenceHash: settlement.evidenceHash, policyVersionId: settlement.policyVersionId,
   });
-  if (recomputed.quoteHash !== settlement.quoteHash) throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+  if (recomputed.status !== 'QUOTED' || recomputed.quoteHash !== settlement.quoteHash) throw new Error('NIDHI_SETTLEMENT_STALE_QUOTE');
+  for (const override of recomputed.overrides) assertSettlementOverrideLiveEligible(override);
+  await enforceClosureControl(tx, actor, recomputed.control, settlement.quoteHash, { decisionId: parsed.approvalDecisionId });
   const oldAccount = recomputed.account;
 
   if (parsed.memberRenewalConsent === false) {
@@ -1352,4 +1542,112 @@ export async function listNidhiSettlements(actor: Actor, accountId?: string) {
       renewedAccountNumber: row.renewedAccount?.accountNumber ?? null,
     }));
   });
+}
+
+export type ClosureComparisonPreview = {
+  principalOrOutstanding: string;
+  contractedInterestRatePct: string;
+  actualTenureInterestRatePct: string;
+  statutoryCalculation: {
+    interestAmount: string;
+    penaltyReductionPct: string;
+    grossAmount: string;
+  };
+  companyPolicyCalculation: {
+    interestAmount: string;
+    grossAmount: string;
+  };
+  appliedOverride: {
+    overrideCode: string;
+    overrideType: string;
+    complianceStatus: string;
+    liveTransactionEligible: boolean;
+  } | null;
+  overrideAdjustedCalculation: {
+    interestAmount: string;
+    grossAmount: string;
+  } | null;
+  interestAdjustments: string;
+  taxDeductions: string;
+  finalSettlementAmount: string;
+  policyVersionId: string | null;
+  complianceStatus: string;
+  liveTransactionEligible: boolean;
+};
+
+/**
+ * Pure server-side comparison preview separating original statutory Rule 13(6)
+ * calculation, company policy calculation, and any override-adjusted result (STABLE-8).
+ */
+export function buildClosureComparisonPreview(input: {
+  principal: string;
+  contractedRatePct: string;
+  actualTenureRatePct: string;
+  statutoryInterest: string;
+  statutoryPenaltyReductionPct: string;
+  companyPolicyInterest: string;
+  overrideAdjustedInterest?: string | null;
+  appliedOverride?: {
+    overrideCode: string;
+    overrideType: string;
+    complianceStatus: string;
+    liveTransactionEligible: boolean;
+  } | null;
+  interestAdjustments?: string;
+  taxDeductions?: string;
+  policyVersionId?: string | null;
+}): ClosureComparisonPreview {
+  const principal = new DepositDecimal(input.principal);
+  const statInterest = new DepositDecimal(input.statutoryInterest);
+  const compInterest = new DepositDecimal(input.companyPolicyInterest);
+  const overrideInterest =
+    input.overrideAdjustedInterest != null ? new DepositDecimal(input.overrideAdjustedInterest) : null;
+  const adjustments = new DepositDecimal(input.interestAdjustments ?? '0');
+  const tax = new DepositDecimal(input.taxDeductions ?? '0');
+  const effectiveInterest =
+    input.appliedOverride && overrideInterest ? overrideInterest : compInterest;
+  const finalAmount = DepositDecimal.max(0, principal.plus(effectiveInterest).plus(adjustments).minus(tax));
+
+  return {
+    principalOrOutstanding: principal.toFixed(2),
+    contractedInterestRatePct: new DepositDecimal(input.contractedRatePct).toFixed(2),
+    actualTenureInterestRatePct: new DepositDecimal(input.actualTenureRatePct).toFixed(2),
+    statutoryCalculation: {
+      interestAmount: statInterest.toFixed(2),
+      penaltyReductionPct: new DepositDecimal(input.statutoryPenaltyReductionPct).toFixed(2),
+      grossAmount: principal.plus(statInterest).toFixed(2),
+    },
+    companyPolicyCalculation: {
+      interestAmount: compInterest.toFixed(2),
+      grossAmount: principal.plus(compInterest).toFixed(2),
+    },
+    appliedOverride: input.appliedOverride ?? null,
+    overrideAdjustedCalculation:
+      input.appliedOverride && overrideInterest
+        ? {
+            interestAmount: overrideInterest.toFixed(2),
+            grossAmount: principal.plus(overrideInterest).toFixed(2),
+          }
+        : null,
+    interestAdjustments: adjustments.toFixed(2),
+    taxDeductions: tax.toFixed(2),
+    finalSettlementAmount: finalAmount.toFixed(2),
+    policyVersionId: input.policyVersionId ?? null,
+    complianceStatus: input.appliedOverride?.complianceStatus ?? 'COMPLIANT',
+    liveTransactionEligible: input.appliedOverride ? input.appliedOverride.liveTransactionEligible : true,
+  };
+}
+
+/**
+ * Blocks live financial settlement whenever a referenced statutory override is
+ * non-compliant, unverified, expired, or revoked.
+ */
+export function assertSettlementOverrideLiveEligible(
+  override: { liveTransactionEligible: boolean; complianceStatus: string; workflowStatus: string } | null,
+): void {
+  if (!override) return;
+  if (override.workflowStatus !== 'ACTIVE' || !override.liveTransactionEligible ||
+      !['COMPLIANT', 'VERIFIED_STATUTORY_EXCEPTION'].includes(override.complianceStatus)) {
+    throw new Error('NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE');
+  }
 }

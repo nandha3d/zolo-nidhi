@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FD, RD &amp; Loan V2 — User Roles, How-To &amp; E2E Verification Checklist</title>
+  <style>
+    body{font-family:"Segoe UI",Arial,sans-serif;color:#1c1930;line-height:1.42;max-width:1080px;margin:0 auto;padding:22px 26px;font-size:11px;}
+    .no-print{margin-bottom:14px;display:flex;gap:12px;align-items:center;}
+    .btn{padding:7px 14px;background:#6d28d9;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;}
+    .head{border-bottom:3px solid #4c1d95;padding-bottom:10px;margin-bottom:14px;}
+    h1{margin:0 0 4px;color:#4c1d95;font-size:1.5rem;}
+    h2{color:#4c1d95;font-size:1.1rem;margin:16px 0 6px;break-after:avoid;}
+    .meta{color:#555;font-size:10px;}
+    .muted{color:#666;font-size:9.5px;}
+    .bad{color:#991b1b;font-size:9.5px;}
+    table{width:100%;border-collapse:collapse;font-size:9.5px;margin-bottom:12px;}
+    th,td{border:1px solid #d4cee6;padding:5px 6px;vertical-align:top;text-align:left;}
+    th{background:#f3eeff;color:#4c1d95;}
+    tr{break-inside:avoid;}
+    .chk{text-align:center;font-size:13px;width:28px;}
+    .notice{background:#fffbeb;border:1px solid #fde68a;padding:8px 10px;border-radius:6px;margin-bottom:12px;color:#92400e;font-size:10px;}
+    @page{size:A4 landscape;margin:10mm;}
+    @media print{.no-print{display:none!important;} body{padding:0;max-width:none;}}
+  </style>
+</head>
+<body>
+  <div class="no-print"><button class="btn" onclick="window.print()">Print / Save as PDF (A4 Landscape)</button><a href="index.html">← Back to Downloads</a><a href="../role-playbooks/fd-rd-loan-e2e.html">Interactive Web Version</a></div>
+  <div class="head">
+    <h1>FD V2, RD V2 &amp; Loan V2 — User Roles, How-To &amp; Complete E2E Verification Checklist</h1>
+    <div class="meta">NidhiCore Finance · Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Updated: 2026-12-28 · DEMO / NOT FOR FINANCIAL USE</div>
+  </div>
+  <div class="notice"><strong>Segregation of Duties:</strong> Maker ≠ Management Authority ≠ Independent Checker on every policy, override, closure &amp; loan. System Admin (superadmin) manages grants only and cannot bypass approvals. Production money execution remains DISABLED until signed release &amp; external CS/CA/Legal evidence complete.</div>
+
+  <h2>1. Active User Role Ownership Summary (13 Roles)</h2>
+  <table><thead><tr><th>Role</th><th>Grant / Scope</th><th>Responsibilities</th><th>Blocked / Never Allowed</th></tr></thead><tbody>
+    <tr><td><strong>System Admin (superadmin)</strong></td><td>Staff Grants Only (/nidhi/app/staff)</td><td>Provision users, assign Maker/Checker/Mgmt/Branch Mgr/Teller grants &amp; CS/CA/Legal designations (with inline PDF evidence), flip approved tenant flags.</td><td class="bad">Cannot approve company policies, statutory overrides, Board resolutions, closures, or financial postings (no automatic bypass).</td></tr><tr><td><strong>Maker (Preparer)</strong></td><td>branch-scoped maker grant</td><td>Draft Company Policy revisions, statutory overrides, Phase 3 closure policies, FD/RD/Loan schemes (previewInternalFd / LoanSchemeV2Modal), open FD/RD, upload encrypted collateral PDFs, run LoanV2SanctionModal quotes/drafts/sanctions, initiate repayments, tranches, closures, foreclosures &amp; releases.</td><td class="bad">Cannot self-approve, self-review, verify dual custody, activate overrides, or post ledger entries.</td></tr><tr><td><strong>Company Secretary (CS)</strong></td><td>company_secretary designation</td><td>Review RULE_13_6_* / RULE_16_* legal basis, certify Phase 1 applicability (P1-S07), publish Layer 1 statutory bundles (PUBLISHED_PROFESSIONAL).</td><td class="bad">Cannot modify Maker drafts, approve financial NOF/TDS, or post daily transactions.</td></tr><tr><td><strong>Legal Reviewer</strong></td><td>legal_reviewer designation</td><td>Independent legal interpretation review (reviewDomain: LEGAL_INTERPRETATION) on overrides, death claims, and applicability revisions (P1-S07).</td><td class="bad">Cannot approve operational payouts or override CA/CS discipline reviews.</td></tr><tr><td><strong>Chartered Accountant (CA)</strong></td><td>chartered_accountant designation</td><td>Review RULE_13_6_PRECLOSURE_SLAB_CHART &amp; RULE_16_LOAN_STEPPED_RATE_SLAB (STATUTORY_INTEREST_ELIGIBILITY), certify NOF/Rule 14 (P1-S10), tax/TDS policies &amp; accrual basis.</td><td class="bad">Cannot self-review own submissions or execute bank payouts.</td></tr><tr><td><strong>Authorized Management (MD/Board)</strong></td><td>management_authority + Delegation Ref</td><td>Endorse/reject /company-policies revisions, approve Company Authority stage of overrides with Board resolution ref + SHA-256 hash, sign escalated over-limit closures (signOffClosureLimit).</td><td class="bad">Cannot replace the independent ledger Checker or waive law with COMPANY_EXCEPTION.</td></tr><tr><td><strong>Branch Manager</strong></td><td>branch_manager + INR Limit</td><td>Oversee branch daily ops, run Exposure Report, sign routine over-threshold FD/RD closures &amp; loan foreclosures within min(personal, policy) limit via signOffClosureLimit.</td><td class="bad">Cannot exceed delegated INR cap or act as ledger Checker on the same request.</td></tr><tr><td><strong>Independent Checker</strong></td><td>branch-scoped checker grant (≠ Maker &amp; ≠ Mgmt)</td><td>Approve/reject /company-policies, activate overrides, publish FD/RD/Loan V2 schemes, accept dual custody (IN_CUSTODY), verify encrypted PDFs (SECURITY_VERIFIED), approve sanctions, fund loans (matched bank debit), approve Stage 1 liabilities &amp; Stage 2 exact-UTR payouts, release collateral.</td><td class="bad">Cannot prepare or endorse the same transaction it approves; cannot settle NON_COMPLIANT_DEVIATION live.</td></tr><tr><td><strong>Teller / Cashier</strong></td><td>branch-scoped teller grant</td><td>Open/close cash drawer (denomination-bound), receive RD instalments &amp; savings deposits/withdrawals under reviewed custody, execute cash-policy-gated LOAN_V2 cash receipts (only when flag ON).</td><td class="bad">Cannot fund loans, open FD in cash, pay out FD/RD in cash, approve policies, or view Setup/Governance/Sandbox screens.</td></tr><tr><td><strong>Collection Agent</strong></td><td>agent role + route assignment</td><td>Collect field RD instalments and flag-gated LOAN_V2 dues under custody rules, issue numbered receipts, hand over collected cash/cheques (Dr Receiving Cash / Cr Agent Cash).</td><td class="bad">Cannot reduce a loan twice via handover, approve waivers, view other routes, or mutate collateral/policies.</td></tr><tr><td><strong>Accountant</strong></td><td>accounting / reviewer access</td><td>Verify Trial Balance (Dr === Cr), inspect Bank &amp; Settlement tab (unmatched lines first), monitor daily keyset accruals, run NIDHI-15 accrual corrections, reconcile FD_RD_DEPOSIT_LEDGER &amp; withholding credits.</td><td class="bad">Cannot bypass unbalanced journal checks (HTTP 400) or delete posted immutable entries.</td></tr><tr><td><strong>Auditor / Compliance</strong></td><td>read-only / compliance_officer</td><td>Audit immutable AuditLog, statutory override expiry alerts, compliance status vs workflow status, Rule 8(4) snapshots, Exposure Report, and backup/restore evidence.</td><td class="bad">Strictly read-only on operational money movements; cannot mutate approved snapshots.</td></tr><tr><td><strong>Member / Borrower</strong></td><td>/nidhi/member/login (own account)</td><td>View own FD/RD certificates, schedules, loan timelines, REVERSED savings rows, and initiate server-quoted V2 payment claims (only when nidhi_loan_v2_portal_channel=1).</td><td class="bad">Cannot approve, match bank evidence, post receipts, or view any other member’s data.</td></tr>
+  </tbody></table>
+
+  <h2>2. Fixed Deposit (FD V2) — End-to-End Steps &amp; Verification (FD-01..FD-12)</h2>
+  <table><thead><tr><th>Step</th><th>Role(s)</th><th>Action &amp; Route</th><th>How to Do It / Avoid</th><th>Expected Verification Proof</th><th>Done</th></tr></thead><tbody>
+    <tr>
+      <td><strong>FD-01</strong></td>
+      <td>Sys Admin + CS + CA</td>
+      <td><strong>Grant Roles &amp; Verify Phase 1–3 Baseline</strong><br/><span class="muted">/nidhi/app/staff · /nidhi/app/compliance?tab=certificationGuide · /nidhi/app/company/setup?phase=1</span></td>
+      <td>Assign separate Maker, Management Authority, Branch Manager (INR limit), Checker, and CS/CA designations (attach credential PDF via inline EvidenceUploader). Complete Phase 1 (NOF 20× headroom, Rule 14 10% reserve, P1-S07 applicability, P1-S10 NOF) and Phase 3 external rate-cap source evidence.<br/><span class="bad">Avoid: Same user holding both Maker and Checker; Sys Admin self-granting financial approval.</span></td>
+      <td>Staff directory shows distinct usernames &amp; badges (no raw CUIDs); Phase 1–3 show verified non-expired status; NOF headroom &gt; planned FD amount.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-02</strong></td>
+      <td>Maker → CS/Legal + CA → Mgmt → Checker</td>
+      <td><strong>Statutory Overrides (ONLY if Deviating from Rule 13(6))</strong><br/><span class="muted">/nidhi/app/compliance?tab=statutoryOverrides</span></td>
+      <td>If keeping Rule 13(6) default (3m lock-in, 0% &lt;6m, −2% penalty), SKIP this step. For a custom slab chart, create &amp; submit ALL 4 rules: RULE_13_6_MIN_LOCK_IN, RULE_13_6_ZERO_INTEREST_PERIOD, RULE_13_6_RATE_REDUCTION, and RULE_13_6_PRECLOSURE_SLAB_CHART (FINAL_ANNUAL_PCT, INCLUSIVE_LOWER_FIRST, non-overlapping ranges). Upload signed CS/Legal + CA PDFs, Board resolution ref/hash, then Checker approves &amp; activates.<br/><span class="bad">Avoid: COMPANY_EXCEPTION without verified statutory basis; interior overlapping slabs (NIDHI_CLOSURE_SLAB_OVERLAP); Sys Admin approval.</span></td>
+      <td>All 4 rows show Workflow: ACTIVE, Compliance: VERIFIED_STATUTORY_EXCEPTION, and Live Eligible: Yes (or honestly remain NON_COMPLIANT_DEVIATION / Blocked if training-only).</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-03</strong></td>
+      <td>Maker → Mgmt Authority → Checker</td>
+      <td><strong>Set Branch FD Policy Ceiling (If Flag ON)</strong><br/><span class="muted">/company-policies (when nidhi_company_product_policies=1)</span></td>
+      <td>Maker selects New Policy Revision → Product FD → enter Max Annual Rate (e.g., 10.25%) &amp; Contractual Term Envelope (e.g., 12–12m; distinct from premature lock-in) + reason → Submit. Management Authority endorses (checks locally reused D07·D09·D10 clauses). Independent Checker approves.<br/><span class="bad">Avoid: Maker or Mgmt approving the final Checker step; expired clause evidence.</span></td>
+      <td>FD row shows ACTIVE with 3 distinct identities (Maker ≠ Mgmt ≠ Checker), matching rate/term envelope, and green reused clause digests.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-04</strong></td>
+      <td>Maker → Checker</td>
+      <td><strong>Approve Phase 3 Closure Policy Revision</strong><br/><span class="muted">/nidhi/app/company/setup?phase=3</span></td>
+      <td>Select STATUTORY_RULE_13_6 default (recommended unless legally exempted) OR link the 4 verified overrides. Review client-side conflict warnings (closureConflicts.ts). Submit → Checker approves.<br/><span class="bad">Avoid: Bypassing statutory conflict warnings through ordinary approval.</span></td>
+      <td>Phase 3 Closure Policy displays ACTIVE and bound to matching rule/override IDs.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-05</strong></td>
+      <td>Maker</td>
+      <td><strong>Build, Clone &amp; Preview FD Scheme (previewInternalFd)</strong><br/><span class="muted">/nidhi/app/deposits?tab=schemes → DepositSchemeEditorModal</span></td>
+      <td>Choose calculation engine (DEPOSIT_V2 or V1), exact annual rate, contractual tenure bounds (must cover all slab bands!), payout cadence (confirm Monthly vs At Maturity!), and closure mode. Click &quot;Preview internal slabs&quot; to inspect Actual/365 sample outputs. Save Draft &amp; Submit. (To modify a submitted/approved scheme, click &quot;Clone as new draft&quot; — never edit approved rows.)<br/><span class="bad">Avoid: Editing submitted/approved versions in place; tenure 12–36m when slab covers only 1–12m; double-subtracting penalty on FINAL_ANNUAL_PCT.</span></td>
+      <td>Preview table shows exact band rates (e.g., 3.00% / 5.25% / 7.75% / 8.50%) with zero validation warnings; status becomes SUBMITTED.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-06</strong></td>
+      <td>Independent Checker</td>
+      <td><strong>Verify &amp; Publish FD Scheme</strong><br/><span class="muted">/nidhi/app/deposits?tab=schemes&amp;sub=review</span></td>
+      <td>Confirm scheme rate ≤ active FD Company Policy ceiling and external rate cap (NIDHI-4A), closure policy matches, and all 4 override IDs/digests (if custom) match. Approve &amp; Publish.<br/><span class="bad">Avoid: Publishing with missing/expired external rate-cap evidence or unverified overrides.</span></td>
+      <td>Scheme status = PUBLISHED / ACTIVE and selectable inside the Open Deposit Wizard.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-07</strong></td>
+      <td>Maker → Checker</td>
+      <td><strong>Open FD Application &amp; Quote Maturity</strong><br/><span class="muted">/nidhi/app/deposits → Open Deposit Wizard</span></td>
+      <td>Select KYC-verified active member (with qualifying shares), published FD scheme, principal, tenure, payout frequency, and nominee. Inspect server-computed quote, hash, and gross maturity payout (NIDHI-51G). Submit → Checker approves opening.<br/><span class="bad">Avoid: Using unapproved draft scheme; omitting nominee; exceeding 20× NOF headroom.</span></td>
+      <td>Account created as Funding pending (zero balance recorded on approval alone!).</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-08</strong></td>
+      <td>Checker + Accountant</td>
+      <td><strong>Fund FD (Matched Bank Credit Only) + Rule 8(4)</strong><br/><span class="muted">/nidhi/app/accounting (stage/verify credit) → /nidhi/app/deposits</span></td>
+      <td>Ensure exact incoming bank statement credit line matches house bank account, branch, direction, value date, amount, and unused reference. Checker confirms funding against that exact credit line. (Cash FD opening is BLOCKED!)<br/><span class="bad">Avoid: Cash FD opening; reusing an already-matched UTR; mismatched date/amount.</span></td>
+      <td>Status = ACTIVE; Rule 8(4) share-restriction snapshot recorded; Dr Verified Bank / Cr FD Liability posted; FD Certificate downloadable.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-09</strong></td>
+      <td>Accountant / System</td>
+      <td><strong>Daily Keyset Accrual &amp; Periodic Payout / TDS</strong><br/><span class="muted">/nidhi/app/accounting → Accruals &amp; Payouts</span></td>
+      <td>Run daily accrual (100-account keyset pages, NIDHI-51Y). For monthly payouts, verify month-12 residual rounding (e.g., ₹1L @ 10.25% = 11×₹854.17 + ₹854.13 = ₹10,250.00). For taxable payouts, verify PAN/tax-year aggregation &amp; TDS posted once. Run NIDHI-15 compensating correction before any backdated adjustment.<br/><span class="bad">Avoid: Mutating prior accrual rows directly; paying interest twice across periodic payout + closure.</span></td>
+      <td>Dr Deposit Interest Expense / Cr Interest Payable balanced; accrual totals match FD/RD Deposit Ledger.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-10</strong></td>
+      <td>Maker → BM/Mgmt → Checker</td>
+      <td><strong>Premature Closure / Maturity — Stage 1 (Liability)</strong><br/><span class="muted">/nidhi/app/deposits → Closures</span></td>
+      <td>Quote exit (server enforces Rule 13(6) or 4 verified overrides, blocks &lt;3m, excludes active FD_LIEN, deducts prior paid interest &amp; TDS). Submit Closure + PDF evidence. If net payable exceeds Branch Manager threshold, BM/Mgmt executes signOffClosureLimit in Approvals BEFORE Checker posts Stage 1 liability journal.<br/><span class="bad">Avoid: Closing pledged FD_LIEN without loan release; closing &lt;3m under Rule 13(6); Checker signing over-limit without BM/Mgmt sign-off.</span></td>
+      <td>Verified E2E example (FD-202611-C2E4145D, ₹10,000, 45d @ 3.00%): grossEarned = ₹36.99, netPayable = ₹10,036.99; Settlement Payable booked cleanly.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-11</strong></td>
+      <td>Independent Checker</td>
+      <td><strong>Stage 2 — Final Bank Payout (Exact Debit Match)</strong><br/><span class="muted">/nidhi/app/deposits → Payouts / Bank &amp; Settlement</span></td>
+      <td>Import/stage outgoing bank debit matching exact settlement reference, amount, and posting date (single-use). Approve &amp; execute payout. (Maturity under no tax transfers FD + unpaid interest → Matured Payable → single bank debit.)<br/><span class="bad">Avoid: Cash FD payout (blocked); paying without exact unmatched debit ref; paying a revoked/expired exception override.</span></td>
+      <td>FD status = PAID &amp; CLOSED; bank line status = MATCHED (single-use); e.g., settle-pay-cmy4l0lqq001cfpyipsuzfa2g consumed.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>FD-12</strong></td>
+      <td>Accountant + Auditor</td>
+      <td><strong>Final End-to-End FD Verification &amp; Audit Check</strong><br/><span class="muted">/nidhi/app/accounting → Trial Balance · Bank &amp; Settlement · AuditLog</span></td>
+      <td>Verify FD subledger = GL FD Liability + Matured/Settlement Payable; Trial Balance Dr === Cr (₹0.00 diff); zero orphaned approvals; FD certificate &amp; closure statement match net payout + TDS + prior paid interest = gross entitlement.<br/><span class="bad">Avoid: Ignoring unmatched bank lines or leaving Stage 1 booked without tracking Stage 2 payout.</span></td>
+      <td>All FD balances reconcile to ₹0.00 variance; immutable AuditLog records distinct Maker, CS/CA, Mgmt/BM, and Checker IDs.</td>
+      <td class="chk">☐</td>
+    </tr></tbody></table>
+
+  <h2>3. Recurring Deposit (RD V2) — End-to-End Steps &amp; Verification (RD-01..RD-10)</h2>
+  <table><thead><tr><th>Step</th><th>Role(s)</th><th>Action &amp; Route</th><th>How to Do It / Avoid</th><th>Expected Verification Proof</th><th>Done</th></tr></thead><tbody>
+    <tr>
+      <td><strong>RD-01</strong></td>
+      <td>Maker → Mgmt Authority → Checker</td>
+      <td><strong>Set Branch RD Policy Ceiling (If Flag ON)</strong><br/><span class="muted">/company-policies (product: RD)</span></td>
+      <td>Maker submits RD ceiling (e.g., max 10.00% p.a., 12–60m contractual tenure) with reason. Management Authority endorses (reuses D07·D09·D10). Independent Checker approves.<br/><span class="bad">Avoid: Allowing Maker = Mgmt = Checker overlap.</span></td>
+      <td>RD policy row shows ACTIVE with 3 separate identities.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-02</strong></td>
+      <td>Maker → Checker</td>
+      <td><strong>Build, Verify Comparator Parity &amp; Publish RD Scheme</strong><br/><span class="muted">/nidhi/app/deposits?tab=schemes</span></td>
+      <td>Select fixed-instalment RD scheme (note: RD-T02 Flexible RD is NOT implemented!), monthly instalment min/max, tenure, late-fee rule, and CA-approved day-count convention (EQUAL_MONTHS vs ACTUAL_365 vs compounding — parity warning flags variance!). Submit → Checker publishes. Use Clone as new draft for revisions.<br/><span class="bad">Avoid: Assuming equal-month (₹12,585.00) matches compounding without checking CA approval; promising Flexible RD (RD-T02).</span></td>
+      <td>RD scheme status = PUBLISHED / ACTIVE.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-03</strong></td>
+      <td>Maker → Checker</td>
+      <td><strong>Open RD Account (Funding Pending)</strong><br/><span class="muted">/nidhi/app/deposits → Open Deposit Wizard</span></td>
+      <td>Select active KYC-verified member, published RD scheme, fixed monthly instalment, tenure, start date, and nominee. Submit → Checker approves.<br/><span class="bad">Avoid: Expecting account to show Active or hold balance before first receipt posts.</span></td>
+      <td>Account displays unclipped localized badge &quot;Funding pending&quot; (zero balance!).</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-04</strong></td>
+      <td>Teller / Agent / Checker</td>
+      <td><strong>Collect First Instalment + Capture Rule 8(4)</strong><br/><span class="muted">/nidhi/app/deposits OR /nidhi/app/collections</span></td>
+      <td>Receive first monthly instalment via matched Bank credit, cleared Cheque, or reviewed Branch Cash custody (issue numbered receipt with unique idempotency key).<br/><span class="bad">Avoid: Double-posting timed-out receipts; pledging RD as loan collateral (unavailable under NIDHI-52Q).</span></td>
+      <td>RD becomes ACTIVE (e.g., RD-202606-5F266F6E, ₹1,000.00 on 2026-06-14, PAID); Rule 8(4) share-restriction snapshot captured.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-05</strong></td>
+      <td>Teller / Collection Agent</td>
+      <td><strong>Post Ongoing Normal / Late / Early / Partial Instalments</strong><br/><span class="muted">/nidhi/app/collections OR /nidhi/app/teller</span></td>
+      <td>Post subsequent instalments on actual India value dates. Late fees post separately to Penalty Income (never mixed into principal). Hand over collected agent cash (Dr Receiving Cash / Cr Agent Cash).<br/><span class="bad">Avoid: Mixing late fees into principal; skipping receipt numbering; unrecorded cash variance.</span></td>
+      <td>Schedule updates paid/overdue counters &amp; RD Arrears Ageing cleanly; offline retries keep original requestKey.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-06</strong></td>
+      <td>Accountant / System</td>
+      <td><strong>Daily Actual-Receipt Accrual (NIDHI-13 / NIDHI-51Y)</strong><br/><span class="muted">/nidhi/app/accounting → Accruals</span></td>
+      <td>Run daily accrual in 100-account keyset pages. Confirm interest accrues ONLY on effective, non-reversed receipts on their actual value dates — never forecast-only scheduled amounts!<br/><span class="bad">Avoid: Accruing phantom interest on unpaid missed instalments.</span></td>
+      <td>Balanced Dr Deposit Interest Expense / Cr Interest Payable matches actual receipt history.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-07</strong></td>
+      <td>Maker → Checker (If Needed)</td>
+      <td><strong>Backdated Receipt / Reversal Gate (NIDHI-15)</strong><br/><span class="muted">/nidhi/app/deposits → Accrual Corrections</span></td>
+      <td>Before reversing any instalment that affects an already-accrued period, submit a Compensating Accrual Correction. Independent Checker approves child correction + revision rows, then reverses the receipt.<br/><span class="bad">Avoid: Deleting/editing original accrual rows or reversing accrued receipts without NIDHI-15 correction.</span></td>
+      <td>Original accrual &amp; receipt remain intact; net delta posted cleanly; projected due restored.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-08</strong></td>
+      <td>Maker → BM/Mgmt → Checker</td>
+      <td><strong>Maturity / Premature Closure — Stage 1 (Liability)</strong><br/><span class="muted">/nidhi/app/deposits → Closures</span></td>
+      <td>Check outstanding arrears, quote maturity or Rule 13(6) early exit (6m+ = elapsed slab − 2.00%; or verified slab override). If over BM threshold, execute signOffClosureLimit. Checker posts Settlement Payable liability journal.<br/><span class="bad">Avoid: Ignoring arrears or Rule 13(6) lock-in/penalty bands.</span></td>
+      <td>Verified E2E example (RD-202606-5F266F6E, 195d / 6m): 8.00% − 2.00% = 6.00% p.a. → ₹32.05 interest → ₹1,032.05 net payable.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-09</strong></td>
+      <td>Independent Checker</td>
+      <td><strong>Stage 2 — Final Bank Payout (Exact Debit Match)</strong><br/><span class="muted">/nidhi/app/deposits → Payouts</span></td>
+      <td>Match exact outgoing bank debit ref, amount, and posting date (cash RD closure payout blocked). Approve &amp; execute.<br/><span class="bad">Avoid: Paying out in cash or reusing an existing bank debit reference.</span></td>
+      <td>RD status = PAID &amp; CLOSED; UTR settle-pay-cmy4l18y3006rfpyix7w6k30u matched once.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>RD-10</strong></td>
+      <td>Accountant + Auditor</td>
+      <td><strong>Final RD Subledger &amp; GL Verification</strong><br/><span class="muted">/nidhi/app/accounting → FD_RD_DEPOSIT_LEDGER &amp; Trial Balance</span></td>
+      <td>Verify RD Deposit Ledger (incl. reversed-cutoff accuracy), zero phantom accrual, agent cash handover = ₹0.00 unhanded, and Trial Balance Dr === Cr (₹0.00 diff).<br/><span class="bad">Avoid: Closing accounting period while RD arrears/reversals remain unreconciled.</span></td>
+      <td>Subledger === GL control accounts; zero unexplained variance.</td>
+      <td class="chk">☐</td>
+    </tr></tbody></table>
+
+  <h2>4. Loan V2 Only (NIDHI-53A) — End-to-End Steps &amp; Verification (LN-01..LN-14)</h2>
+  <table><thead><tr><th>Step</th><th>Role(s)</th><th>Action &amp; Route</th><th>How to Do It / Avoid</th><th>Expected Verification Proof</th><th>Done</th></tr></thead><tbody>
+    <tr>
+      <td><strong>LN-01</strong></td>
+      <td>Branch Mgr / Accountant / Auditor</td>
+      <td><strong>Run Phase 0 Exposure &amp; Reconciliation Report</strong><br/><span class="muted">/nidhi/app/lending → Header: &quot;Exposure Report&quot;</span></td>
+      <td>Before creating/migrating schemes, run the read-only Exposure Report for your branch to inspect LOAN_V2 vs legacy counts, pending sanctions, overdue/closed loans, unsettled instruments, liens, reversals, and unmatched bank lines.<br/><span class="bad">Avoid: Assuming zero legacy exposure from an empty sandbox or running manual DB repairs.</span></td>
+      <td>Report displays readOnly: true, repairsApplied: false, and clear branch-scoped totals.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-02</strong></td>
+      <td>Maker → Mgmt Authority → Checker</td>
+      <td><strong>Set Branch LOAN Policy Ceiling &amp; GL Mapping</strong><br/><span class="muted">/company-policies (product: LOAN) · Accounting Settings</span></td>
+      <td>Verify active income GL code nidhi_v2_loan_interest_income (e.g., 4100 — NOT a Boolean!). If nidhi_company_product_policies=1, approve LOAN ceiling (max rate &amp; tenure) via Maker → Mgmt (reuses E06) → Checker.<br/><span class="bad">Avoid: Using missing/inactive GL code or omitting policy ceiling when flag is ON.</span></td>
+      <td>LOAN policy ACTIVE; GL 4100 active and distinct.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-03</strong></td>
+      <td>Maker → Checker</td>
+      <td><strong>Configure Approved Lending Terms (?tab=terms)</strong><br/><span class="muted">/nidhi/app/lending?tab=terms → Approved Lending Terms Modal</span></td>
+      <td>Add lending terms per collateral class (GOLD, PROPERTY, FD_LIEN — duplicate returns HTTP 409!). Review company rate ceiling, LTV cap, exposure cap, and valuation age. Submit → Checker approves.<br/><span class="bad">Avoid: Trying to create duplicate terms for same collateral class; proposing NSC/RD/insurance collateral (blocked under NIDHI-52Q).</span></td>
+      <td>Approved terms visible for each active collateral class with ceiling &amp; valuation age columns.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-04</strong></td>
+      <td>Maker → CS/Legal + CA → Mgmt → Checker</td>
+      <td><strong>Optional: Stepped-Rate Slab Override (RULE_16)</strong><br/><span class="muted">/nidhi/app/compliance?tab=statutoryOverrides</span></td>
+      <td>Only if using overdue/due-day stepped rates (nidhi_loan_v2_verified_rate_slabs=1): submit RULE_16_LOAN_STEPPED_RATE_SLAB (DUE_DAY_WINDOW, OVERDUE_DAYS, OVERDUE_MONTHS, FINAL_ANNUAL_PCT). Complete CS/Legal + CA → Mgmt → Checker. Every tier must stay ≤ Company Policy ceiling!<br/><span class="bad">Avoid: Overlapping ranges (NIDHI_LOAN_RATE_SLAB_OVERLAP) or assuming chart approval waives Company Policy ceiling.</span></td>
+      <td>Override ACTIVE &amp; VERIFIED_STATUTORY_EXCEPTION covering the intended effective dates.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-05</strong></td>
+      <td>Maker → Checker</td>
+      <td><strong>Build, Illustrate &amp; Approve V2 Loan Scheme</strong><br/><span class="muted">/nidhi/app/lending?tab=terms → LoanSchemeV2Modal</span></td>
+      <td>Use modal-first create/edit/revise/preview: pick collateral class, method (EQUAL_PRINCIPAL, REDUCING_BALANCE_V2, or executable INTEREST_ONLY), billing (EQUAL_MONTH or CALENDAR_MONTH + ACTUAL_365_FIXED with dueDay 1–31), optional allowMultiTranche, and optional slabs. Preview illustration → Submit → Checker clicks Approve / Return (or Retire old legacy 14.50% schemes).<br/><span class="bad">Avoid: Searching for retired inline proposeLoanScheme panel; assuming Bullet/Actual-365 comparison modes are executable.</span></td>
+      <td>Scheme ACTIVE (e.g., ln-e2e-gold-v2 v1 @ 12.00% 75% LTV, or ln-e2e-fd-v2 v1).</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-06</strong></td>
+      <td>Maker → Checker</td>
+      <td><strong>Prepare Eligible Security (GOLD / Silver / PROPERTY / FD_LIEN)</strong><br/><span class="muted">/nidhi/app/lending → Collateral &amp; Custody Tab</span></td>
+      <td>For GOLD (incl. silver millesimal fineness + pure-silver rate) or PROPERTY: (1) Maker records intake Valuation ID (e.g., GLD-E2E-JANANI-01, supports uppercase via nidhiUpperRef); (2) Independent Checker accepts dual custody (IN_CUSTODY); (3) Maker uploads encrypted pledge/appraisal PDF; (4) Checker downloads, decrypts &amp; records SECURITY_VERIFIED. For FD_LIEN: pick a funded, active, unexpired FD (loan maturity ≤ FD maturity!).<br/><span class="bad">Avoid: Assuming dual custody alone establishes a pledge; omitting FD selection (triggers NIDHI_FD_EVIDENCE_REQUIRED); confusing barcode with Valuation ID.</span></td>
+      <td>Packet shows IN_CUSTODY + SECURITY_VERIFIED (or FD active &amp; unpledged with sufficient maturity headroom).</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-07</strong></td>
+      <td>Maker (Server-Enforced)</td>
+      <td><strong>Quote, Save Draft &amp; Submit Sanction (Single V2 Modal)</strong><br/><span class="muted">/nidhi/app/lending → &quot;Sanction a V2 Loan&quot; (LoanV2SanctionModal)</span></td>
+      <td>NOTE: Legacy &quot;Secured Loan Quotation&quot; button &amp; /nidhi/loans are retired (NIDHI-53A → HTTP 403). Inside LoanV2SanctionModal, select member (server blocks overdue/NPA/written-off/positive DPD!), active V2 scheme, collateral/FD, principal, tenure, start date, and uppercase loanCode (e.g., LN-E2E-GOLD-01). Inspect quote, LTV, audited tier headroom, schedule &amp; hash. Save draft or Submit Sanction Decision.<br/><span class="bad">Avoid: Originating legacy non-V2 loans; ignoring overdue/NPA block; missing FD_LIEN selection.</span></td>
+      <td>Sanction request submitted with locked expectedQuoteHash and exact 6-decimal rate.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-08</strong></td>
+      <td>Independent Checker</td>
+      <td><strong>Approve Sanction (Locks Immutable v2Contract)</strong><br/><span class="muted">/nidhi/app/approvals OR /nidhi/app/lending</span></td>
+      <td>Review member eligibility, LTV, SECURITY_VERIFIED proof / FD_LIEN expiry, exposure cap, and schedule. Approve sanction.<br/><span class="bad">Avoid: Maker self-approving sanction; approving unverified packet.</span></td>
+      <td>Immutable v2Contract created; collateral packet/FD reserved; status = Sanctioned (Pending Funding).</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-09</strong></td>
+      <td>Maker → Checker</td>
+      <td><strong>Fund Loan (Matched Bank Debit Only — Auto-Date/Ref)</strong><br/><span class="muted">/nidhi/app/accounting (import debit CSV) → /nidhi/app/lending</span></td>
+      <td>Import/stage outgoing bank statement debit (e.g., utrgold01disb / utrfd01disb). In Checker funding modal, confirm auto-filled businessDate (= signedStartDate, BUG-5) and auto-synced sourceRef (= debit line ref, BUG-6). Approve &amp; Execute. (Cash loan funding is BLOCKED!)<br/><span class="bad">Avoid: Funding in cash; funding on wrong value date; mismatching bank debit reference (NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED).</span></td>
+      <td>LN-E2E-GOLD-01 active (₹50,000, 2026-12-10); LN-E2E-FD-01 active (₹1,00,000, FD-TRIAL-001 locked untouched!); Dr Loan Recv / Cr Verified Bank.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-10</strong></td>
+      <td>Maker → Checker (Optional)</td>
+      <td><strong>Multi-Tranche Top-Up Disbursement (seq ≥ 2)</strong><br/><span class="muted">/nidhi/app/lending → LoanV2TrancheModal</span></td>
+      <td>Available when scheme has allowMultiTranche: true. Quote top-up (server rechecks cumulative scheme cap, member exposure, overdue/NPA, and collateral LTV), submit decision, and fund against a NEW matched bank debit.<br/><span class="bad">Avoid: Mutating immutable v2_contract JSON; bypassing LTV or overdue check on top-up.</span></td>
+      <td>Appends NidhiFinancialEvent (kind: loan_funded, sequence ≥ 2); timeline &amp; reports show additionalTranches cleanly.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-11</strong></td>
+      <td>Maker / Teller / Agent / Member → Checker</td>
+      <td><strong>Collect Repayments (Payment Intent &amp; Channel Controls)</strong><br/><span class="muted">/nidhi/app/lending → LoanV2PaymentModal (or enabled channel)</span></td>
+      <td>Quote exact repayment (fresh requestKey per quote!). Default channel is Matched Bank Credit. UPI/Cash/Cheque/Portal require their respective tenant flags ON + dynamic cash policy reservation (cash) or cleared exact instrument (cheque). Portal submissions are claims only. Posting requires approvalState=APPROVED + evidenceState=VERIFIED.<br/><span class="bad">Avoid: Assuming screenshot/portal request proves settlement; expecting cash/UPI to work while flags are OFF; mixing direct-income &amp; accrual basis.</span></td>
+      <td>Verified E2E (LN-E2E-GOLD-01): 10d interest ₹161.29 + partial ₹10,000 (utrgold01rep1) → balance ₹40,161.29. Accrual basis: ₹11k = ₹10k P + ₹1k accrued → ₹0 receipt income!</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-12</strong></td>
+      <td>Maker → Checker (Flag-Gated)</td>
+      <td><strong>Penalties, Waivers, Reschedule &amp; Restructure</strong><br/><span class="muted">/nidhi/app/lending (optional flags OFF by default)</span></td>
+      <td>If nidhi_loan_v2_penalties=1: assess approved penalty/fee obligations (single basis, caps; waivers require separate approval). If reschedule/restructure flags ON: due-date shift (NIDHI-51N) or economic cutover (NIDHI-51P/S) posts zero journal and replays segments chronologically.<br/><span class="bad">Avoid: Closing loan with unpaid penalties; waving own penalty; expecting restructure to capitalize unpaid interest.</span></td>
+      <td>All segments/penalties tracked separately from principal &amp; ordinary interest; AuditLog immutable.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-13</strong></td>
+      <td>Maker → BM/Mgmt → Checker</td>
+      <td><strong>Foreclosure Payoff &amp; Loan Closure (₹0.00)</strong><br/><span class="muted">/nidhi/app/lending → Foreclosure Quote → LoanV2PaymentModal</span></td>
+      <td>Generate fresh payoff quote (checks residual interest, unpaid penalties &amp; exact-instrument pending cheques). If over BM limit, obtain BM/Mgmt signOffClosureLimit. Match exact bank credit ref (e.g., utrgold01foreclose). Approve &amp; execute payoff.<br/><span class="bad">Avoid: Foreclosing with unresolved pending cheque or unpaid penalties; omitting fresh quote after date shifts.</span></td>
+      <td>Verified E2E (LN-E2E-GOLD-01): 7d interest ₹90.69 + ₹40,161.29 = ₹40,251.98 PAID → loan CLOSED (₹0.00 balance); unknown loanId returns HTTP 404.</td>
+      <td class="chk">☐</td>
+    </tr>
+    <tr>
+      <td><strong>LN-14</strong></td>
+      <td>Maker → Independent Checker</td>
+      <td><strong>Atomic Collateral Release &amp; Final Audit Verification</strong><br/><span class="muted">/nidhi/app/lending → Collateral &amp; Custody → Release</span></td>
+      <td>After loan hits CLOSED (₹0.00), Maker submits a separate Collateral Release decision. Independent Checker verifies zero residual dues &amp; signed borrower acknowledgement, then releases packet / lifts FD_LIEN atomically. Accountant checks Trial Balance &amp; Loan Timeline.<br/><span class="bad">Avoid: Releasing collateral while ₹0.01 balance remains; auto-offsetting FD_LIEN without authorized closure.</span></td>
+      <td>Portfolio shows GOLD (RELEASED); Custody shows GLD-E2E-JANANI-01 RELEASED Verified; Trial Balance diff = ₹0.00!</td>
+      <td class="chk">☐</td>
+    </tr></tbody></table>
+
+  <h2>5. Final Cross-Module Audit Verification (AU-01..AU-10)</h2>
+  <table><thead><tr><th>Check</th><th>Control Area</th><th>Verification Requirement</th><th>Done</th></tr></thead><tbody>
+    <tr><td><strong>AU-01</strong></td><td><strong>Segregation of Duties Proof</strong></td><td>Maker ID ≠ Management Authority ID ≠ Checker ID on every Company Policy, Statutory Override, FD/RD closure, Loan sanction, funding &amp; release (Sys Admin never bypassed).</td><td class="chk">☐</td></tr><tr><td><strong>AU-02</strong></td><td><strong>Trial Balance Zero Variance</strong></td><td>Accounting → Trial Balance shows Total Debits === Total Credits (Difference: ₹0.00) across HO/branch and tenant totals.</td><td class="chk">☐</td></tr><tr><td><strong>AU-03</strong></td><td><strong>Bank &amp; Settlement Tab Clean</strong></td><td>Unmatched Bank Statement Lines appear FIRST matching tab badge count; every funded/repaid/settled transaction links 1:1 to a single-use UTR/ref (zero reused refs!).</td><td class="chk">☐</td></tr><tr><td><strong>AU-04</strong></td><td><strong>Zero UNKNOWN / Unresolved Intents</strong></td><td>All payment intents resolved (zero stuck UNKNOWN holding Teller Day Close); every timeout followed status lookup (never blind resend).</td><td class="chk">☐</td></tr><tr><td><strong>AU-05</strong></td><td><strong>No Double Income / Phantom Accrual</strong></td><td>Accrual-basis loan receipt (₹11k = ₹10k P + ₹1k accrued) credits receivables with ₹0.00 receipt income; RD accrues strictly on effective non-reversed receipts.</td><td class="chk">☐</td></tr><tr><td><strong>AU-06</strong></td><td><strong>HTTP Error Hygiene &amp; Security</strong></td><td>Legacy loan creation returns 403 NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED; duplicate terms 409; missing loanId 404; unbalanced manual journal 400.</td><td class="chk">☐</td></tr><tr><td><strong>AU-07</strong></td><td><strong>Immutability &amp; Trigger Integrity</strong></td><td>No deleted journals/events/overrides/intents; approved schemes cloned instead of edited; backdated accrual fixes use NIDHI-15 child rows.</td><td class="chk">☐</td></tr><tr><td><strong>AU-08</strong></td><td><strong>Disclosed Scope &amp; Flag Verification</strong></td><td>Confirmed production execution gate status, 7 default-OFF Loan V2 flags, RD-T02 Flexible RD exclusion, and GOLD/PROPERTY/FD_LIEN-only collateral rules.</td><td class="chk">☐</td></tr><tr><td><strong>AU-09</strong></td><td><strong>FD_RD_DEPOSIT_LEDGER &amp; Loan Reports</strong></td><td>Deposits ledger matches GL FD/RD liabilities + payables; Loan Timeline shows multi-tranche disbursements, chronological interest, and RELEASED Verified packet.</td><td class="chk">☐</td></tr><tr><td><strong>AU-10</strong></td><td><strong>Mobile 390px &amp; Accessibility Check</strong></td><td>Tables scroll cleanly inside containers (BUG-1 fixed), status badges unclipped (Funding pending), modal errors visible inside dialogs (BUG-4 fixed).</td><td class="chk">☐</td></tr>
+  </tbody></table>
+
+  <h2>6. Sign-Off Block</h2>
+  <table><thead><tr><th>Role</th><th>Name / Username</th><th>Branch / Scope</th><th>Date</th><th>Signature</th></tr></thead><tbody>
+    <tr><td>Maker (Preparer)</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>CS / Legal Reviewer</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Chartered Accountant (CA)</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Authorized Management</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Branch Manager</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Independent Checker</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>Accountant / Auditor</td><td></td><td></td><td></td><td></td></tr>
+  </tbody></table>
+</body>
+</html>

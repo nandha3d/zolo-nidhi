@@ -121,13 +121,54 @@ test('WP20 PAY, TEL & BNK migrated MySQL suite: bank accounts, recon close, cash
         status: 'unmatched',
       },
     });
+    const offsetCoa = await prisma.account.findFirstOrThrow({
+      where: { tenantId, id: { not: bankCoa.id } },
+    });
+    const postedJe = await prisma.journalEntry.create({
+      data: {
+        tenantId,
+        appType,
+        branchId: branchA.id,
+        entryNo: 'JV-WP20-MATCH-1',
+        entryDate: today,
+        narration: 'Manual bank deposit match fixture',
+        status: 'posted',
+        sourceType: 'manual_journal',
+        voucherType: 'Receipt',
+        totalDebit: 25000,
+        totalCredit: 25000,
+        createdById: maker.id,
+        approvedById: checker.id,
+        approvedAt: today,
+        lines: {
+          create: [
+            { accountId: bankCoa.id, debit: 25000, credit: 0, lineNo: 1 },
+            { accountId: offsetCoa.id, debit: 0, credit: 25000, lineNo: 2 },
+          ],
+        },
+      },
+      include: { lines: { orderBy: { lineNo: 'asc' } } },
+    });
+    const bankDebitLine = postedJe.lines[0];
+    await assert.rejects(
+      () =>
+        manualMatchBankStatementLine(checkerActor, {
+          lineId: line.id,
+          targetType: 'BANK_CHARGE',
+          targetRef: 'CHG-WP20-1',
+          reason: 'Missing journal line must fail closed',
+        }),
+      /NIDHI_BANK_MATCH_JOURNAL_LINE_REQUIRED/,
+    );
     const matched = await manualMatchBankStatementLine(checkerActor, {
       lineId: line.id,
+      journalLineId: bankDebitLine.id,
       targetType: 'BANK_CHARGE',
       targetRef: 'CHG-WP20-1',
       reason: 'Bank interest credit matched manually',
     });
     assert.equal(matched.status, 'matched');
+    assert.equal(matched.matchedJournalLineId, bankDebitLine.id);
 
     await assert.rejects(
       () =>

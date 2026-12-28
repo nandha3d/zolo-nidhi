@@ -15,7 +15,7 @@ export const ROLE_PLAYBOOKS = [
         steps: [
           { path: 'Sidebar → Management → Company Setup → Company & Branches (/nidhi/app/company)', action: 'Verify the Legal Company Profile, registered address, fiscal year start month (Apr–Mar), and timezone.', outcome: 'Company master profile matches your incorporation certificate.', guide: 'guides/administration/index.html', shot: 'company' },
           { path: 'Sidebar → Management → Staff & Authority (/nidhi/app/staff)', action: 'Click "Create & invite staff" to provision separate named accounts for Maker, Checker, Teller, Accountant, Collection Agent, and Compliance Officer.', outcome: 'Every employee has their own login — never share passwords or assign Maker + Checker to the same user.', guide: 'guides/administration/index.html', shot: 'p2_staff' },
-          { path: 'Staff & Authority → Financial Authority Grants tab', action: 'Grant explicit branch-scoped Maker, Checker, or Teller authorities with a clear appointment reason / order reference.', outcome: 'Active grants table lists every authorized user and branch scope.', guide: 'guides/administration/index.html', shot: 'p2_authority' },
+          { path: 'Staff & Authority → Financial Authority Grants tab', action: 'Grant explicit branch-scoped Maker, Checker, Authorized Management (delegation ref), Branch Manager (INR approval limit), or Teller authorities with a clear appointment reason / order reference. Remember: System Admin manages grants only and never automatically bypasses financial or override approvals.', outcome: 'Active grants table lists every authorized user, branch scope, approval limit, and delegation reference.', guide: 'guides/administration/index.html', shot: 'p2_authority' },
           { path: 'Company Setup → Legal & Statutory (Phase 1)', action: 'Oversee completion and independent Checker approval of Legal Identity, Statutory Applicability, Audited Financials & NOF (20× deposit ceiling), and Rule 14 Reserve (10%).', outcome: 'Phase 1 shows 4/4 Completed (100% — READY_FOR_NEXT_PHASE).', guide: 'guides/administration/index.html', shot: 'setup_p1' },
           { path: 'Company Setup → Operational Setup (Phase 2)', action: 'Confirm active Branch Register, Branch Approval Limits, House Bank Registry, COA & Opening Balances, Financial Calendar, Teller Controls, and Membership & Share Policy are all approved.', outcome: 'Phase 2 shows 3/3 Completed (100% — READY_FOR_NEXT_PHASE).', guide: 'guides/administration/index.html', shot: 'setup_p2' },
           { path: 'Company Setup → Financial Policies (Phase 3)', action: 'Verify Deposit Limits, Withholding Tax, Premature Closure (Rule 13(6)), and Customer Disclosure Templates are active.', outcome: 'Phase 3 shows 4/4 Completed (100% — READY_FOR_PHASE_4).', guide: 'guides/administration/index.html', shot: 'setup_p3' },
@@ -336,5 +336,81 @@ export const ROLE_PLAYBOOKS = [
       },
     ],
     avoid: 'Mutating actions are intentionally blocked server-side for Read-Only Viewer accounts.',
+  },
+  {
+    id: 'management_authority',
+    name: 'Authorized Management (MD / Board Delegate)',
+    badge: 'Company Authority & Operational Limits',
+    summary: 'Propose operational approval limits and company policies, record Board-delegated authority approvals on statutory overrides after professional review, and revoke superseded policies when needed.',
+    handoffFrom: 'Board of Directors (written resolutions & delegation orders), Makers & CA/CS/Legal reviewers',
+    handoffTo: 'Independent Checker (final verification & activation)',
+    stages: [
+      {
+        title: 'Stage 1 — Operational Policies & Limits',
+        steps: [
+          { path: 'Compliance → Operational Policies (/nidhi/app/compliance?tab=operationalPolicies)', action: 'Propose versioned Operational Approval Limits (Branch Manager closure/foreclosure ceilings, Checker routine limit, escalation threshold), Maturity Closure Policy, or Loan Prepayment & Foreclosure Policy with Board/delegation reference.', outcome: 'Policy enters SUBMITTED state for independent Checker approval.', guide: 'guides/approvals/index.html' },
+        ],
+      },
+      {
+        title: 'Stage 2 — Statutory Override Authority Approval',
+        steps: [
+          { path: 'Compliance → Statutory Overrides (/nidhi/app/compliance?tab=statutoryOverrides)', action: 'Open an override in COMPANY_AUTHORITY_APPROVAL stage after required CA/CS/Legal reviews are complete. Enter the Board Resolution Ref or Delegated Authority Ref plus 64-character SHA-256 evidence hash and approve.', outcome: 'Override advances to AUTHORIZED_CHECKER_APPROVAL (still requires separate Checker sign-off).', guide: 'guides/approvals/index.html' },
+        ],
+      },
+    ],
+    avoid: 'Never attempt to act as the final Checker on an override you approved, never approve an override missing required professional reviews, and never treat internal approval as statutory legality.',
+  },
+  {
+    id: 'ca_reviewer',
+    name: 'Chartered Accountant (CA)',
+    badge: 'Financial & Tax Review',
+    summary: 'Review audited NOF inputs, TDS/taxation impact, deposit rate ceilings, loan exposure, and financially significant statutory override requests without approving routine daily transactions.',
+    handoffFrom: 'Makers & Compliance Officer (financial configurations and override requests)',
+    handoffTo: 'Authorized Management & Independent Checker',
+    stages: [
+      {
+        title: 'Reviewing Financial & Override Requests',
+        steps: [
+          { path: 'Company Setup → Phase 1 Financials (P1-S08)', action: 'Inspect audited NOF figures, 20× deposit ceiling headroom, and Rule 14 reserve calculations (read-only unless designated for review).', outcome: 'Verified financial baseline before product origination.', guide: 'guides/administration/index.html', shot: 'setup_p1' },
+          { path: 'Compliance → Statutory Overrides (/nidhi/app/compliance?tab=statutoryOverrides)', action: 'Open overrides awaiting CA review (Statutory Interest Eligibility, Deposit Interest Rate, Audited NOF, Deposit-to-NOF Ratio, Loan Exposure, Tax/TDS). Click Record Professional Review, enter registration number, decision, opinion on legality, notes, and evidence hash.', outcome: 'CA review slot completes with immutable audit entry.', guide: 'guides/approvals/index.html' },
+        ],
+      },
+    ],
+    avoid: 'CA review never independently activates a statutory override or confers legal authority for a statutory deviation.',
+  },
+  {
+    id: 'cs_reviewer',
+    name: 'Company Secretary (CS)',
+    badge: 'Statutory & Board Compliance Review',
+    summary: 'Verify statutory source documents, Nidhi Rules applicability, Board resolution/delegation evidence, and CS-scoped statutory override requests.',
+    handoffFrom: 'Makers, Board Resolutions, Official Gazette Notifications',
+    handoffTo: 'Authorized Management & Independent Checker',
+    stages: [
+      {
+        title: 'Statutory Verification & Override Reviews',
+        steps: [
+          { path: 'Compliance → Regulatory Library (/nidhi/app/compliance?tab=regulatoryLibrary)', action: 'Inspect archived official statutory PDFs, verify SHA-256 digests, and review statutory applicability.', outcome: 'Authentic legal basis documented before company policies rely on it.', guide: 'guides/approvals/index.html', shot: 'compliance' },
+          { path: 'Compliance → Statutory Overrides (/nidhi/app/compliance?tab=statutoryOverrides)', action: 'Record CS/Compliance review for premature closure, rate restrictions, deposit-to-NOF, loan exposure, or regulatory interpretation overrides. Flag non-compliant internal exceptions clearly.', outcome: 'Compliance assessment recorded separately from workflow approval.', guide: 'guides/approvals/index.html' },
+        ],
+      },
+    ],
+    avoid: 'Never mark an unsupported internal company exception as legally compliant.',
+  },
+  {
+    id: 'legal_reviewer',
+    name: 'Legal Reviewer',
+    badge: 'Legal Interpretation & Disputes',
+    summary: 'Review statutory interpretation disputes, legally sensitive exceptions, contractual obligations, and exceptional death claim settlements.',
+    handoffFrom: 'Makers, CS/Compliance Officer, Disputed Claim Cases',
+    handoffTo: 'Authorized Management & Independent Checker',
+    stages: [
+      {
+        title: 'Legal Override & Dispute Review',
+        steps: [
+          { path: 'Compliance → Statutory Overrides (/nidhi/app/compliance?tab=statutoryOverrides)', action: 'Open overrides awaiting Legal review (Premature Closure, Statutory Interest Eligibility, Regulatory Interpretation, Exceptional Death Claim). Record Legal discipline review with opinion on legality, notes, and evidence reference.', outcome: 'Legal opinion persisted in the override audit trail.', guide: 'guides/approvals/index.html' },
+        ],
+      },
+    ],
+    avoid: 'Never activate overrides directly or bypass Authorized Management and Checker stages.',
   },
 ];

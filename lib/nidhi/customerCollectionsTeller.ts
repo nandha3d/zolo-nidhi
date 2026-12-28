@@ -17,7 +17,7 @@ export type CollectionsScopeActor = {
 export async function getNidhiCustomerCollectionsData(actor: CollectionsScopeActor) {
   const scope = { tenantId: actor.tenantId, appType: NIDHI_APP_TYPE, branchId: actor.branchId };
 
-  const [receipts, activeLoans, activeRds, approvedMembers, policyDecisions, bankLines] = await Promise.all([
+  const [receipts, rawActiveLoans, activeRds, approvedMembers, policyDecisions, bankLines] = await Promise.all([
     prisma.nidhiCollectionReceipt.findMany({
       where: scope,
       orderBy: [{ collectionDate: 'desc' }, { createdAt: 'desc' }],
@@ -66,6 +66,15 @@ export async function getNidhiCustomerCollectionsData(actor: CollectionsScopeAct
     listCustomerPolicyDecisions(actor, ['repayLoan', 'acceptDeposit', 'correctFinancialEvent']),
     listAvailableBankStatementLines(actor),
   ]);
+
+  const v2LoanRows = rawActiveLoans.length > 0
+    ? await prisma.nidhiSecuredLoan.findMany({
+        where: { ...scope, loanId: { in: rawActiveLoans.map((l) => l.id) }, schemeVersionId: { not: null } },
+        select: { loanId: true },
+      })
+    : [];
+  const v2LoanIds = new Set(v2LoanRows.map((row) => row.loanId));
+  const activeLoans = rawActiveLoans.filter((l) => !v2LoanIds.has(l.id));
 
   const customerIds = [...new Set(receipts.map((r) => r.customerId))];
   const customers = customerIds.length > 0
@@ -131,7 +140,7 @@ export async function getNidhiCustomerTellerData(actor: CollectionsScopeActor, b
   const scope = { tenantId: actor.tenantId, appType: NIDHI_APP_TYPE, branchId: actor.branchId };
   const today = new Date(`${businessDate}T00:00:00.000Z`);
 
-  const [sessions, movements, cheques, approvedMembers, activeLoans, staffUsers, policyDecisions, bankLines] = await Promise.all([
+  const [sessions, movements, cheques, approvedMembers, rawActiveLoans, staffUsers, policyDecisions, bankLines] = await Promise.all([
     prisma.nidhiTellerSession.findMany({
       where: scope,
       orderBy: [{ businessDate: 'desc' }, { openedAt: 'desc' }],
@@ -180,12 +189,21 @@ export async function getNidhiCustomerTellerData(actor: CollectionsScopeActor, b
     listAvailableBankStatementLines(actor),
   ]);
 
+  const v2LoanRows = rawActiveLoans.length > 0
+    ? await prisma.nidhiSecuredLoan.findMany({
+        where: { ...scope, loanId: { in: rawActiveLoans.map((l) => l.id) }, schemeVersionId: { not: null } },
+        select: { loanId: true },
+      })
+    : [];
+  const v2LoanIds = new Set(v2LoanRows.map((row) => row.loanId));
+  const activeLoans = rawActiveLoans.filter((l) => !v2LoanIds.has(l.id));
+
   const staffNameMap = new Map(staffUsers.map((u) => [u.id, u.name || u.username]));
   const missingTellerIds = [...new Set(sessions.map((s) => s.tellerUserId).filter((id) => !staffNameMap.has(id)))];
   const memberLabelMap = new Map(approvedMembers.map((m) => [m.id, `${m.memberNumber} · ${m.customer.name}`]));
   const missingMemberIds = [...new Set(cheques.map((c) => c.memberProfileId).filter((id) => !memberLabelMap.has(id)))];
   const loanCodeMap = new Map(activeLoans.map((l) => [l.id, l.loanCode]));
-  const missingLoanIds = [...new Set(cheques.filter((c) => c.targetType === 'loan').map((c) => c.targetId).filter((id) => !loanCodeMap.has(id)))];
+  const missingLoanIds = [...new Set(cheques.filter((c) => c.targetType.toUpperCase() === 'LOAN').map((c) => c.targetId).filter((id) => !loanCodeMap.has(id)))];
 
   const [extraTellers, extraMembers, extraLoans] = await Promise.all([
     missingTellerIds.length > 0
@@ -277,7 +295,7 @@ export async function getNidhiCustomerTellerData(actor: CollectionsScopeActor, b
       targetType: c.targetType,
       targetId: c.targetId,
       memberLabel: memberLabelMap.get(c.memberProfileId) ?? c.memberProfileId,
-      loanCode: c.targetType === 'loan' ? (loanCodeMap.get(c.targetId) ?? c.targetId) : c.targetId,
+      loanCode: c.targetType.toUpperCase() === 'LOAN' ? (loanCodeMap.get(c.targetId) ?? c.targetId) : c.targetId,
       amount: c.amount.toFixed(2),
       principalAmt: c.principalAmt.toFixed(2),
       interestAmt: c.interestAmt.toFixed(2),

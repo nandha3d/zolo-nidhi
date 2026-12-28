@@ -37,7 +37,7 @@ const PNG_1X1 = Buffer.from(
   'base64',
 );
 
-test('Phase 2 Operational Infrastructure Migrated DB Suite (Sections 05, 06, 07, Concurrency, Triggers, Isolation & Financial Reconciliation)', async () => {
+test('Phase 2 Operational Infrastructure Migrated DB Suite (Sections 05, 06, 07, Concurrency, Triggers, Isolation & Financial Reconciliation)', async (t) => {
   const ctx = await seedPhase2TenantWithCompletedPhase1({ prefix: 'ph2-db', businessDate: '2026-12-15' });
   const { tenantId, businessDate, brHo, brMadurai, maker, checker, teller, makerActor, checkerActor, viewerActor, baseline } = ctx;
 
@@ -389,10 +389,14 @@ test('Phase 2 Operational Infrastructure Migrated DB Suite (Sections 05, 06, 07,
   const canonBank = await prisma.bankAccount.findFirstOrThrow({ where: { tenantId, appType: NIDHI_APP_TYPE, branchId: brHo.id, ifsc: 'HDFC0000123' } });
 
   // Deactivating a COA account referenced by journal lines must reject
-  const usedJeLine = await prisma.journalLine.findFirst({ where: { entry: { tenantId } }, select: { accountId: true } });
-  if (usedJeLine) {
-    await assert.rejects(() => deactivateNidhiCoaAccount(checkerActor, usedJeLine.accountId, 'Try deactivating used account'), /NIDHI_COA_ACCOUNT_IN_USE|NIDHI_COA_REFERENCED/);
-  }
+  const usedJeLine = await prisma.journalLine.findFirstOrThrow({
+    where: { entry: { tenantId, appType: NIDHI_APP_TYPE, branchId: brHo.id, status: 'posted' } },
+    select: { accountId: true, account: { select: { isSystem: true } } },
+  });
+  await assert.rejects(
+    () => deactivateNidhiCoaAccount(checkerActor, usedJeLine.accountId, 'Try deactivating used account'),
+    usedJeLine.account.isSystem ? /NIDHI_COA_SYSTEM_LOCKED/ : /NIDHI_COA_REFERENCED_IN_JOURNAL/,
+  );
 
   // 3. Opening Balance Cutover Snapshot: reject unbalanced & subledger mismatch; post balanced cutover & verify immutability trigger
   await assert.rejects(
@@ -600,14 +604,18 @@ test('Phase 2 Operational Infrastructure Migrated DB Suite (Sections 05, 06, 07,
   });
   await assert.rejects(() => approveAuthorizedCapitalCeiling(checkerActor, lowCapProp.approvalId), /NIDHI_AUTHORIZED_CAPITAL_BELOW_ISSUED/);
 
+  const admissionDate = '2026-12-14';
+  // Both the approval timestamp and its effective date must precede the subscription.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(`${admissionDate}T05:00:00Z`) });
   const capProp = await proposeAuthorizedCapitalCeiling(makerActor, {
     authorizedShares: 1000,
     nominalValue: '10.00',
-    effectiveFrom: businessDate,
+    effectiveFrom: admissionDate,
     evidenceHash: sha('cap-1000'),
     reason: 'Phase 2 sandbox equity ceiling',
   });
   await approveAuthorizedCapitalCeiling(checkerActor, capProp.approvalId);
+  t.mock.timers.reset();
 
   // Canonical Onboarding -> KYC -> 1 Admission Share (UTR-ADM-10) -> Allotment -> Membership Activation
   const start = await startOnboarding(makerActor, { key: randomUUID(), kind: 'ADMISSION' });
@@ -651,11 +659,11 @@ test('Phase 2 Operational Infrastructure Migrated DB Suite (Sections 05, 06, 07,
   // Stage & Checker-confirm Statement #2 on 2026-12-14 for Admission 1 Share (INR 10.00)
   const stmt2Input = {
     bankAccountId: canonBank.id,
-    from: '2026-12-14',
-    to: '2026-12-14',
+    from: admissionDate,
+    to: admissionDate,
     openingBalance: '150.00',
     closingBalance: '160.00',
-    csv: `date,reference,debit,credit\n2026-12-14,${shareSubscriptionReference(admShareApp.id)},0.00,10.00`,
+    csv: `date,reference,debit,credit\n${admissionDate},${shareSubscriptionReference(admShareApp.id)},0.00,10.00`,
   };
   const prevStmt2 = await previewNidhiSyntheticStatement(makerActor, stmt2Input);
   const stagedStmt2 = await stageNidhiSyntheticStatement(makerActor, stmt2Input, prevStmt2.fileHash);
@@ -664,24 +672,24 @@ test('Phase 2 Operational Infrastructure Migrated DB Suite (Sections 05, 06, 07,
 
   const { matrix, sha256 } = buildSandboxLedgerMatrixSummary();
   process.env.NIDHI_SANDBOX_LEDGER_MATRIX_SHA256 = sha256;
-  const admSubWf = await submitWorkflowRequest(makerActor, { target: { kind: 'shareSubscription', applicationId: admShareApp.id, businessDate: '2026-12-14' }, businessRef: admShareApp.id, subjectLabel: 'Admission 1 Share Payment', reason: '1 share payment' });
+  const admSubWf = await submitWorkflowRequest(makerActor, { target: { kind: 'shareSubscription', applicationId: admShareApp.id, businessDate: admissionDate }, businessRef: admShareApp.id, subjectLabel: 'Admission 1 Share Payment', reason: '1 share payment' });
   const admSubRev = await reviewWorkflowRequest(checkerActor, { requestId: admSubWf.id, expectedRevision: admSubWf.revision, action: 'APPROVE', notes: 'Approved admission payment.' });
 
   // Mismatched statement line reference must fail cleanly
   await assert.rejects(
-    () => postNidhiShareSubscription(checkerActor, matrix, admShareApp.id, '2026-12-14', admSubRev.policyDecisionId!, mismatchedLine.id),
+    () => postNidhiShareSubscription(checkerActor, matrix, admShareApp.id, admissionDate, admSubRev.policyDecisionId!, mismatchedLine.id),
     /NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED/,
   );
 
-  const evAdmSub = await postNidhiShareSubscription(checkerActor, matrix, admShareApp.id, '2026-12-14', admSubRev.policyDecisionId!, admLine.id);
+  const evAdmSub = await postNidhiShareSubscription(checkerActor, matrix, admShareApp.id, admissionDate, admSubRev.policyDecisionId!, admLine.id);
   // Idempotent replay on same application returns identical event cleanly
-  const evAdmReplay = await postNidhiShareSubscription(checkerActor, matrix, admShareApp.id, '2026-12-14', admSubRev.policyDecisionId!, admLine.id);
+  const evAdmReplay = await postNidhiShareSubscription(checkerActor, matrix, admShareApp.id, admissionDate, admSubRev.policyDecisionId!, admLine.id);
   assert.equal(evAdmReplay.id, evAdmSub.id);
 
   const resHash = sha(`allot-res-${admShareApp.id}`);
-  const admAllotWf = await submitWorkflowRequest(makerActor, { target: { kind: 'shareAllotment', applicationId: admShareApp.id, businessDate: '2026-12-14', resolutionHash: resHash }, businessRef: admShareApp.id, subjectLabel: 'Allot 1 Admission Share', reason: 'Issue 1 share' });
+  const admAllotWf = await submitWorkflowRequest(makerActor, { target: { kind: 'shareAllotment', applicationId: admShareApp.id, businessDate: admissionDate, resolutionHash: resHash }, businessRef: admShareApp.id, subjectLabel: 'Allot 1 Admission Share', reason: 'Issue 1 share' });
   const admAllotRev = await reviewWorkflowRequest(checkerActor, { requestId: admAllotWf.id, expectedRevision: admAllotWf.revision, action: 'APPROVE', notes: 'Approved 1 share allotment.' });
-  await allotNidhiShares(checkerActor, matrix, admShareApp.id, '2026-12-14', resHash, admAllotRev.policyDecisionId!);
+  await allotNidhiShares(checkerActor, matrix, admShareApp.id, admissionDate, resHash, admAllotRev.policyDecisionId!);
 
   const actCase = await getOnboardingCase(checkerActor, 'checker', caseId);
   await updateOnboarding(checkerActor, { command: 'activateMembership', caseId, version: actCase.version, key: randomUUID(), remarks: 'Membership active.' });

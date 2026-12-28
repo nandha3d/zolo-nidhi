@@ -26,11 +26,14 @@ import CustomerRecoveryReportsPanel from '@/components/nidhi/CustomerRecoveryRep
 import CustomerGovernanceOpsPanel, { type GovernanceOpsData } from '@/components/nidhi/CustomerGovernanceOpsPanel';
 import CompanyApplicabilityPanel, { type ApplicabilityProfileItem } from '@/components/nidhi/regulatory/CompanyApplicabilityPanel';
 import HistoricalProvenanceBanner, { type ProvenanceAnnotationItem } from '@/components/nidhi/regulatory/HistoricalProvenanceBanner';
+import LegalCertificationGuidePanel from '@/components/nidhi/regulatory/LegalCertificationGuidePanel';
+import OperationalPolicyPanel from '@/components/nidhi/regulatory/OperationalPolicyPanel';
 import PolicyComparisonPanel from '@/components/nidhi/regulatory/PolicyComparisonPanel';
 import RegulatoryLibraryPanel, {
   type RegulatorySourceArtifactItem,
   type SourceCompletenessSummary,
 } from '@/components/nidhi/regulatory/RegulatoryLibraryPanel';
+import StatutoryOverridePanel from '@/components/nidhi/regulatory/StatutoryOverridePanel';
 import TransactionComplianceDrawer from '@/components/nidhi/regulatory/TransactionComplianceDrawer';
 import EvidenceUploader, { type UploadedWorkflowArtifact } from '@/components/nidhi/workflow/EvidenceUploader';
 import { buildVerifiedSourceRegister, type OfficialRegulatorySourceSpec } from '@/lib/nidhi/regulatorySourceCatalogue';
@@ -52,6 +55,7 @@ import {
   NIDHI_CUSTOMER_LENDING_PATH,
   NIDHI_CUSTOMER_MEMBERS_PATH,
   NIDHI_CUSTOMER_SHARES_PATH,
+  NIDHI_CUSTOMER_STAFF_PATH,
 } from '@/lib/nidhi/edition';
 
 const subscribeToHydration = () => () => {};
@@ -59,10 +63,13 @@ const ALL_RULE_IDS = ['N01', 'N02', 'N03', 'N04', 'N05', 'N06', 'N07', 'N08', 'N
 
 type ComplianceTab =
   | 'overview'
+  | 'certificationGuide'
   | 'regulatoryLibrary'
   | 'applicability'
   | 'policyCompare'
   | 'policies'
+  | 'statutoryOverrides'
+  | 'operationalPolicies'
   | 'evidence'
   | 'statutory'
   | 'provenance'
@@ -71,10 +78,13 @@ type ComplianceTab =
 
 const VALID_TABS = new Set<ComplianceTab>([
   'overview',
+  'certificationGuide',
   'regulatoryLibrary',
   'applicability',
   'policyCompare',
   'policies',
+  'statutoryOverrides',
+  'operationalPolicies',
   'evidence',
   'statutory',
   'provenance',
@@ -301,6 +311,8 @@ type ComplianceData = {
     sourceCompleteness: SourceCompletenessSummary;
     sourceInventory: readonly OfficialRegulatorySourceSpec[];
     sourceArtifacts: RegulatorySourceArtifactItem[];
+    bundles?: Array<{ id: string; bundleCode: string; reviewStatus: string }>;
+    clauseRevisions?: Array<{ id: string; clauseCode: string; reviewStatus: string }>;
     applicabilityProfiles: ApplicabilityProfileItem[];
     provenanceAnnotations: ProvenanceAnnotationItem[];
     evaluationSnapshots: Array<{
@@ -1133,10 +1145,13 @@ export default function CustomerComplianceClient({
         onChange={handleTabChange}
         tabs={[
           { id: 'overview', label: copy.complianceSnapshot, icon: 'gavel' },
+          { id: 'certificationGuide', label: copy.certGuideTabLabel, icon: 'assignment_turned_in' },
           { id: 'regulatoryLibrary', label: copy.wp29TabLibrary, count: data.wp29?.sourceInventory.length, icon: 'menu_book' },
           { id: 'applicability', label: copy.wp29TabApplicability, icon: 'business' },
           { id: 'policyCompare', label: copy.wp29TabCompare, icon: 'compare_arrows' },
           { id: 'policies', label: copy.policyReview, count: data.policyVersions.length, icon: 'policy' },
+          { id: 'statutoryOverrides', label: copy.govTabStatutoryOverrides, icon: 'gavel' },
+          { id: 'operationalPolicies', label: copy.govTabOperationalPolicies, icon: 'tune' },
           { id: 'evidence', label: copy.customerEvidenceQueue, count: data.policyEvidence.length, icon: 'fact_check' },
           { id: 'statutory', label: copy.customerStatutoryInputsTitle, count: data.statutoryInputs.length, icon: 'assignment' },
           { id: 'provenance', label: copy.wp29TabProvenance, count: data.wp29?.provenanceAnnotations.length ?? 0, icon: 'history_edu' },
@@ -1692,6 +1707,25 @@ export default function CustomerComplianceClient({
         </div>
       )}
 
+      {activeTab === 'certificationGuide' && (
+        <div role="tabpanel" id="panel-certificationGuide" aria-labelledby="tab-certificationGuide">
+          <LegalCertificationGuidePanel
+            copy={copy}
+            sourceCompleteness={data.wp29?.sourceCompleteness}
+            bundles={data.wp29?.bundles ?? []}
+            clauseRevisions={data.wp29?.clauseRevisions ?? []}
+            applicabilityProfiles={data.wp29?.applicabilityProfiles ?? []}
+            policyVersions={data.policyVersions}
+            statutoryInputs={data.statutoryInputs}
+            staffHref={workspaceHref(NIDHI_CUSTOMER_STAFF_PATH)}
+            companySetupHref={workspaceHref(NIDHI_CUSTOMER_COMPANY_SETUP_PATH)}
+            depositsHref={workspaceHref(NIDHI_CUSTOMER_DEPOSITS_PATH)}
+            lendingHref={workspaceHref(NIDHI_CUSTOMER_LENDING_PATH)}
+            onSwitchTab={(tab) => handleTabChange(tab)}
+          />
+        </div>
+      )}
+
       {activeTab === 'regulatoryLibrary' && data.wp29 && (
         <div role="tabpanel" id="panel-regulatoryLibrary" aria-labelledby="tab-regulatoryLibrary">
           <RegulatoryLibraryPanel
@@ -1736,6 +1770,25 @@ export default function CustomerComplianceClient({
             reviewerRole={reviewerRole}
             annotations={data.wp29.provenanceAnnotations}
             onMutated={() => router.refresh()}
+          />
+        </div>
+      )}
+
+      {activeTab === 'statutoryOverrides' && (
+        <div role="tabpanel" id="panel-statutoryOverrides" aria-labelledby="tab-statutoryOverrides">
+          <StatutoryOverridePanel
+            copy={copy}
+            activeBranchId={activeBranchId}
+            businessDate={businessDate}
+          />
+        </div>
+      )}
+
+      {activeTab === 'operationalPolicies' && (
+        <div role="tabpanel" id="panel-operationalPolicies" aria-labelledby="tab-operationalPolicies">
+          <OperationalPolicyPanel
+            copy={copy}
+            activeBranchId={activeBranchId}
           />
         </div>
       )}

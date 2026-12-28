@@ -177,8 +177,11 @@ export async function POST(request: Request) {
   } catch (err) {
     const code = err instanceof Error ? err.message : 'NIDHI_MEMBER_PORTAL_FAILED';
     const status = code === 'NIDHI_MEMBER_PAYMENT_TARGET_NOT_FOUND' ? 404
-      : code === 'NIDHI_MEMBER_PAYMENT_REPLAY_CONFLICT' ? 409
-      : code === 'NIDHI_MEMBER_PAYMENT_CHANNEL_DISABLED' ? 403 : 400;
+      : code === 'NIDHI_MEMBER_PAYMENT_REPLAY_CONFLICT'
+        || code === 'NIDHI_PAYMENT_INTENT_IDEMPOTENCY_CONFLICT'
+        || code === 'NIDHI_PAYMENT_EVIDENCE_CONFLICT' ? 409
+      : code === 'NIDHI_MEMBER_PAYMENT_CHANNEL_DISABLED'
+        || code === 'NIDHI_MEMBER_V2_PAYMENT_CHANNEL_DISABLED' ? 403 : 400;
     return withNoStore(fail(code.startsWith('NIDHI_') ? code : 'NIDHI_MEMBER_PORTAL_FAILED', status));
   }
 }

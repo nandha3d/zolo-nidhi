@@ -1,9 +1,43 @@
+import { bankSession } from '@/lib/nidhi/execution/manualBank';
+import { formatBusinessDate } from '@/lib/businessTime';
+import { readLoanSecurity } from '@/lib/nidhi/loanSecurity';
 import { z } from 'zod';
 import { canonicalLoanSchemePreviewInput, previewCanonicalLoanScheme } from '@/lib/nidhi/loanSchemePreview';
 import { loanV2Acceptance } from '@/lib/nidhi/loanV2Contract';
+import {
+  isNidhiLoanV2AccrualAccountingEnabled,
+  isNidhiLoanV2CashChannelEnabled,
+  isNidhiLoanV2ChequeChannelEnabled,
+  isNidhiLoanV2PenaltiesEnabled,
+  isNidhiLoanV2PortalChannelEnabled,
+  isNidhiLoanV2UpiChannelEnabled,
+} from '@/lib/features';
+import {
+  computeAccrualReceiptRecognition,
+  computeLoanV2AccrualDelta,
+  postLoanV2InterestAccrualInTx,
+} from '@/lib/nidhi/loanV2Accrual';
+import { generateLoanV2ExposureReport } from '@/lib/nidhi/loanV2ExposureReport';
+import {
+  assessLoanV2ChargeInTx,
+  listLoanChargeObligationsInTx,
+  previewLoanV2PenaltyAssessment,
+  settleLoanV2ChargesInTx,
+  waiveLoanV2ChargeInTx,
+} from '@/lib/nidhi/loanV2Penalties';
+import { readLoanV2OriginationReadinessInTx, resolveDraftGeneration } from '@/lib/nidhi/loanV2Readiness';
+import {
+  claimAndPostPaymentIntentInTx,
+  createPaymentIntentSchema,
+  createQuotedPaymentIntentInTx,
+  recordIntentApprovalDecisionInTx,
+  releaseExpiredPaymentIntentInTx,
+  submitPaymentIntentInTx,
+} from '@/lib/nidhi/paymentIntents';
 import { executeV2LoanPayment, executeV2LoanReturn, loanV2PaymentExecutionInput, loanV2PaymentInput, loanV2ReturnInput,
-  quoteV2LoanPayment, quoteV2LoanReturn } from '@/lib/nidhi/loanV2Servicing';
+  quoteV2LoanPayment, quoteV2LoanReturn, resolveV2LoanReceiptMatrix } from '@/lib/nidhi/loanV2Servicing';
 import { approveV2LoanRestructure, loanRestructureInput, loanRestructureReviewInput, proposeV2LoanRestructure } from '@/lib/nidhi/loanV2Restructure';
+import { executeV2LoanTranche, loanV2TrancheExecuteInput, loanV2TrancheQuoteInput, quoteV2LoanTranche } from '@/lib/nidhi/loanV2Tranches';
 import { fail, ok } from '@/lib/api/v1-envelope';
 import prisma from '@/lib/db';
 import { buildSandboxLedgerMatrixSummary } from '@/lib/nidhi/activation';
@@ -28,10 +62,10 @@ import {
   revalueCollateral,
   uploadCollateralEvidence,
   acceptCollateralDualCustody,
+  verifyLoanSecurity,
 } from '@/lib/nidhi/collateralCustody';
 import { NIDHI_EVIDENCE_MAX_BYTES } from '@/lib/nidhi/regulatoryDocRules';
 import {
-  approveLoanWriteOff,
   approveNidhiLendingPolicyTerms,
   executeLoanForeclosureQuote,
   fundNidhiSecuredLoanInTx,
@@ -42,6 +76,7 @@ import {
   quoteNidhiSecuredLoanFromServer,
   sanctionNidhiSecuredLoanInTx,
   settleNidhiSecuredLoanInTx,
+  approveLoanWriteOff,
 } from '@/lib/nidhi/lending';
 import {
   collateralDisposalSchema,
@@ -56,22 +91,172 @@ import {
   proposeNidhiLoanReschedule,
 } from '@/lib/nidhi/loanReschedules';
 import {
-  approveLoanSchemeRetirement,
-  approveNidhiLoanScheme,
-  proposeLoanSchemeRetirement,
-  proposeNidhiLoanScheme,
-  canonicalLoanSchemeDraftSchema,
+  canonicalLoanSchemeDraftInputSchema,
   saveCanonicalLoanSchemeDraft,
   reviewCanonicalLoanScheme,
 } from '@/lib/nidhi/loanSchemes';
-import {
-  loanSchemeOptionalEvidenceSchema,
-  proposeLoanSchemeFlatSchema,
-} from '@/lib/nidhi/deposits/productLifecycleRules';
 
 const collateralClassSchema = z.enum(['GOLD', 'PROPERTY', 'FD_LIEN']);
 
 const discriminatedCommandSchema = z.discriminatedUnion('command', [
+  z.object({ command: z.literal('exposureReport'), asOfDate: z.iso.date() }).strict(),
+  z.object({
+    command: z.literal('originationReadiness'),
+    businessDate: z.iso.date(),
+    collateralClass: collateralClassSchema.optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('previewLoanV2Accrual'),
+    loanId: nidhiReference,
+    cutoffDate: z.iso.date(),
+    periodStart: z.iso.date(),
+    periodEnd: z.iso.date(),
+    basis: z.enum(['ACCRUAL_RECEIVABLE', 'DIRECT_INCOME']),
+    sequence: z.number().int().positive(),
+    cumulativeEligibleInterest: nidhiMoney,
+    previouslyRecognizedInterest: nidhiMoney,
+    isPeriodOpen: z.boolean(),
+    isNpaSuspended: z.boolean(),
+    principalApplied: nidhiMoney.optional(),
+    interestApplied: nidhiMoney.optional(),
+    alreadyAccruedReceivable: nidhiMoney.optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('postLoanV2InterestAccrual'),
+    loanId: nidhiReference,
+    cutoffDate: z.iso.date(),
+    periodStart: z.iso.date(),
+    periodEnd: z.iso.date(),
+    basis: z.enum(['ACCRUAL_RECEIVABLE', 'DIRECT_INCOME']),
+    sequence: z.number().int().positive(),
+    cumulativeEligibleInterest: nidhiMoney,
+    previouslyRecognizedInterest: nidhiMoney,
+    isPeriodOpen: z.boolean(),
+    isNpaSuspended: z.boolean(),
+    sourceRef: nidhiReference,
+    decisionId: nidhiReference,
+    allowNegativeReversal: z.boolean().optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('previewLoanV2Charges'),
+    loanId: nidhiReference,
+    chargeKind: z.enum(['PENALTY', 'FEE']),
+    sourceRuleRef: nidhiReference,
+    basisAmount: nidhiMoney,
+    rawChargeAmount: nidhiMoney,
+    daysPastDue: z.number().int().nonnegative(),
+    valueDate: z.iso.date(),
+    policy: z.object({
+      authorized: z.boolean(),
+      graceDays: z.number().int().nonnegative(),
+      maxCapAmount: nidhiMoney.nullable(),
+      accountingBasis: z.enum(['ACCRUAL_RECEIVABLE', 'DIRECT_INCOME']),
+      allowWaiver: z.boolean(),
+    }).strict(),
+  }).strict(),
+  z.object({
+    command: z.literal('assessLoanV2Charge'),
+    loanId: nidhiReference,
+    chargeKind: z.enum(['PENALTY', 'FEE']),
+    sourceRuleRef: nidhiReference,
+    basisAmount: nidhiMoney,
+    rawChargeAmount: nidhiMoney,
+    daysPastDue: z.number().int().nonnegative(),
+    valueDate: z.iso.date(),
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    decisionId: nidhiReference,
+    idempotencyKey: nidhiReference,
+    policy: z.object({
+      authorized: z.boolean(),
+      graceDays: z.number().int().nonnegative(),
+      maxCapAmount: nidhiMoney.nullable(),
+      accountingBasis: z.enum(['ACCRUAL_RECEIVABLE', 'DIRECT_INCOME']),
+      allowWaiver: z.boolean(),
+    }).strict(),
+  }).strict(),
+  z.object({
+    command: z.literal('settleLoanV2Charges'),
+    loanId: nidhiReference,
+    eventId: nidhiReference,
+    receiptId: nidhiReference.nullable().optional(),
+    grossChargeBudget: nidhiMoney,
+    accountingBasis: z.enum(['ACCRUAL_RECEIVABLE', 'DIRECT_INCOME']),
+    idempotencyKeyPrefix: nidhiReference,
+    selections: z.array(z.object({
+      obligationId: nidhiReference,
+      expectedVersion: z.number().int().positive(),
+      amount: nidhiMoney,
+    }).strict()).min(1),
+  }).strict(),
+  z.object({
+    command: z.literal('waiveLoanV2Charge'),
+    obligationId: nidhiReference,
+    expectedVersion: z.number().int().positive(),
+    waiverAmount: nidhiMoney,
+    makerId: nidhiReference,
+    decisionId: nidhiReference,
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    businessDate: z.iso.date(),
+    idempotencyKey: nidhiReference,
+    accountingBasis: z.enum(['ACCRUAL_RECEIVABLE', 'DIRECT_INCOME']),
+    allowWaiver: z.boolean(),
+  }).strict(),
+  z.object({
+    command: z.literal('quoteLoanV2PaymentIntent'),
+    input: createPaymentIntentSchema,
+  }).strict(),
+  z.object({
+    command: z.literal('submitLoanV2PaymentIntent'),
+    intentId: nidhiReference,
+    expectedQuoteHash: nidhiEvidenceHash,
+  }).strict(),
+  z.object({
+    command: z.literal('approveLoanV2PaymentIntent'),
+    intentId: nidhiReference,
+    action: z.enum(['APPROVE', 'RETURN', 'REJECT', 'CANCEL']),
+    decisionId: nidhiReference.optional(),
+    expectedQuoteHash: nidhiEvidenceHash,
+    businessDate: z.iso.date(),
+    reason: z.string().trim().max(500).optional(),
+  }).strict(),
+  z.object({
+    command: z.literal('postLoanV2PaymentIntent'),
+    intentId: nidhiReference,
+    paymentEvidenceId: nidhiReference,
+    postingKind: z.enum([
+      'loan_v2_bank_receipt',
+      'loan_v2_direct_bank_receipt',
+      'loan_v2_upi_receipt',
+      'loan_v2_cheque_receipt',
+      'loan_v2_branch_cash_receipt',
+      'loan_v2_agent_cash_receipt',
+      'loan_v2_accrual_bank_receipt',
+      'loan_v2_accrual_upi_receipt',
+      'loan_v2_accrual_cheque_receipt',
+      'loan_v2_accrual_branch_cash_receipt',
+      'loan_v2_accrual_agent_cash_receipt',
+    ]),
+    sourceRef: nidhiReference,
+    sequence: z.number().int().positive(),
+    loanV2QuoteHash: nidhiEvidenceHash,
+    settlementLineId: nidhiReference.optional(),
+    expected: z.object({
+      amount: nidhiMoney,
+      valueDate: z.iso.date(),
+      quoteHash: nidhiEvidenceHash,
+      policyVersionId: nidhiReference.nullable(),
+      matrixHash: nidhiEvidenceHash,
+      contractHash: nidhiEvidenceHash,
+      lastEffectiveSequence: z.number().int().nonnegative(),
+    }).strict(),
+    components: z.record(z.string(), nidhiMoney),
+  }).strict(),
+  z.object({
+    command: z.literal('releaseExpiredPaymentIntent'),
+    intentId: nidhiReference,
+  }).strict(),
   z.object({ command: z.literal('quoteV2LoanPayment'), input: loanV2PaymentInput, settlementLineId: nidhiReference.optional() }).strict(),
   z.object({ command: z.literal('executeV2LoanPayment'),
     input: loanV2PaymentExecutionInput.omit({ decisionId: true }),
@@ -81,17 +266,22 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
   z.object({ command: z.literal('executeV2LoanReturn'), input: loanV2ReturnInput,
     decisionId: nidhiReference.optional(), workflowRequestId: nidhiReference.optional(),
   }).strict(),
+  z.object({ command: z.literal('quoteV2LoanTranche'), input: loanV2TrancheQuoteInput }).strict(),
+  z.object({ command: z.literal('executeV2LoanTranche'),
+    input: loanV2TrancheExecuteInput.omit({ decisionId: true }),
+    decisionId: nidhiReference.optional(), workflowRequestId: nidhiReference.optional(),
+  }).strict(),
   z.object({
     command: z.literal('quoteLoan'),
     customerId: nidhiReference,
     collateralClass: collateralClassSchema,
-    collateralId: nidhiReference.optional(),
+    collateralId: nidhiUpperRef,
     requestedPrincipal: nidhiMoney,
     tenureMonths: z.number().int().positive().max(120),
     annualRatePct: z.number().nonnegative().max(50).optional(),
     schemeVersionId: nidhiReference.optional(),
     startDate: z.iso.date().optional(),
-  }).strict().refine(input => input.schemeVersionId ? Boolean(input.collateralId && input.startDate) : input.annualRatePct !== undefined),
+  }).strict(),
   z.object({
     command: z.literal('proposeTerms'),
     policyVersionId: nidhiReference,
@@ -114,10 +304,10 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
   }).strict(),
   z.object({
     command: z.literal('sanctionLoan'),
-    loanCode: nidhiReference,
+    loanCode: nidhiUpperRef,
     customerId: nidhiReference,
     collateralClass: collateralClassSchema,
-    collateralId: nidhiReference,
+    collateralId: nidhiUpperRef,
     requestedPrincipal: nidhiMoney,
     tenureMonths: z.number().int().positive().max(120),
     annualRatePct: z.number().nonnegative().max(50),
@@ -192,7 +382,9 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
     approvalId: nidhiReference,
     expectedHash: nidhiEvidenceHash.optional(),
   }).strict(),
-  goldAppraisalSchema.extend({ command: z.literal('intakeGoldCollateral') }).strict(),
+  goldAppraisalSchema.safeExtend({ command: z.literal('intakeGoldCollateral') }).strict(),
+  z.object({ command: z.literal('verifyLoanSecurity'), barcode: nidhiUpperRef,
+    revision: z.string().trim().min(1).max(64) }).strict(),
   propertyCollateralSchema.extend({
     command: z.literal('intakePropertyCollateral'),
     evidenceHash: nidhiEvidenceHash.optional(),
@@ -248,43 +440,27 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
   z.object({
     command: z.literal('saveLoanApplicationDraft'),
     draftId: nidhiReference.optional(),
-    loanCode: nidhiReference,
+    loanCode: nidhiUpperRef,
     customerId: nidhiReference,
     collateralClass: collateralClassSchema,
     requestedPrincipal: nidhiMoney,
     tenureMonths: z.number().int().positive().max(120),
     annualRatePct: z.number().nonnegative().max(50),
     purpose: z.string().trim().max(240).optional(),
+    generation: z.enum(['LEGACY', 'LOAN_V2']).optional(),
+    schemeVersionId: nidhiReference.optional(),
   }).strict(),
   z.object({
     command: z.literal('attachCollateralToLoanDraft'),
     draftId: nidhiReference,
     collateralClass: collateralClassSchema,
-    collateralId: nidhiReference,
-  }).strict(),
-  z.object({
-    command: z.literal('proposeLoanScheme'),
-    scheme: loanSchemeOptionalEvidenceSchema,
-    evidenceArtifactId: nidhiReference.optional(),
-  }).strict(),
-  z.object({
-    command: z.literal('approveLoanScheme'),
-    approvalId: nidhiReference,
-  }).strict(),
-  z.object({
-    command: z.literal('proposeLoanSchemeRetirement'),
-    schemeId: nidhiReference,
-    reason: z.string().trim().min(3).max(255),
-    evidenceHash: nidhiEvidenceHash.optional(),
-    evidenceArtifactId: nidhiReference.optional(),
-  }).strict(),
-  z.object({
-    command: z.literal('approveLoanSchemeRetirement'),
-    approvalId: nidhiReference,
+    collateralId: nidhiUpperRef,
   }).strict(),
   z.object({
     command: z.literal('saveCanonicalLoanSchemeDraft'),
-    scheme: canonicalLoanSchemeDraftSchema,
+    draftId: nidhiReference.optional(),
+    evidenceArtifactId: nidhiReference.optional(),
+    scheme: canonicalLoanSchemeDraftInputSchema,
   }).strict(),
   z.object({ command: z.literal('previewCanonicalLoanScheme'), input: canonicalLoanSchemePreviewInput }).strict(),
   z.object({
@@ -295,11 +471,25 @@ const discriminatedCommandSchema = z.discriminatedUnion('command', [
   }).strict(),
 ]);
 
-const commandSchema = z.union([discriminatedCommandSchema, proposeLoanSchemeFlatSchema]);
+const commandSchema = discriminatedCommandSchema;
 
-const READ_COMMANDS = new Set(['previewCanonicalLoanScheme', 'quoteLoan', 'quoteForeclosure', 'quoteV2LoanPayment', 'quoteV2LoanReturn', 'getClosureCertificate']);
+const READ_COMMANDS = new Set([
+  'exposureReport',
+  'originationReadiness',
+  'previewLoanV2Accrual',
+  'previewLoanV2Charges',
+  'quoteLoanV2PaymentIntent',
+  'previewCanonicalLoanScheme',
+  'quoteLoan',
+  'quoteForeclosure',
+  'quoteV2LoanPayment',
+  'quoteV2LoanReturn',
+  'quoteV2LoanTranche',
+  'getClosureCertificate',
+]);
 const MAKER_COMMANDS = new Set([
   'quoteLoan',
+  'submitLoanV2PaymentIntent',
   'proposeTerms',
   'intakeGoldCollateral',
   'intakePropertyCollateral',
@@ -310,8 +500,6 @@ const MAKER_COMMANDS = new Set([
   'proposeCollateralDisposal',
   'saveLoanApplicationDraft',
   'attachCollateralToLoanDraft',
-  'proposeLoanScheme',
-  'proposeLoanSchemeRetirement',
   'saveCanonicalLoanSchemeDraft',
 ]);
 
@@ -478,7 +666,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const profile = getNidhiCustomerProfile();
+  const live = bankSession();
+  const profile = live ? {origin: process.env.NIDHI_MANUAL_ORIGIN} : getNidhiCustomerProfile();
   if (!profile) return withNoStore(fail('NIDHI_ROUTE_DISABLED', 404));
   const contentType = request.headers.get('content-type') ?? '';
   const mediaType = contentType.split(';')[0].trim();
@@ -489,7 +678,8 @@ export async function POST(request: Request) {
     return withNoStore(fail('NIDHI_POLICY_ORIGIN_DENIED', 403));
   }
 
-  const result = await getNidhiCustomerWorkspace(request.headers.get('x-branch-id') ?? undefined);
+  const result = live ? { status:'ready' as const, staff:live.actor,
+    workspace:{isReadOnlyViewer:false,financialAuthority:{ reviewer:live.reviewer }} } : await getNidhiCustomerWorkspace(request.headers.get('x-branch-id') ?? undefined);
   if (result.status === 'unavailable') return withNoStore(fail('NIDHI_ROUTE_DISABLED', 404));
   if (result.status === 'denied') return withNoStore(fail('NIDHI_SCOPE_DENIED', 403));
 
@@ -536,6 +726,7 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  if (live && live.command !== input.command) return withNoStore(fail('NIDHI_SCOPE_DENIED',403));
   const role = result.workspace.financialAuthority.reviewer;
   if (READ_COMMANDS.has(input.command)) {
     if (!role) return withNoStore(fail('NIDHI_POLICY_AUTHORITY_DENIED', 403));
@@ -548,9 +739,179 @@ export async function POST(request: Request) {
 
   try {
     const actor = result.staff;
+    if (input.command === 'exposureReport') {
+      return withNoStore(ok(await generateLoanV2ExposureReport(actor, input.asOfDate)));
+    }
+    if (input.command === 'originationReadiness') {
+      const readiness = await prisma.$transaction((tx) =>
+        readLoanV2OriginationReadinessInTx(tx, actor, input.businessDate, input.collateralClass),
+      );
+      return withNoStore(ok(readiness));
+    }
+    if (input.command === 'previewLoanV2Accrual') {
+      if (!(await isNidhiLoanV2AccrualAccountingEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_ACCRUAL_DISABLED', 403));
+      }
+      const plan = computeLoanV2AccrualDelta(input);
+      const recognition =
+        input.principalApplied !== undefined &&
+        input.interestApplied !== undefined &&
+        input.alreadyAccruedReceivable !== undefined
+          ? computeAccrualReceiptRecognition({
+              principalApplied: input.principalApplied,
+              interestApplied: input.interestApplied,
+              alreadyAccruedReceivable: input.alreadyAccruedReceivable,
+              basis: input.basis,
+            })
+          : null;
+      return withNoStore(ok({ plan, recognition }));
+    }
+    if (input.command === 'postLoanV2InterestAccrual') {
+      if (!(await isNidhiLoanV2AccrualAccountingEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_ACCRUAL_DISABLED', 403));
+      }
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
+      const posted = await prisma.$transaction(async (tx) => {
+        const approvedMatrix = await resolveV2LoanReceiptMatrix(tx, actor, matrix);
+        return postLoanV2InterestAccrualInTx(tx, actor, approvedMatrix, {
+          ...input,
+          calculationTrace: { source: 'api_post_loan_v2_accrual', cutoffDate: input.cutoffDate, basis: input.basis },
+        });
+      });
+      return withNoStore(ok(posted));
+    }
+    if (input.command === 'previewLoanV2Charges') {
+      if (!(await isNidhiLoanV2PenaltiesEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_PENALTIES_DISABLED', 403));
+      }
+      const obligations = await prisma.$transaction((tx) =>
+        listLoanChargeObligationsInTx(tx, actor, input.loanId),
+      );
+      const preview = previewLoanV2PenaltyAssessment({
+        ...input,
+        existingSourceRuleRefs: obligations.map((o) => o.sourceRuleRef),
+      });
+      return withNoStore(ok({ preview, obligations }));
+    }
+    if (input.command === 'assessLoanV2Charge') {
+      if (!(await isNidhiLoanV2PenaltiesEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_PENALTIES_DISABLED', 403));
+      }
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
+      const assessed = await prisma.$transaction((tx) => assessLoanV2ChargeInTx(tx, actor, matrix, input));
+      return withNoStore(ok(assessed));
+    }
+    if (input.command === 'settleLoanV2Charges') {
+      if (!(await isNidhiLoanV2PenaltiesEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_PENALTIES_DISABLED', 403));
+      }
+      const settled = await prisma.$transaction((tx) => settleLoanV2ChargesInTx(tx, actor, input));
+      return withNoStore(ok(settled));
+    }
+    if (input.command === 'waiveLoanV2Charge') {
+      if (!(await isNidhiLoanV2PenaltiesEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_PENALTIES_DISABLED', 403));
+      }
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
+      const waived = await prisma.$transaction((tx) =>
+        waiveLoanV2ChargeInTx(tx, actor, matrix, {
+          ...input,
+          policy: { allowWaiver: input.allowWaiver },
+        }),
+      );
+      return withNoStore(ok(waived));
+    }
+    if (input.command === 'quoteLoanV2PaymentIntent') {
+      const ch = input.input.channel;
+      if (ch === 'UPI' && !(await isNidhiLoanV2UpiChannelEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_CHANNEL_DISABLED', 403));
+      }
+      if ((ch === 'BRANCH_CASH' || ch === 'AGENT_CASH') && !(await isNidhiLoanV2CashChannelEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_CHANNEL_DISABLED', 403));
+      }
+      if (ch === 'CHEQUE' && !(await isNidhiLoanV2ChequeChannelEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_CHANNEL_DISABLED', 403));
+      }
+      if (ch === 'PORTAL_INITIATED' && !(await isNidhiLoanV2PortalChannelEnabled(actor.tenantId))) {
+        return withNoStore(fail('NIDHI_LOAN_V2_CHANNEL_DISABLED', 403));
+      }
+      const created = await prisma.$transaction((tx) => createQuotedPaymentIntentInTx(tx, actor, input.input));
+      return withNoStore(ok(created));
+    }
+    if (input.command === 'submitLoanV2PaymentIntent') {
+      const submitted = await prisma.$transaction((tx) =>
+        submitPaymentIntentInTx(tx, actor, { intentId: input.intentId, expectedQuoteHash: input.expectedQuoteHash }),
+      );
+      return withNoStore(ok(submitted));
+    }
+    if (input.command === 'approveLoanV2PaymentIntent') {
+      const decided = await prisma.$transaction((tx) =>
+        recordIntentApprovalDecisionInTx(tx, actor, {
+          intentId: input.intentId,
+          action: input.action,
+          decisionId: input.decisionId,
+          expectedQuoteHash: input.expectedQuoteHash,
+          businessDate: input.businessDate,
+          reason: input.reason,
+        }),
+      );
+      return withNoStore(ok(decided));
+    }
+    if (input.command === 'postLoanV2PaymentIntent') {
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
+      const posted = await prisma.$transaction(async (tx) => {
+        const approvedMatrix = await resolveV2LoanReceiptMatrix(tx, actor, matrix);
+        return claimAndPostPaymentIntentInTx(tx, actor, approvedMatrix, {
+          intentId: input.intentId,
+          paymentEvidenceId: input.paymentEvidenceId,
+          postingKind: input.postingKind,
+          sourceRef: input.sourceRef,
+          sequence: input.sequence,
+          loanV2QuoteHash: input.loanV2QuoteHash,
+          settlementLineId: input.settlementLineId,
+          expected: input.expected,
+          components: input.components,
+        });
+      });
+      return withNoStore(ok(posted));
+    }
+    if (input.command === 'releaseExpiredPaymentIntent') {
+      const released = await prisma.$transaction((tx) =>
+        releaseExpiredPaymentIntentInTx(tx, actor, { intentId: input.intentId }),
+      );
+      return withNoStore(ok(released));
+    }
     if (input.command === 'quoteV2LoanPayment') {
-      const { matrix } = buildSandboxLedgerMatrixSummary();
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
       return withNoStore(ok(await quoteV2LoanPayment(actor, matrix, input.input, input.settlementLineId)));
+    }
+    if (input.command === 'quoteV2LoanTranche') {
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
+      return withNoStore(ok(await quoteV2LoanTranche(actor, matrix, input.input)));
+    }
+    if (input.command === 'executeV2LoanTranche') {
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
+      const subjectRef = input.input.quote.loanId;
+      const operationKind = 'disburseLoanTranche';
+      const decisionId = await resolveDecisionIdForOperation(actor, {
+        decisionId: input.decisionId,
+        workflowRequestId: input.workflowRequestId,
+        operationKind,
+        subjectRef,
+        expectedTarget: {
+          expectedQuoteHash: input.input.expectedQuoteHash,
+          settlementLineId: input.input.settlementLineId,
+        },
+      });
+      const result = await executeV2LoanTranche(actor, matrix, { ...input.input, decisionId });
+      await markWorkflowExecuted(actor, {
+        requestId: input.workflowRequestId,
+        policyDecisionId: decisionId,
+        operationKind,
+        subjectRef,
+        financialEventId: result.eventId,
+      });
+      return withNoStore(ok(result));
     }
     if (input.command === 'quoteV2LoanReturn') {
       return withNoStore(ok(await quoteV2LoanReturn(actor, input.input)));
@@ -569,7 +930,7 @@ export async function POST(request: Request) {
       return withNoStore(ok(reversed));
     }
     if (input.command === 'executeV2LoanPayment') {
-      const { matrix } = buildSandboxLedgerMatrixSummary();
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
       const subjectRef = input.input.quote.loanId;
       const operationKind = 'loanV2BankPayment';
       const decisionId = await resolveDecisionIdForOperation(actor, {
@@ -586,8 +947,10 @@ export async function POST(request: Request) {
       return withNoStore(ok(await previewCanonicalLoanScheme(actor, input.input)));
     }
     if (input.command === 'quoteLoan') {
+      if (!input.schemeVersionId) return withNoStore(fail('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED', 403));
+      if (!input.startDate) return withNoStore(fail('NIDHI_LOAN_COMMAND_INVALID', 400));
       return withNoStore(ok(await quoteNidhiSecuredLoanFromServer(actor, {
-        ...input, startDate: input.startDate ? new Date(`${input.startDate}T00:00:00.000Z`) : undefined,
+        ...input, startDate: new Date(`${input.startDate}T00:00:00.000Z`),
       })));
     }
     if (input.command === 'proposeTerms') {
@@ -607,6 +970,7 @@ export async function POST(request: Request) {
       return withNoStore(ok({ termsId: terms.id, approvedAt: terms.approvedAt }));
     }
     if (input.command === 'sanctionLoan') {
+      if (!input.v2) return withNoStore(fail('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED', 403));
       const { command: _cmd, workflowRequestId, decisionId: rawDecisionId, ...rest } = input;
       void _cmd;
       const decisionId = await resolveDecisionIdForOperation(actor, {
@@ -633,7 +997,7 @@ export async function POST(request: Request) {
       return withNoStore(ok({ loanId: loan.id, loanCode: loan.loanCode, status: loan.status }));
     }
     if (input.command === 'fundLoan') {
-      const { matrix } = buildSandboxLedgerMatrixSummary();
+      const matrix = live?.matrix ?? buildSandboxLedgerMatrixSummary().matrix;
       const fundingDecisionId = await resolveDecisionIdForOperation(actor, {
         decisionId: input.fundingDecisionId,
         workflowRequestId: input.fundingWorkflowRequestId ?? input.workflowRequestId,
@@ -707,10 +1071,14 @@ export async function POST(request: Request) {
       return withNoStore(ok({ loanId: loan.id, status: loan.status, closureType: loan.closureType }));
     }
     if (input.command === 'quoteForeclosure') {
-      return withNoStore(ok(await quoteLoanForeclosure(actor, input)));
+      const { command: _cmd, ...payload } = input;
+      void _cmd;
+      return withNoStore(ok(await quoteLoanForeclosure(actor, payload)));
     }
     if (input.command === 'executeForeclosure') {
-      return withNoStore(ok(await executeLoanForeclosureQuote(actor, input)));
+      const { command: _cmd, ...payload } = input;
+      void _cmd;
+      return withNoStore(ok(await executeLoanForeclosureQuote(actor, payload)));
     }
     if (input.command === 'getClosureCertificate') {
       return withNoStore(ok(await generateLoanClosureCertificate(actor, input.loanId)));
@@ -761,17 +1129,26 @@ export async function POST(request: Request) {
       const evidenceHash = await resolveServerEvidenceHash(actor, { evidenceHash: rawHash, evidenceArtifactId, fallbackPayload: payload });
       return withNoStore(ok(await intakePropertyCollateral(actor, { ...payload, evidenceHash })));
     }
+    if (input.command === 'verifyLoanSecurity') {
+      return withNoStore(ok(await verifyLoanSecurity(actor, input.barcode, input.revision)));
+    }
     if (input.command === 'acceptDualCustody') {
       return withNoStore(ok(await acceptCollateralDualCustody(actor, input.barcode)));
     }
     if (input.command === 'moveCustodyPacket') {
-      return withNoStore(ok(await moveCollateralPacket(actor, input)));
+      const { command: _cmd, ...payload } = input;
+      void _cmd;
+      return withNoStore(ok(await moveCollateralPacket(actor, payload)));
     }
     if (input.command === 'reportCustodyDiscrepancy') {
-      return withNoStore(ok(await reportCustodyDiscrepancy(actor, input)));
+      const { command: _cmd, ...payload } = input;
+      void _cmd;
+      return withNoStore(ok(await reportCustodyDiscrepancy(actor, payload)));
     }
     if (input.command === 'revalueCollateral') {
-      return withNoStore(ok(await revalueCollateral(actor, input)));
+      const { command: _cmd, ...payload } = input;
+      void _cmd;
+      return withNoStore(ok(await revalueCollateral(actor, payload)));
     }
     if (input.command === 'proposeCollateralRelease') {
       const { command: _cmd, evidenceArtifactId, evidenceHash: rawHash, ...rest } = input;
@@ -789,6 +1166,7 @@ export async function POST(request: Request) {
       return withNoStore(ok({ approvalId: approval.id, status: approval.status }));
     }
     if (input.command === 'saveLoanApplicationDraft') {
+      if (!input.schemeVersionId) return withNoStore(fail('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED', 403));
       const scope = { tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId };
       const member = await prisma.nidhiMemberProfile.findFirst({
         where: {
@@ -800,6 +1178,19 @@ export async function POST(request: Request) {
         select: { id: true, memberNumber: true, customer: { select: { name: true } } },
       });
       if (!member) return withNoStore(fail('NIDHI_MEMBER_KYC_REQUIRED', 400));
+      const scheme = await prisma.nidhiLoanSchemeVersion.findFirst({
+        where: {
+          ...scope,
+          id: input.schemeVersionId,
+          collateralClass: input.collateralClass,
+          pricingMethod: 'REDUCING_BALANCE_V2',
+          status: 'ACTIVE',
+          retiredAt: null,
+          approvedAt: { not: null },
+        },
+        select: { id: true, annualRatePct: true },
+      });
+      if (!scheme) return withNoStore(fail('NIDHI_LOAN_SCHEME_NOT_FOUND', 404));
       const approvedTerms = await prisma.nidhiLendingPolicyTerms.findFirst({
         where: { tenantId: actor.tenantId, appType: actor.appType, collateralClass: input.collateralClass, approvedAt: { not: null } },
         select: { id: true },
@@ -810,6 +1201,11 @@ export async function POST(request: Request) {
       const key = `nidhi_loan_draft:${actor.branchId}:${draftId}`;
       const existing = await prisma.appSetting.findUnique({ where: { tenantId_key: { tenantId: actor.tenantId, key } } });
       const prev = existing?.value ? (JSON.parse(existing.value) as Record<string, unknown>) : null;
+      const generation = resolveDraftGeneration({
+        generation: input.generation ?? 'LOAN_V2',
+        schemeVersionId: scheme.id,
+      });
+      const keepSecurity = prev?.customerId === input.customerId && prev?.collateralClass === input.collateralClass && prev?.collateralId;
       const nowIso = new Date().toISOString();
       const draftRecord = {
         draftId,
@@ -818,12 +1214,14 @@ export async function POST(request: Request) {
         memberNumber: member.memberNumber,
         memberName: member.customer.name,
         collateralClass: input.collateralClass,
-        ...(prev?.collateralId ? { collateralId: prev.collateralId, collateralLabel: prev.collateralLabel } : {}),
+        generation,
+        schemeVersionId: scheme.id,
+        ...(keepSecurity ? { collateralId: prev!.collateralId, collateralLabel: prev!.collateralLabel } : {}),
         requestedPrincipal: input.requestedPrincipal,
         tenureMonths: input.tenureMonths,
-        annualRatePct: input.annualRatePct,
+        annualRatePct: Number(scheme.annualRatePct),
         purpose: input.purpose ?? '',
-        status: prev?.collateralId ? 'COLLATERAL_LINKED' : 'DRAFT_ENTRY',
+        status: keepSecurity ? 'COLLATERAL_LINKED' : 'DRAFT_ENTRY',
         createdAt: (prev?.createdAt as string | undefined) ?? nowIso,
         updatedAt: nowIso,
       };
@@ -843,9 +1241,14 @@ export async function POST(request: Request) {
         draftId: string;
         customerId: string;
         collateralClass: string;
+        schemeVersionId?: string;
         [k: string]: unknown;
       };
+      if (!draft.schemeVersionId) return withNoStore(fail('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED', 403));
       let collateralLabel = input.collateralId;
+      if (draft.collateralClass !== input.collateralClass) return withNoStore(fail('NIDHI_COLLATERAL_REQUIRED', 400));
+      const packet = await readLoanSecurity(prisma, actor, { ...input, customerId: draft.customerId },
+        new Date(formatBusinessDate(new Date())));
       if (input.collateralClass === 'FD_LIEN') {
         const fd = await prisma.nidhiDepositAccount.findFirst({
           where: {
@@ -860,6 +1263,8 @@ export async function POST(request: Request) {
         });
         if (!fd) return withNoStore(fail('NIDHI_COLLATERAL_REQUIRED', 400));
         collateralLabel = `${fd.accountNumber} (${fd.contractedAmount.toFixed(2)})`;
+      } else if (packet) {
+        collateralLabel = packet.record.barcode;
       } else if (input.collateralClass === 'GOLD') {
         const g = await prisma.goldLoanCollateral.findFirst({
           where: { tenantId: actor.tenantId, branchId: actor.branchId, id: input.collateralId, customerId: draft.customerId, releaseStatus: { notIn: ['released', 'disposed'] } },
@@ -886,29 +1291,17 @@ export async function POST(request: Request) {
       await prisma.appSetting.update({ where: { tenantId_key: { tenantId: actor.tenantId, key } }, data: { value: JSON.stringify(updated) } });
       return withNoStore(ok(updated));
     }
-    if (input.command === 'proposeLoanScheme') {
-      const raw = 'scheme' in input ? input.scheme : (({ command: _cmd, evidenceArtifactId: _ea, ...rest }) => rest)(input);
-      const evidenceHash = await resolveServerEvidenceHash(actor, {
-        evidenceHash: raw.evidenceHash,
-        evidenceArtifactId: input.evidenceArtifactId,
-        fallbackPayload: raw,
-      });
-      return withNoStore(ok(await proposeNidhiLoanScheme(actor, { ...raw, evidenceHash })));
-    }
-    if (input.command === 'approveLoanScheme') {
-      return withNoStore(ok(await approveNidhiLoanScheme(actor, input.approvalId)));
-    }
-    if (input.command === 'proposeLoanSchemeRetirement') {
-      const { command: _cmd, evidenceArtifactId, evidenceHash: rawHash, ...rest } = input;
-      void _cmd;
-      const evidenceHash = await resolveServerEvidenceHash(actor, { evidenceHash: rawHash, evidenceArtifactId, fallbackPayload: rest });
-      return withNoStore(ok(await proposeLoanSchemeRetirement(actor, { ...rest, evidenceHash })));
-    }
-    if (input.command === 'approveLoanSchemeRetirement') {
-      return withNoStore(ok(await approveLoanSchemeRetirement(actor, input.approvalId)));
-    }
     if (input.command === 'saveCanonicalLoanSchemeDraft') {
-      return withNoStore(ok(await saveCanonicalLoanSchemeDraft(actor, input.scheme as Parameters<typeof saveCanonicalLoanSchemeDraft>[1])));
+      const evidenceHash = await resolveServerEvidenceHash(actor, {
+        evidenceHash: input.scheme.evidenceHash,
+        evidenceArtifactId: input.evidenceArtifactId,
+        fallbackPayload: input.scheme,
+      });
+      return withNoStore(ok(await saveCanonicalLoanSchemeDraft(
+        actor,
+        { ...input.scheme, evidenceHash } as Parameters<typeof saveCanonicalLoanSchemeDraft>[1],
+        input.draftId ? { draftId: input.draftId } : undefined,
+      )));
     }
     if (input.command === 'reviewCanonicalLoanScheme') {
       if (input.decision === 'SUBMIT' && role !== 'maker') return withNoStore(fail('NIDHI_POLICY_AUTHORITY_DENIED', 403));
@@ -922,7 +1315,41 @@ export async function POST(request: Request) {
     const disposed = await approveCollateralDisposal(actor, input.approvalId);
     return withNoStore(ok(disposed));
   } catch (err) {
+    if (err instanceof z.ZodError) return withNoStore(fail('NIDHI_LOAN_COMMAND_INVALID', 400));
     const code = err instanceof Error ? err.message : 'NIDHI_LOAN_COMMAND_FAILED';
+    if (
+      code === 'NIDHI_LOAN_NOT_FOUND' ||
+      code === 'NIDHI_PAYMENT_INTENT_NOT_FOUND' ||
+      code === 'NIDHI_PAYMENT_EVIDENCE_NOT_FOUND' ||
+      code === 'NIDHI_LOAN_CHARGE_NOT_FOUND'
+    ) {
+      return withNoStore(fail(code, 404));
+    }
+    if (code === 'NIDHI_LENDING_TERMS_ALREADY_EXIST') return withNoStore(fail(code, 409));
+    if (
+      code === 'NIDHI_PAYMENT_INTENT_IDEMPOTENCY_CONFLICT' ||
+      code === 'NIDHI_PAYMENT_INTENT_STATE_CONFLICT' ||
+      code === 'NIDHI_PAYMENT_EVIDENCE_CONFLICT' ||
+      code === 'NIDHI_PAYMENT_EVIDENCE_ALREADY_CONSUMED' ||
+      code === 'NIDHI_LOAN_CHARGE_DUPLICATE' ||
+      code === 'NIDHI_LOAN_CHARGE_STALE_VERSION' ||
+      code === 'NIDHI_LOAN_V2_PAYMENT_CONFLICT' ||
+      code === 'NIDHI_LOAN_V2_PAYMENT_STALE' ||
+      code === 'NIDHI_LOAN_TRANCHE_CONFLICT' ||
+      code === 'NIDHI_LOAN_TRANCHE_STALE'
+    ) {
+      return withNoStore(fail(code, 409));
+    }
+    if (
+      code.endsWith('_DISABLED') ||
+      code.endsWith('_DENIED') ||
+      code === 'NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED' ||
+      code === 'NIDHI_LOAN_FEE_UNSIGNED_DISABLED' ||
+      code === 'NIDHI_CASH_POLICY_BLOCKED' ||
+      code === 'NIDHI_SELF_APPROVAL_PROHIBITED'
+    ) {
+      return withNoStore(fail(code, 403));
+    }
     return withNoStore(code.startsWith('NIDHI_') ? fail(code, 400) : fail('NIDHI_LOAN_COMMAND_FAILED', 500));
   }
 }

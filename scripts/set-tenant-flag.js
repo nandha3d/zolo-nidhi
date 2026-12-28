@@ -22,7 +22,7 @@ const prisma = new PrismaClient();
 
 // Keys this script is allowed to write. Guards against a typo silently creating a
 // dead setting that never gets read.
-const KNOWN_FLAGS = ['interest_only_enabled'];
+const KNOWN_FLAGS = ['interest_only_enabled', 'nidhi_company_product_policies', 'nidhi_fd_v2_verified_closure_overrides', 'nidhi_v2_loan_origination'];
 
 function required(key) {
   const value = (process.env[key] || '').trim();

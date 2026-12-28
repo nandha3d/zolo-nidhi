@@ -49,6 +49,7 @@ export async function seedPhase2DocumentEvidence(actor: NidhiPolicyActor, subjec
 export async function seedPhase2TenantWithCompletedPhase1(opts?: {
   prefix?: string;
   businessDate?: string;
+  openingHoFd?: string;
   password?: string;
   sourceRegister?: Parameters<typeof seedPhase1MultiBranchBaseline>[0]['sourceRegister'];
 }) {
@@ -163,6 +164,7 @@ export async function seedPhase2TenantWithCompletedPhase1(opts?: {
     businessDate,
     lastWorkingDay,
     sourceRegister: opts?.sourceRegister,
+    openingHoFd: opts?.openingHoFd,
   });
 
   // Normalize seeded baseline members to canonical approved/verified status for strict WP29 share/deposit workflows

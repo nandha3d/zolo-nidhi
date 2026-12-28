@@ -302,53 +302,63 @@ export function DepositDeathClaims({ copy, activeBranchId, businessDate, reviewe
   </PanelCard>;
 }
 
-export function DepositDeathSettlementModal({ copy, activeBranchId, reviewerRole, busy, runCommand, claim,
+export function DepositSettlementModal({ copy, activeBranchId, reviewerRole, busy, runCommand, claim,
   settlement, bankLine, bankLines, selectBankLine, close }: CommonProps & {
-  claim: Claim;
+  claim?: Claim;
   settlement: Settlement;
   bankLine: Pick<DepositsWorkspaceData['bankLines'][number], 'id' | 'postingDate' | 'reference' | 'valueDate' | 'amount'> | undefined;
   bankLines: DepositsWorkspaceData['bankLines'];
   selectBankLine: (id: string) => void;
   close: () => void;
 }) {
+  const [failed, setFailed] = useState(false);
   const [first, setFirst] = useState<RecordedPolicyDecisionResult>();
   const [liability, setLiability] = useState<RecordedPolicyDecisionResult>();
   const payable = settlement.status === 'PAYMENT_PENDING' || settlement.status === 'UNCLAIMED';
-  const selectedPayee = claim.resolvedEntitlement?.payees.find(payee => payee.bankReference === bankLine?.reference);
+  const selectedPayee = claim?.resolvedEntitlement?.payees.find(payee => payee.bankReference === bankLine?.reference);
   const valueDate = payable
-    ? (claim.resolvedEntitlement || claim.postMaturity?.settlementId ? bankLine?.valueDate ?? bankLine?.postingDate : bankLine?.postingDate)
+    ? (claim && (claim.resolvedEntitlement || claim.postMaturity?.settlementId) ? bankLine?.valueDate ?? bankLine?.postingDate : bankLine?.postingDate) // normal payouts match posting date
     : settlement.businessDate;
   const target = { settlementId: settlement.id, businessDate: valueDate };
-  const evidence = claimEvidenceLinks(copy, claim).map(({ id }) => id);
-  return <ModalDialog open title={copy.uiSettleDeceased} closeLabel={copy.uiClose} onClose={close} size="lg">
+  const evidence = claim ? claimEvidenceLinks(copy, claim).map(({ id }) => id) : undefined;
+  return <ModalDialog open title={claim ? copy.uiSettleDeceased : copy.wp28OpApproveSettlement} subtitle={settlement.accountNumber} closeLabel={copy.uiClose} onClose={close} size="lg">
     <div className="workspace-stack">
-      {settlement.beneficiaryTaxes.length > 0 && <PanelCard variant="outlined" size="sm" title={copy.uiClaimWithholding}>
+      {!claim && <InlineNotice tone="info" message={[settlement.kind, settlement.requestedDate, copy.netPayable, settlement.netPayable].join(' · ')} />}
+      {claim && settlement.beneficiaryTaxes.length > 0 && <PanelCard variant="outlined" size="sm" title={copy.uiClaimWithholding}>
         <ul>{settlement.beneficiaryTaxes.map(payee => <li key={payee.memberId}>
           {claim.payeeNames.find(row => row.memberId === payee.memberId)?.name ?? copy.customerNone} · {payee.bankReference}
           <div>{copy.uiClaimGrossEntitlement} {payee.gross} · {copy.uiClaimWithholding} {payee.tax} · {copy.netPayable} {payee.net}</div>
         </li>)}</ul>
       </PanelCard>}
-      {payable && !bankLine && <InlineNotice tone="info" message={`${copy.customerBankLineLabel} · ${claim.bankReference ?? claim.resolvedEntitlement?.payees.map(payee => payee.bankReference).join(', ') ?? ''}`} />}
-      {payable && bankLines.length > 1 && <label className="workspace-field"><span>{copy.customerBankLineLabel}</span>
-        <select className="form-control" value={bankLine?.id} onChange={event => { setFirst(undefined); selectBankLine(event.target.value); }}>
-          {bankLines.map(line => <option key={line.id} value={line.id}>{line.reference} · {line.amount}</option>)}
+      {!claim && settlement.payoutReference && <InlineNotice tone="info"
+        message={copy.customerBankLineLabel + ' · ' + settlement.payoutReference} />}
+      {payable && !claim && !bankLines.length && <InlineNotice tone="warning" message={copy.customerBankLineLabel + ' · ' + copy.customerNone} />}
+      {payable && claim && !bankLine && <InlineNotice tone="info" message={`${copy.customerBankLineLabel} · ${claim.bankReference ?? claim.resolvedEntitlement?.payees.map(payee => payee.bankReference).join(', ') ?? ''}`} />}
+      {payable && bankLines.length > (claim ? 1 : 0) && <label className="workspace-field"><span>{copy.customerBankLineLabel}</span>
+        <select className="form-control" value={bankLine?.id ?? ''} onChange={event => { setFirst(undefined); selectBankLine(event.target.value); }}>
+          {!claim && <option value="">{copy.customerNone}</option>}
+          {bankLines.map(line => <option key={line.id} value={line.id}>{line.reference} · {line.valueDate ?? line.postingDate} · {line.amount} · {line.bankLabel}</option>)}
         </select>
       </label>}
       <EmbeddedComplianceSubmitter key={bankLine?.id ?? settlement.id} copy={copy} activeBranchId={activeBranchId} reviewerRole={reviewerRole}
-        title={payable ? copy.dep.approveSettlementBtn : copy.uiV2DeathReview}
+        title={payable ? copy.dep.approveSettlementBtn : claim ? copy.uiV2DeathReview : copy.wp28OpApproveSettlement}
+        businessRef={settlement.accountNumber}
         targetKind={payable ? 'maturityPayout' : 'approveSettlement'}
         target={payable ? bankLine ? { ...target, settlementLineId: bankLine.id } : null : target}
-        amount={payable ? bankLine?.amount ?? settlement.netPayable : settlement.netPayable} memberName={selectedPayee ? claim.payeeNames.find(row => row.memberId === selectedPayee.memberId)?.name ?? claim.memberName : claim.memberName} linkedEvidenceIds={evidence} onRecorded={setFirst} />
+        amount={payable ? bankLine?.amount ?? settlement.netPayable : settlement.netPayable} memberName={claim && selectedPayee ? claim.payeeNames.find(row => row.memberId === selectedPayee.memberId)?.name ?? claim.memberName : claim?.memberName} linkedEvidenceIds={evidence} onRecorded={setFirst} />
       {!payable && <EmbeddedComplianceSubmitter copy={copy} activeBranchId={activeBranchId} reviewerRole={reviewerRole}
         title={copy.wp28OpSettlementLiability} targetKind="settlementLiability" target={{ ...target, postingKind: 'matured' }}
-        amount={settlement.netPayable} memberName={claim.memberName} linkedEvidenceIds={evidence} onRecorded={setLiability} />}
+        amount={settlement.netPayable} businessRef={settlement.accountNumber} memberName={claim?.memberName} linkedEvidenceIds={evidence} onRecorded={setLiability} />}
+      {failed && <InlineNotice tone="danger" message={copy.readError} />}
       {reviewerRole === 'checker' && <ActionButton size="sm" disabled={busy || !first || (payable ? !bankLine : !liability)}
         onClick={async () => {
+          setFailed(false);
           const result = await runCommand(payable ? {
-            command: 'settleMaturityPayout', ...target, settlementLineId: bankLine?.id, decisionId: first?.id,
+            command: 'settleMaturityPayout', ...target, settlementLineId: bankLine?.id, decisionId: first?.id, workflowRequestId: first?.workflowRequestId,
           } : { command: 'executeSettlement', ...target, expectedQuoteHash: settlement.quoteHash,
-            decisionId: first?.id, approvalDecisionId: liability?.id }, { successMessage: copy.dep.approvalRecordedBadge });
+            decisionId: first?.id, workflowRequestId: first?.workflowRequestId, approvalDecisionId: liability?.id }, { successMessage: copy.dep.approvalRecordedBadge });
           if (result) close();
+          else setFailed(true);
         }}>{copy.wp28ExecuteApprovedBtn}</ActionButton>}
     </div>
   </ModalDialog>;

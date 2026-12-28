@@ -87,6 +87,19 @@ test('WP19 LON & COL migrated MySQL suite: collateral custody lifecycle, foreclo
       status: 'active',
     },
   });
+  await prisma.nidhiMemberProfile.create({
+    data: {
+      ...scope,
+      customerId: customer.id,
+      memberNumber: 'MEM-WP19-1',
+      dateOfBirth: new Date('1990-01-01T00:00:00.000Z'),
+      membershipStatus: 'approved',
+      evidenceHash: 'a'.repeat(64),
+      makerId: maker.id,
+      checkerId: checker.id,
+      joinedAt: today,
+    },
+  });
 
   await t.test('AC-INT-002-02: approved secured-loan date deferrals reconcile and preserve paid rows and history', async () => {
     const otherBranch = await prisma.branch.create({

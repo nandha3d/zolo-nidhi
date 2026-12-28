@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recurring Deposit (RD V2) Management — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Complete end-to-end RD V2 guide: actual-receipt accrual, Company Policy ceiling, compensating accrual corrections, Rule 13(6) premature closure, two-stage settlement, and RD-T02 scope disclosure." />
+  <link rel="stylesheet" href="../../assets/css/portal.css" />
+</head>
+<body data-base="../../" data-page-id="recurring-deposits" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link active" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a><span class="sep">/</span><a href="../../index.html#by-module">Guides</a><span class="sep">/</span><span>Recurring Deposit (RD V2) Management</span></nav>
+        
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span class="badge badge-primary">Chapter 8 · V2 Upgraded</span>
+        <span class="badge badge-neutral">Audience: Maker, Checker, Authorized Mgmt, Branch Manager, Teller, Collection Agent, Accountant, Member (view)</span>
+        <span class="badge badge-info">DOC v1.2.0 · SANDBOX VERIFIED</span>
+      </div>
+      <h1>Recurring Deposit (RD V2) Management — Complete End-to-End Guide</h1>
+      <p class="lead">Configure Company Policy RD ceilings, manage <code>DEPOSIT_V2</code> receipt-based RD schemes, collect normal/late/early/partial instalments via branch cash or bank transfer, prevent duplicate accrual drift with compensating corrections, and settle maturities or Rule 13(6) premature closures in two audited stages.</p>
+      <div class="article-toolbar">
+        <button type="button" class="btn btn-secondary btn-sm" id="bookmarkBtn">Bookmark</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="completeBtn">Mark Complete</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Guide</button>
+        <a class="btn btn-primary btn-sm" href="../../downloads/fd-rd-loan-v2-upgrade-guide.html">Printable V2 Handbook</a>
+      </div>
+    </header>
+
+    <div class="v2-kpi-row">
+      <div class="v2-kpi"><span class="v2-kpi__label">Accrual Basis</span><span class="v2-kpi__val">Actual Receipts</span><span class="v2-kpi__sub">Never forecast-only accrual (NIDHI-13)</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">Collection Channels</span><span class="v2-kpi__val">Bank + Branch Cash</span><span class="v2-kpi__sub">UPI/Cheque cleared · reviewed custody</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">Verified E2E Sample</span><span class="v2-kpi__val">₹1,032.05</span><span class="v2-kpi__sub">6m @ 6.00% net (8%−2%) · PAID</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">Scope Disclosure</span><span class="v2-kpi__val">RD-T02 Pending</span><span class="v2-kpi__sub">Flexible RD not yet implemented</span></div>
+    </div>
+
+    <div class="callout callout-info">
+      <span class="callout-title">Honest Scope Disclosure — Fixed vs Flexible RD &amp; RD Collateral</span>
+      Standard fixed-instalment RD schemes (normal, late, early, and partial contributions against a scheduled amount) are fully supported and E2E-verified. <strong>Flexible RD (<code>RD-T02</code>, variable ad-hoc monthly contributions) is currently NOT implemented</strong> (logged as <code>DEF-P4-001</code>). In addition, <strong>RD-lien loans remain unavailable</strong> under <code>NIDHI-52Q</code> (only <code>GOLD</code>, <code>PROPERTY</code>, and <code>FD_LIEN</code> collateral are supported).
+    </div>
+
+    <section class="guide-section" id="sec-1"><h2><span class="section-num">1</span>Feature Name</h2><p><strong>Recurring Deposit (RD V2) Management</strong> (Chapter 8 — upgraded for <code>NIDHI-13..15</code>, <code>NIDHI-51Y</code>, <code>NIDHI-52A–J</code>, and <code>NIDHI-53</code>).</p></section>
+
+    <section class="guide-section" id="sec-2"><h2><span class="section-num">2</span>Overview</h2>
+      <p>RD V2 turns monthly member savings into auditable, contribution-backed contracts inside <code>/nidhi/app/deposits</code>. Unlike simple spreadsheet calculators that accrue interest on scheduled dates regardless of whether cash arrived, NidhiCore RD V2 derives accrued interest strictly from <strong>effective, non-reversed receipts</strong> recorded on their actual India value dates, paired with compensating accrual corrections (<code>NIDHI-15</code>) before any post-accrual reversal.</p>
+    </section>
+
+    <section class="guide-section" id="sec-3"><h2><span class="section-num">3</span>Business Purpose</h2>
+      <p>Encourage disciplined monthly savings while eliminating phantom interest accruals on unpaid instalments, ensuring transparent arrears ageing, enforcing Rule 13(6) premature-closure bands, and reconciling every branch collection and payout to the General Ledger.</p>
+    </section>
+
+    <section class="guide-section" id="sec-4"><h2><span class="section-num">4</span>Who Can Use This Feature</h2>
+      <p><strong>Makers</strong> configure RD Company Policy revisions, build/clone RD schemes, open RDs, and prepare closures/corrections; <strong>Tellers &amp; Collection Agents</strong> receive scheduled/late/partial instalments under reviewed custody; <strong>Checkers</strong> approve policies, schemes, openings, accrual corrections, reversals, and two-stage closures/payouts; <strong>Branch Managers / Authorized Management</strong> sign off over-limit closures; <strong>Accountants</strong> reconcile <code>FD_RD_DEPOSIT_LEDGER</code> and accruals.</p>
+    </section>
+
+    <section class="guide-section" id="sec-5"><h2><span class="section-num">5</span>Required Permissions</h2>
+      <p>Branch-scoped Deposits access; Company Policy Manager (<code>/company-policies</code>) requires explicit Maker → Management Authority → Checker grants when <code>nidhi_company_product_policies=1</code>. Collections &amp; teller session gates enforce single-owner cash custody.</p>
+    </section>
+
+    <section class="guide-section" id="sec-6"><h2><span class="section-num">6</span>Prerequisites</h2>
+      <ol class="step-list">
+        <li>Phase 1 NOF deposit headroom and Phase 3 external rate cap / disclosure / closure policy approved.</li>
+        <li>If <code>nidhi_company_product_policies=1</code>: Active branch <strong>RD</strong> policy ceiling (max annual rate &amp; contractual tenure bounds) approved at <code>/company-policies</code>.</li>
+        <li>Approved RD scheme version specifying instalment bounds, tenure, day-count convention (<code>EQUAL_MONTHS</code> vs <code>ACTUAL_365</code>), and late-fee rules.</li>
+        <li>Eligible KYC-verified member with qualifying equity shares (Rule 8(4) snapshot taken on the <strong>first RD receipt</strong>, not draft creation!).</li>
+      </ol>
+    </section>
+
+    <section class="guide-section" id="sec-7"><h2><span class="section-num">7</span>Navigation Path</h2>
+      <p><strong>Company Policy Manager:</strong> <code>/company-policies</code> · <strong>RD Schemes, Accounts &amp; Closures:</strong> <code>/nidhi/app/deposits</code> (status badge shows unclipped localized <em>Funding pending</em> / <em>Active</em> / <em>Closed</em>) · <strong>Field / Counter Collections:</strong> <code>/nidhi/app/collections</code> &amp; <code>/nidhi/app/teller</code>.</p>
+    </section>
+
+    <section class="guide-section" id="sec-8"><h2><span class="section-num">8</span>Step-by-Step End-to-End Instructions</h2>
+      <ol class="step-list">
+        <li><strong>Configure RD Company Policy Ceiling:</strong> In <code>/company-policies</code>, Maker submits an RD revision (e.g., max <code>10.00%</code> p.a., <code>12–60m</code>), Management endorses, and independent Checker approves.</li>
+        <li><strong>Build / Clone &amp; Publish RD Scheme:</strong> In <code>/nidhi/app/deposits?tab=schemes</code>, select RD product type, approved calculation basis, rate, tenure, instalment min/max, and closure policy (<code>STATUTORY_RULE_13_6</code> default or verified override). To adjust an approved/submitted scheme, click <strong>Clone as new draft</strong>.</li>
+        <li><strong>Open RD Account:</strong> Select eligible member, approved RD scheme, monthly instalment, tenure, start date, and nominee. Checker approves → status displays <strong>Funding pending</strong> until the first instalment is posted.</li>
+        <li><strong>Post First &amp; Subsequent Instalments (<code>NIDHI-13</code>):</strong> Record cash (via reviewed branch teller custody), cleared cheque, or matched bank transfer. The first receipt activates the RD and captures the Rule 8(4) share-restriction snapshot. Late, early, and partial allocations follow the account's approved calendar and immutable posting reference.</li>
+        <li><strong>Monitor Arrears &amp; Daily Accrual (<code>NIDHI-51Y</code>):</strong> Check RD Arrears Ageing for missed instalments. Daily accrual scans active accounts in 100-account keyset pages and accrues strictly on actual posted receipts effective on that business date.</li>
+        <li><strong>Correcting a Backdated Receipt / Reversal (<code>NIDHI-15</code>):</strong> If an instalment reversal or adjustment alters eligible principal for an already-posted accrual period, run a <strong>Compensating Accrual Correction</strong> first (immutable child correction + revision rows — never mutates original accrual!).</li>
+        <li><strong>Maturity or Two-Stage Premature Closure (<code>NIDHI-52C/D</code>):</strong>
+          <ul>
+            <li><em>Quote:</em> Maker requests maturity or premature exit. For early exit after 6 completed months under Rule 13(6), rate = elapsed slab − 2.00% penalty (e.g., <code>8.00% − 2.00% = 6.00%</code> net p.a.).</li>
+            <li><em>Stage 1 (Liability):</em> Obtain Branch Manager / Management <code>signOffClosureLimit</code> if above limit; Checker posts balanced settlement-payable liability journal.</li>
+            <li><em>Stage 2 (Payout):</em> Separate approval + exact matched bank debit reference marks the RD <strong>PAID &amp; CLOSED</strong>.</li>
+          </ul>
+        </li>
+      </ol>
+    </section>
+
+    <section class="guide-section" id="sec-9"><h2><span class="section-num">9</span>Actual Application Screenshots (Live V2 E2E)</h2>
+      <p>Verified captures from the 26-step Playwright CLI run (<code>nidhi_sandbox_e2e_pwcli_ops</code>) showing RD <code>RD-202606-5F266F6E</code> from unclipped <em>Funding pending</em> status through receipt posting, Rule 13(6) <code>6.00%</code> premature closure quote, and bank-matched payout.</p>
+      <div class="shot-grid">
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>RD Company Policy Active</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-04-company-policy-all-active.png" data-orig="../../screenshots/v2-upgrade/v2-04-company-policy-all-active.png" data-annot="../../screenshots/v2-upgrade/v2-04-company-policy-all-active.png" data-current="annot" data-zoomable data-title="RD Company Policy Active" data-caption="RD ceiling (max 10.00%, 12–60m) active alongside FD and Loan policies." alt="RD Company Policy Active" loading="lazy" />
+    <figcaption class="shot-caption">RD ceiling (max 10.00%, 12–60m) active alongside FD and Loan policies. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>RD Account Funding Pending (Unclipped Badge)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-orig="../../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-annot="../../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-current="annot" data-zoomable data-title="RD Account Funding Pending (Unclipped Badge)" data-caption="RD-202606-5F266F6E displays clean localized status badge after v1.2.0 table padding fix." alt="RD Account Funding Pending (Unclipped Badge)" loading="lazy" />
+    <figcaption class="shot-caption">RD-202606-5F266F6E displays clean localized status badge after v1.2.0 table padding fix. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>RD Instalment Receipt Posted (₹1,000.00)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-10-rd-receipt-posted.png" data-orig="../../screenshots/v2-upgrade/v2-10-rd-receipt-posted.png" data-annot="../../screenshots/v2-upgrade/v2-10-rd-receipt-posted.png" data-current="annot" data-zoomable data-title="RD Instalment Receipt Posted (₹1,000.00)" data-caption="First monthly instalment recorded on 2026-06-14 (PAID), activating the account." alt="RD Instalment Receipt Posted (₹1,000.00)" loading="lazy" />
+    <figcaption class="shot-caption">First monthly instalment recorded on 2026-06-14 (PAID), activating the account. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>RD Premature Closure Quote (Rule 13(6) 6.00%)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-13-rd-preclosure-quote-6pct.png" data-orig="../../screenshots/v2-upgrade/v2-13-rd-preclosure-quote-6pct.png" data-annot="../../screenshots/v2-upgrade/v2-13-rd-preclosure-quote-6pct.png" data-current="annot" data-zoomable data-title="RD Premature Closure Quote (Rule 13(6) 6.00%)" data-caption="6 completed months (195 days): 8.00% − 2.00% penalty = 6.00% p.a. → ₹32.05 interest, ₹1,032.05 net." alt="RD Premature Closure Quote (Rule 13(6) 6.00%)" loading="lazy" />
+    <figcaption class="shot-caption">6 completed months (195 days): 8.00% − 2.00% penalty = 6.00% p.a. → ₹32.05 interest, ₹1,032.05 net. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>RD Preclosure PAID &amp; Closed (Bank Matched)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-14-rd-payout-paid.png" data-orig="../../screenshots/v2-upgrade/v2-14-rd-payout-paid.png" data-annot="../../screenshots/v2-upgrade/v2-14-rd-payout-paid.png" data-current="annot" data-zoomable data-title="RD Preclosure PAID &amp; Closed (Bank Matched)" data-caption="Settled PAID at ₹1,032.05 against UTR settle-pay-cmy4l18y3006rfpyix7w6k30u." alt="RD Preclosure PAID &amp; Closed (Bank Matched)" loading="lazy" />
+    <figcaption class="shot-caption">Settled PAID at ₹1,032.05 against UTR settle-pay-cmy4l18y3006rfpyix7w6k30u. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>RD Schedule &amp; Financial Events</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span><button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button></span>
+    </div>
+    <img src="../../screenshots/annotated/39b-rd-account-schedule-part2.png" data-orig="../../screenshots/original/39b-rd-account-schedule-part2.png" data-annot="../../screenshots/annotated/39b-rd-account-schedule-part2.png" data-current="annot" data-zoomable data-title="RD Schedule &amp; Financial Events" data-caption="Instalment rows, due dates, certificate trigger, and posted immutable financial events." alt="RD Schedule &amp; Financial Events" loading="lazy" />
+    <figcaption class="shot-caption">Instalment rows, due dates, certificate trigger, and posted immutable financial events. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+      </div>
+    </section>
+
+    <section class="guide-section" id="sec-10"><h2><span class="section-num">10</span>Field-by-Field Explanation (11-Column Reference)</h2>
+      <div class="table-wrap"><table><thead><tr><th>Field Name</th><th>Description</th><th>Mandatory / Optional</th><th>Data Type</th><th>Accepted Values</th><th>Default Value</th><th>Validation Rules</th><th>Example Value</th><th>Editable?</th><th>Role Restrictions</th><th>Financial Impact</th></tr></thead><tbody>
+        <tr><td>Member &amp; Nominee</td><td>RD investor &amp; beneficiary</td><td>Mandatory</td><td>Selector</td><td>Active KYC + share-eligible</td><td>None</td><td>Checks NOF headroom</td><td>Meena Devi</td><td>Wizard</td><td>Maker/Checker</td><td>Liability owner</td></tr>
+        <tr><td>RD Scheme</td><td>Approved fixed-instalment scheme</td><td>Mandatory</td><td>Dropdown</td><td>Approved active RD versions</td><td>None</td><td>Within Company Policy ceiling</td><td><code>rd-pwcli-12m:v1</code></td><td>Wizard</td><td>Maker</td><td>Sets rate &amp; day-count</td></tr>
+        <tr><td>Day-Count Convention</td><td>Interest math basis (CA-approved)</td><td>Read-only (from scheme)</td><td>Enum</td><td><code>EQUAL_MONTHS</code>, <code>ACTUAL_365</code>, compounding</td><td>Scheme setting</td><td>Parity comparator flags variance</td><td><code>ACTUAL_365</code></td><td>Scheme draft only</td><td>Maker/Checker</td><td>Changes exact maturity sum</td></tr>
+        <tr><td>Monthly Instalment (₹)</td><td>Fixed scheduled contribution</td><td>Mandatory</td><td>Decimal INR</td><td>Within scheme min/max</td><td>Blank</td><td>Positive exact decimal</td><td><code>₹1,000.00</code></td><td>Wizard</td><td>Maker/Checker</td><td>Builds principal monthly</td></tr>
+        <tr><td>Tenure (Months)</td><td>Total instalment count</td><td>Mandatory</td><td>Integer</td><td>Within policy &amp; scheme bounds</td><td>Blank</td><td>Drives maturity date</td><td><code>12</code></td><td>Wizard</td><td>Maker/Checker</td><td>Schedule length</td></tr>
+        <tr><td>Instalment Receipt &amp; Mode</td><td>Actual payment received</td><td>Mandatory</td><td>Decimal + Mode</td><td>Bank / Cleared Cheque / Branch Cash</td><td>Due amount</td><td>Idempotency key prevents doubles</td><td>₹1,000.00 · Bank</td><td>Post modal</td><td>Teller / Agent</td><td>Credits RD liability</td></tr>
+        <tr><td>Value Date</td><td>India calendar effective date</td><td>Mandatory</td><td>Date</td><td>Open period, valid IST date</td><td>Business date</td><td>Backdate affecting accrual needs <code>NIDHI-15</code></td><td><code>2026-06-14</code></td><td>Post modal</td><td>Teller / Checker</td><td>Drives exact interest days</td></tr>
+        <tr><td>Payout Debit Ref</td><td>Exact bank debit ref at closure</td><td>Mandatory (Payout)</td><td>Text / Picker</td><td>Unmatched bank statement debit</td><td>None</td><td>Exact ref, date, amount</td><td><code>settle-pay-...</code></td><td>Payout modal</td><td>Checker</td><td>Single-use settlement proof</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-11"><h2><span class="section-num">11</span>Mandatory &amp; Optional Fields</h2>
+      <p>Member, approved RD scheme, fixed monthly instalment, tenure, nominee, value date, and payment mode are mandatory. Optional late-fee and compensating accrual correction fields activate only when applicable.</p>
+    </section>
+
+    <section class="guide-section" id="sec-12"><h2><span class="section-num">12</span>Validation Rules</h2>
+      <p>Duplicate posting references are rejected idempotently. Reversals affecting previously accrued periods are blocked until a compensating accrual correction runs (<code>NIDHI-13</code>/<code>NIDHI-15</code>). RD cannot be pledged as loan collateral (<code>NIDHI-52Q</code>). Premature closure enforces Rule 13(6) unless a verified statutory override is active.</p>
+    </section>
+
+    <section class="guide-section" id="sec-13"><h2><span class="section-num">13</span>Business Rules &amp; Comparator Parity</h2>
+      <ul>
+        <li><strong>Day-Count Parity Warning (<code>evaluateRdComparatorParity</code>):</strong> Equal-month simple interest (e.g., ₹1,000/mo × 12 @ 9% = <code>₹12,585.00</code>), Actual/365 simple (<code>≈ ₹12,587.34</code>), and compounded/deposit-date schedules (e.g., variance <code>+15/+140/+635</code> vs <code>12,516.00</code>) are <strong>not interchangeable</strong>. Always confirm your CA-signed scheme convention before publishing.</li>
+        <li><strong>Verified RD Premature Closure Math (E2E):</strong> <code>RD-202606-5F266F6E</code> — ₹1,000 paid <code>2026-06-14</code>, closed after 195 days (6 completed months). Rule 13(6): <code>8.00% − 2.00% = 6.00% p.a.</code> → <code>₹1,000 × 6.00% × (195 / 365) = ₹32.05</code> → <strong><code>₹1,032.05</code></strong> net payout.</li>
+        <li><strong>Channel Custody Matrix:</strong> RD instalments accept matched Bank credit, cleared Cheque, or reviewed Branch Cash custody paths. RD maturity/preclosure payouts require matched Bank debit (cash payout blocked).</li>
+      </ul>
+    </section>
+
+    <section class="guide-section" id="sec-14"><h2><span class="section-num">14</span>Approval Requirements</h2>
+      <p>RD Company Policy (Maker → Mgmt → Checker), scheme publication, account opening, backdated accrual correction, reversal, liability posting (with <code>signOffClosureLimit</code> if over BM limit), and final bank payout each require independent Checker review.</p>
+    </section>
+
+    <section class="guide-section" id="sec-15"><h2><span class="section-num">15</span>Financial Impact &amp; GL Entries</h2>
+      <div class="table-wrap"><table><thead><tr><th>RD Event</th><th>Debit (Dr)</th><th>Credit (Cr)</th></tr></thead><tbody>
+        <tr><td>Instalment Receipt</td><td>Verified Bank / Reviewed Branch Cash</td><td>RD Liability (late fees separately to Penalty Income)</td></tr>
+        <tr><td>Daily Actual-Receipt Accrual</td><td>Deposit Interest Expense</td><td>Interest Payable</td></tr>
+        <tr><td>Compensating Accrual Correction (<code>NIDHI-15</code>)</td><td>Delta Interest Expense / Payable</td><td>Delta Interest Payable / Expense</td></tr>
+        <tr><td>Closure Stage 1 — Liability</td><td>RD Liability + Unpaid Interest Payable</td><td>Settlement Payable (less TDS if applicable)</td></tr>
+        <tr><td>Closure Stage 2 — Bank Payout</td><td>Settlement Payable</td><td>Verified House Bank (matched debit)</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-16"><h2><span class="section-num">16</span>Expected Outcome</h2>
+      <p>Accurate contribution-based RD ledger, clean arrears ageing, unclipped status badges across 1366px and 390px viewports, balanced Trial Balance, and enriched <code>FD_RD_DEPOSIT_LEDGER</code> reconciliation (with RD reversal cutoff fix verified in <code>NIDHI-53</code>).</p>
+    </section>
+
+    <section class="guide-section" id="sec-17"><h2><span class="section-num">17</span>Status Changes &amp; RD V2 Lifecycle Diagram</h2>
+      <div class="v2-svg-wrap" role="img" aria-label="RD V2 End-to-End Lifecycle Diagram">
+        <svg viewBox="0 0 880 185" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="rdArr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" class="v2-svg-arrow-head"/></marker></defs>
+          <rect x="10" y="20" width="150" height="58" rx="10" class="v2-svg-node-primary"/><text x="85" y="44" text-anchor="middle" class="v2-svg-title">1. Policy &amp; Scheme</text><text x="85" y="61" text-anchor="middle" class="v2-svg-sub">RD Ceiling · Day-Count</text>
+          <rect x="188" y="20" width="150" height="58" rx="10" class="v2-svg-node"/><text x="263" y="44" text-anchor="middle" class="v2-svg-title">2. Funding Pending</text><text x="263" y="61" text-anchor="middle" class="v2-svg-sub">Checker Approved Opening</text>
+          <rect x="366" y="20" width="156" height="58" rx="10" class="v2-svg-node-ok"/><text x="444" y="44" text-anchor="middle" class="v2-svg-title">3. Active (1st Receipt)</text><text x="444" y="61" text-anchor="middle" class="v2-svg-sub">Rule 8(4) · Actual Accrual</text>
+          <rect x="550" y="20" width="150" height="58" rx="10" class="v2-svg-node-warn"/><text x="625" y="44" text-anchor="middle" class="v2-svg-title">4. Stage 1: Liability</text><text x="625" y="61" text-anchor="middle" class="v2-svg-sub">Rule 13(6) · Limit Sign-Off</text>
+          <rect x="728" y="20" width="142" height="58" rx="10" class="v2-svg-node-ok"/><text x="799" y="44" text-anchor="middle" class="v2-svg-title">5. PAID / CLOSED</text><text x="799" y="61" text-anchor="middle" class="v2-svg-sub">Exact Bank Debit Match</text>
+          <line x1="160" y1="49" x2="186" y2="49" class="v2-svg-arrow" marker-end="url(#rdArr)"/>
+          <line x1="338" y1="49" x2="364" y2="49" class="v2-svg-arrow" marker-end="url(#rdArr)"/>
+          <line x1="522" y1="49" x2="548" y2="49" class="v2-svg-arrow" marker-end="url(#rdArr)"/>
+          <line x1="700" y1="49" x2="726" y2="49" class="v2-svg-arrow" marker-end="url(#rdArr)"/>
+          <rect x="290" y="114" width="310" height="52" rx="10" class="v2-svg-node"/><text x="445" y="136" text-anchor="middle" class="v2-svg-title">Backdated Receipt / Reversal Gate (NIDHI-15)</text><text x="445" y="152" text-anchor="middle" class="v2-svg-sub">Compensating Accrual Correction First · Immutable History</text>
+          <line x1="445" y1="78" x2="445" y2="112" class="v2-svg-arrow" marker-end="url(#rdArr)"/>
+        </svg>
+      </div>
+      <div class="callout callout-info"><span class="callout-title">Lifecycle Transitions</span>Draft → Funding pending → Active (Current / In Arrears) → Matured / Premature Quote → Liability Posted → <strong>PAID / CLOSED</strong>.</div>
+    </section>
+
+    <section class="guide-section" id="sec-18"><h2><span class="section-num">18</span>Generated Documents</h2><p>RD Certificate, Instalment Receipt, RD Arrears Ageing Register, Two-Stage Closure Statement, and <code>FD_RD_DEPOSIT_LEDGER</code> export.</p></section>
+    <section class="guide-section" id="sec-19"><h2><span class="section-num">19</span>Common Mistakes</h2><div class="callout callout-warning"><span class="callout-title">Watch Out For</span>Promising Flexible RD (<code>RD-T02</code>) which is not yet built; promising RD-collateral loans (unavailable under <code>NIDHI-52Q</code>); mixing equal-month and compounding expectations without checking scheme parity; reversing an accrued instalment without a compensating accrual correction first.</div></section>
+    <section class="guide-section" id="sec-20"><h2><span class="section-num">20</span>Error Handling &amp; Recovery</h2><p>If a receipt shows <em>Pending</em> or times out, inspect transaction history &amp; Bank Book first — never double-post. Backdated accrual conflicts require Checker-approved compensating correction (<code>NIDHI-15</code>).</p></section>
+    <section class="guide-section" id="sec-21"><h2><span class="section-num">21</span>Reversal &amp; Correction Procedure</h2><p>Both receipt reversal and compensating accrual correction append immutable linked entries while restoring projected due cleanly without mutating the original source receipt or accrual.</p></section>
+    <section class="guide-section" id="sec-22"><h2><span class="section-num">22</span>Frequently Asked Questions</h2><p><strong>Q: Is Flexible RD (variable monthly deposits) supported?</strong> A: Not yet — <code>RD-T02</code> is disclosed as pending implementation.<br/><strong>Q: Why does a new RD show "Funding pending" instead of "Active"?</strong> A: Approval records no balance; the RD activates only once the first actual receipt posts (which also takes the Rule 8(4) snapshot).<br/><strong>Q: Can RD secure a loan?</strong> A: No — only <code>GOLD</code>, <code>PROPERTY</code>, and <code>FD_LIEN</code> collateral are permitted.</p></section>
+    <section class="guide-section" id="sec-23"><h2><span class="section-num">23</span>Related Features</h2><p>Chapter 7 (FD V2) · Chapter 11 (Collections) · Chapter 14 (Accounting) · Worked Examples #8, #9, #17.</p></section>
+    <section class="guide-section" id="sec-24"><h2><span class="section-num">24</span>Next Recommended Activity</h2><p>Proceed to <a href="../loans/index.html">Chapter 9 — Loan Management (V2 Only)</a>.</p></section>
+  
+        <div class="article-pager"><a class="pager-card" href="../../guides/fixed-deposits/index.html"><div class="pager-label">← Previous</div><div class="pager-title">Chapter 7 — Fixed Deposit (FD V2) Management</div></a><a class="pager-card v2-pager-right" href="../../guides/loans/index.html"><div class="pager-label">Next →</div><div class="pager-title">Chapter 9 — Loan Management (V2 Only)</div></a></div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#sec-1">1. Feature Name</a></li><li><a href="#sec-2">2. Overview</a></li><li><a href="#sec-3">3. Business Purpose</a></li><li><a href="#sec-4">4. Who Can Use This Feature</a></li><li><a href="#sec-5">5. Required Permissions</a></li><li><a href="#sec-6">6. Prerequisites</a></li><li><a href="#sec-7">7. Navigation Path</a></li><li><a href="#sec-8">8. Step-by-Step Instructions</a></li><li><a href="#sec-9">9. Actual Application Screenshots</a></li><li><a href="#sec-10">10. Field-by-Field Reference</a></li><li><a href="#sec-11">11. Mandatory &amp; Optional Fields</a></li><li><a href="#sec-12">12. Validation Rules</a></li><li><a href="#sec-13">13. Business Rules &amp; V2 Engine</a></li><li><a href="#sec-14">14. Approval Requirements</a></li><li><a href="#sec-15">15. Financial Impact &amp; GL</a></li><li><a href="#sec-16">16. Expected Outcome</a></li><li><a href="#sec-17">17. Status Changes &amp; Diagrams</a></li><li><a href="#sec-18">18. Generated Documents</a></li><li><a href="#sec-19">19. Common Mistakes</a></li><li><a href="#sec-20">20. Error Handling &amp; Recovery</a></li><li><a href="#sec-21">21. Reversal &amp; Correction</a></li><li><a href="#sec-22">22. Frequently Asked Questions</a></li><li><a href="#sec-23">23. Related Features</a></li><li><a href="#sec-24">24. Next Recommended Activity</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../../search-index/search-index.js"></script>
+  <script src="../../assets/js/portal.js"></script>
+</body>
+</html>

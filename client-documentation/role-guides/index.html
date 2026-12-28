@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Role Guides &amp; Permission Matrix — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Complete guide to every NidhiCore role and supported permission." />
+  <link rel="stylesheet" href="../assets/css/portal.css" />
+</head>
+<body data-base="../" data-page-id="role-guides" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link active" data-id="role-guides" data-roles="all" href="../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a><span class="sep">/</span><span>Role Guides &amp; Permissions</span></nav>
+        
+      <header class="article-header">
+        <div class="article-eyebrow"><span class="badge badge-primary">15 Roles</span><span class="badge badge-info">Server-Enforced Boundaries</span></div>
+        <h1>Role Guides &amp; Feature Permission Matrix</h1>
+        <p class="lead">Understand each role’s exact responsibilities, accessible modules, approval duties, and restricted actions in NidhiCore Finance.</p>
+      </header>
+      <div class="callout callout-info"><span class="callout-title">Note on Asterisks (*)</span>Items marked <strong>*</strong> depend on explicit Maker/Checker authority grants assigned to the staff account and active branch scope. Pure Teller accounts hide Governance, Setup, Company, Staff, and Sandbox screens by design.</div>
+      <section class="guide-section" id="matrix">
+        <h2>Complete Role-to-Feature Permission Matrix</h2>
+        <div class="table-wrap"><table><thead><tr><th>Module / Screen</th><th>Sys Admin</th><th>Mgmt Auth</th><th>Branch Mgr</th><th>Maker</th><th>Checker</th><th>CA</th><th>CS</th><th>Legal</th><th>Teller</th><th>Accountant</th><th>Agent</th><th>Compliance</th><th>Auditor</th><th>Member</th><th>Read-Only</th></tr></thead><tbody>
+    <tr>
+      <td><strong>Dashboard</strong><br><small style="color:var(--text-muted)">/nidhi/app</small></td>
+      <td>Full</td><td>View</td><td>Branch</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>No (Portal)</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Members &amp; KYC</strong><br><small style="color:var(--text-muted)">/nidhi/app/members</small></td>
+      <td>Manage</td><td>View</td><td>Branch</td><td>Prepare</td><td>Approve</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>Review</td><td>View</td><td>Self Only</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Share Capital</strong><br><small style="color:var(--text-muted)">/nidhi/app/shares</small></td>
+      <td>Manage</td><td>View</td><td>Branch</td><td>Prepare</td><td>Approve</td><td>View</td><td>Review</td><td>View</td><td>View</td><td>Post/View</td><td>No</td><td>Review</td><td>View</td><td>Self Only</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Deposits (SB / FD / RD)</strong><br><small style="color:var(--text-muted)">/nidhi/app/deposits</small></td>
+      <td>Manage</td><td>View</td><td>Branch</td><td>Prepare</td><td>Approve</td><td>View</td><td>View</td><td>View</td><td>Counter</td><td>View</td><td>View</td><td>Review</td><td>View</td><td>Self Only</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Loans &amp; Collateral</strong><br><small style="color:var(--text-muted)">/nidhi/app/lending</small></td>
+      <td>Manage</td><td>View</td><td>Branch</td><td>Prepare</td><td>Approve</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>View</td><td>Review</td><td>View</td><td>Self Only</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Collections</strong><br><small style="color:var(--text-muted)">/nidhi/app/collections</small></td>
+      <td>Manage</td><td>View</td><td>Branch</td><td>Prepare</td><td>Approve</td><td>View</td><td>View</td><td>View</td><td>Receive</td><td>Reconcile</td><td>Collect</td><td>View</td><td>View</td><td>Self Receipts</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Teller &amp; Cash Drawer</strong><br><small style="color:var(--text-muted)">/nidhi/app/teller</small></td>
+      <td>Oversee</td><td>View</td><td>Branch</td><td>Prepare</td><td>Approve Close</td><td>No</td><td>No</td><td>No</td><td>Operate</td><td>Reconcile</td><td>No</td><td>View</td><td>View</td><td>No</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Accounting &amp; Ledger</strong><br><small style="color:var(--text-muted)">/nidhi/app/accounting</small></td>
+      <td>Manage</td><td>View</td><td>Branch Reports</td><td>Prepare</td><td>Approve</td><td>Review</td><td>View</td><td>No</td><td>View</td><td>Manage</td><td></td><td>View</td><td>View</td><td>No</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Approvals Queue</strong><br><small style="color:var(--text-muted)">/nidhi/app/approvals</small></td>
+      <td>No Auto*</td><td>Propose/View</td><td>Routine Closure Limit</td><td>Submit/Track</td><td>Approve/Return</td><td>View</td><td>View</td><td>View</td><td>Hidden</td><td>If Maker/Checker*</td><td>Hidden</td><td>Review</td><td>View</td><td>No</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Compliance &amp; Governance</strong><br><small style="color:var(--text-muted)">/nidhi/app/compliance</small></td>
+      <td>View Only*</td><td>View/Propose</td><td>Branch View</td><td>Submit</td><td>Review</td><td>Financial Review</td><td>Statutory Review</td><td>Legal Review</td><td>Hidden</td><td>View</td><td></td><td>Manage</td><td>View</td><td>No</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Statutory Overrides (NIDHI-52)</strong><br><small style="color:var(--text-muted)">/nidhi/app/compliance?tab=statutoryOverrides</small></td>
+      <td>View Only (No Bypass)</td><td>Create / Authority Approve</td><td>View Only</td><td>Create / Submit / Upload External Evidence</td><td>Final Checker Approve / Activate / Revoke</td><td>Financial Review Only</td><td>Compliance Review Only</td><td>Legal Review Only</td><td>No</td><td>View Only</td><td>No</td><td>Compliance Review</td><td>View Only</td><td>No</td><td>View Only</td>
+    </tr>
+    <tr>
+      <td><strong>Operational Policies (Cat. C)</strong><br><small style="color:var(--text-muted)">/nidhi/app/compliance?tab=operationalPolicies</small></td>
+      <td>View Only (No Bypass)</td><td>Configure / Propose / Revoke</td><td>View Only</td><td>Create / Propose</td><td>Approve / Reject / Revoke</td><td>View Only</td><td>View Only</td><td>View Only</td><td>No</td><td>View Only</td><td>No</td><td>View Only</td><td>View Only</td><td>No</td><td>View Only</td>
+    </tr>
+    <tr>
+      <td><strong>Company Setup (Phases 1–5)</strong><br><small style="color:var(--text-muted)">/nidhi/app/company/setup</small></td>
+      <td>Manage</td><td>View</td><td>Branch View</td><td>Prepare</td><td>Approve</td><td>P1 Financials</td><td>P1 Statutory</td><td>P1 Legal</td><td>Hidden</td><td>Sections 03/06</td><td></td><td>Sections 01–04</td><td>View</td><td>No</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Company Profile &amp; Branches</strong><br><small style="color:var(--text-muted)">/nidhi/app/company</small></td>
+      <td>Full</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Hidden</td><td>Restricted</td><td>Hidden</td><td>Restricted</td><td>Restricted</td><td>No</td><td>Restricted</td>
+    </tr>
+    <tr>
+      <td><strong>Staff &amp; Role Grants</strong><br><small style="color:var(--text-muted)">/nidhi/app/staff</small></td>
+      <td>Full (No Self-Grant)</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Restricted</td><td>Hidden</td><td>Restricted</td><td>Hidden</td><td>Restricted</td><td>Restricted</td><td>No</td><td>Restricted</td>
+    </tr>
+    <tr>
+      <td><strong>Practice Sandbox</strong><br><small style="color:var(--text-muted)">/nidhi/app/sandbox</small></td>
+      <td>Sandbox Only</td><td>Sandbox Only</td><td>Sandbox Only</td><td>Sandbox Only</td><td>Sandbox Only</td><td>Sandbox Only</td><td>Sandbox Only</td><td>Sandbox Only</td><td>Hidden</td><td>Sandbox Only</td><td>Hidden</td><td>Sandbox Only</td><td>View</td><td>No</td><td>View</td>
+    </tr>
+    <tr>
+      <td><strong>Member Self-Service Portal</strong><br><small style="color:var(--text-muted)">/nidhi/member</small></td>
+      <td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>Full (Self)</td><td>No</td>
+    </tr>
+    <tr>
+      <td><strong>My Profile &amp; Password</strong><br><small style="color:var(--text-muted)">/nidhi/app/profile</small></td>
+      <td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Full</td><td>Member Portal</td><td>Restricted</td>
+    </tr></tbody></table></div>
+      </section>
+      
+    <section class="guide-section" id="owner_admin" data-role-card="owner_admin,all">
+      <h2>Organisation Admin / Owner</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Owns tenant-level setup, branch creation, staff user provisioning, role authority grants, and overall company governance.</td></tr>
+        <tr><th>Responsibilities</th><td>Approve initial company configuration, maintain staff access, oversee compliance readiness, review company-wide reports.</td></tr>
+        <tr><th>Accessible Modules</th><td>All workspace modules including Company Profile (/nidhi/app/company), Staff (/nidhi/app/staff), Setup Phases 1–5, and Compliance.</td></tr>
+        <tr><th>Available Actions</th><td>Create branches, invite staff, grant/revoke financial authorities (with documented reason), view company-wide reports.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot self-approve records they personally prepared as Maker. Cannot enable production execution from the UI.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>Can act as Checker only when explicitly granted Checker authority and not the Maker of the item.</td></tr>
+        <tr><th>Daily Activities</th><td>Monitor dashboard KPIs, review pending high-value approvals, check staff access alerts.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review NOF &amp; Rule 14 reserve compliance, audit trail exports, and branch performance.</td></tr>
+        <tr><th>Relevant Reports</th><td>Company Compliance Snapshot, Member Register, Share Allotment Register, Trial Balance, Teller Daybooks.</td></tr>
+        <tr><th>Common Scenarios</th><td>Adding a new branch, rotating a staff member’s role, handing over Checker authority during leave.</td></tr>
+        <tr><th>Escalation</th><td>Escalate statutory filings, external CA/CS/Legal sign-offs, and system outages to technical support.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="branch_manager" data-role-card="branch_manager,all">
+      <h2>Branch Manager</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Supervises day-to-day branch operations, staff performance, cash limits, collections, and branch-level approvals.</td></tr>
+        <tr><th>Responsibilities</th><td>Verify opening/closing balances, review overdue loans, monitor pending approvals and customer escalations.</td></tr>
+        <tr><th>Accessible Modules</th><td>Dashboard, Members, Shares, Deposits, Lending, Collections, Teller, Accounting (branch reports), Approvals, Compliance (branch view).</td></tr>
+        <tr><th>Available Actions</th><td>Review branch queues, supervise counter operations, approve branch-scoped transactions (if granted Checker authority).</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot edit company-wide legal entity profile, staff security grants, or other branches’ data.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>Branch-level Checker approvals within assigned threshold limits.</td></tr>
+        <tr><th>Daily Activities</th><td>Verify teller opening, clear pending branch approvals, review overdue loans and collection handovers.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review RD arrears ageing, branch NPA/provisioning summary, and teller shortage/excess logs.</td></tr>
+        <tr><th>Relevant Reports</th><td>Branch Member Register, FD/RD Deposit Ledger, RD Arrears Ageing, Teller Daybook.</td></tr>
+        <tr><th>Common Scenarios</th><td>Investigating a teller cash variance, approving a cheque clearing, escalating an overdue secured loan for disposal.</td></tr>
+        <tr><th>Escalation</th><td>Escalate limit overrides, cross-branch issues, and compliance exceptions to Organisation Admin.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="maker" data-role-card="maker,all">
+      <h2>Maker (Preparer)</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Prepares new member records, deposit accounts, loan applications, collateral valuations, policy drafts, and transaction entries.</td></tr>
+        <tr><th>Responsibilities</th><td>Ensure complete, accurate data entry and attach valid supporting documents before submitting for review.</td></tr>
+        <tr><th>Accessible Modules</th><td>Members, Shares, Deposits, Lending, Collections, Approvals (Submit/Track), Setup Wizards (Phases 1–5).</td></tr>
+        <tr><th>Available Actions</th><td>Create drafts, edit returned items, upload KYC/evidence documents, submit records into the Checker queue.</td></tr>
+        <tr><th>Restricted Actions</th><td>Strictly prevented from approving, releasing, or finalizing any record they created or were assigned to prepare.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>None — submits to an independent Checker.</td></tr>
+        <tr><th>Daily Activities</th><td>Enter new applications, fix returned items with requested corrections, verify submission statuses.</td></tr>
+        <tr><th>Monthly Activities</th><td>Prepare draft policy revisions, monthly accrual/reserve inputs, and reconciliation drafts.</td></tr>
+        <tr><th>Relevant Reports</th><td>Draft/Pending submission lists, Member directory, Deposit &amp; Loan summaries.</td></tr>
+        <tr><th>Common Scenarios</th><td>Resubmitting a returned KYC record, preparing an FD opening or loan quotation.</td></tr>
+        <tr><th>Escalation</th><td>Escalate unclear policy rules or missing supporting documents to Branch Manager or Compliance Officer.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="checker" data-role-card="checker,all">
+      <h2>Checker (Approver)</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Provides independent second-person verification for all sensitive setups, KYC admissions, financial postings, and closures.</td></tr>
+        <tr><th>Responsibilities</th><td>Compare submitted values against original documents, verify limits and compliance, record clear approval/return notes.</td></tr>
+        <tr><th>Accessible Modules</th><td>Approvals Queue, Compliance, Setup Phases 1–5, Members, Shares, Deposits, Lending, Teller Close Approvals, Accounting.</td></tr>
+        <tr><th>Available Actions</th><td>Approve, Reject, or Return submissions with mandatory rationale; verify dual-control collateral custody.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot approve items they personally created/submitted or items outside their assigned branch/scope.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>Primary approver across member admissions, share allotments, FD/RD openings &amp; closures, loan sanctions, disposals, reversals, and day-end closes.</td></tr>
+        <tr><th>Daily Activities</th><td>Clear pending Approvals queue promptly after verifying evidence; approve teller day-end sessions.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review and sign off monthly reserve schedules, statutory inputs, and reconciliation packs.</td></tr>
+        <tr><th>Relevant Reports</th><td>Audit trail, Approval history, Compliance snapshots.</td></tr>
+        <tr><th>Common Scenarios</th><td>Returning an incomplete KYC upload, approving a collateral release after loan closure.</td></tr>
+        <tr><th>Escalation</th><td>Escalate suspicious transactions, forged documents, or policy breaches to Compliance Officer immediately.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="teller" data-role-card="teller,all">
+      <h2>Teller / Cashier</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Executes front-counter cash deposits, withdrawals, cheque receipts, and daily cash drawer management.</td></tr>
+        <tr><th>Responsibilities</th><td>Keep physical cash balanced with system records, verify member identity, issue numbered receipts.</td></tr>
+        <tr><th>Accessible Modules</th><td>Dashboard, Members (view), Shares (view), Deposits (counter), Collections (receive), Teller &amp; Cash Drawer. (Governance, Setup, Company, Staff, and Sandbox links are intentionally hidden for pure teller accounts.)</td></tr>
+        <tr><th>Available Actions</th><td>Open/close cash drawer session, record counter cash receipts/payments, receive cheques, record cash transfers.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot access Governance, Compliance, Setup Wizards, Company settings, Staff administration, or approve own drawer close.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>None — day-end close requires independent Checker approval.</td></tr>
+        <tr><th>Daily Activities</th><td>Count opening cash, process counter transactions, log cheques as Pending, count closing cash and submit close.</td></tr>
+        <tr><th>Monthly Activities</th><td>Support monthly physical cash verification with Accountant/Auditor.</td></tr>
+        <tr><th>Relevant Reports</th><td>Teller Daybook &amp; Handover.</td></tr>
+        <tr><th>Common Scenarios</th><td>Recording a cash shortage/excess, receiving a cheque without prematurely crediting balance.</td></tr>
+        <tr><th>Escalation</th><td>Report any cash discrepancy or counterfeit note immediately to Branch Manager.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="accountant" data-role-card="accountant,all">
+      <h2>Accountant</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Maintains the Chart of Accounts, general ledger integrity, bank reconciliation, accruals, reversals, and financial statements.</td></tr>
+        <tr><th>Responsibilities</th><td>Verify double-entry balance (Debits = Credits), reconcile house bank statements, prepare accounting exports.</td></tr>
+        <tr><th>Accessible Modules</th><td>Accounting &amp; Ledger, Deposits, Lending, Collections, Teller, Shares, Dashboard, Reports.</td></tr>
+        <tr><th>Available Actions</th><td>Manage COA/opening balance drafts (with Checker approval), run reconciliations, prepare balanced reversal requests, export ledgers.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot delete posted financial entries; manual journals require Checker approval.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>May act as Maker or Checker only if explicitly granted the role and never on the same entry.</td></tr>
+        <tr><th>Daily Activities</th><td>Verify daily cash/bank totals, check pending cheque clearing, review ledger balance.</td></tr>
+        <tr><th>Monthly Activities</th><td>Run monthly interest accruals, bank reconciliation, trial balance, income/expense and balance sheet review.</td></tr>
+        <tr><th>Relevant Reports</th><td>General Ledger, Cash Book, Bank Book, Trial Balance, FD/RD Deposit Ledger, NPA &amp; Provisioning.</td></tr>
+        <tr><th>Common Scenarios</th><td>Posting an approved reversal for a wrong-member deposit, matching bank statement lines.</td></tr>
+        <tr><th>Escalation</th><td>Escalate unbalanced entries or unidentifiable bank credits to Organisation Admin / Auditor.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="collection_agent" data-role-card="collection_agent,all">
+      <h2>Collection Agent</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Collects scheduled loan repayments and RD instalments from members and issues traceable receipts.</td></tr>
+        <tr><th>Responsibilities</th><td>Verify member dues before collecting, issue accurate receipts, hand over collected cash/cheques daily.</td></tr>
+        <tr><th>Accessible Modules</th><td>Dashboard, Members (view), Deposits (view), Lending (view), Collections.</td></tr>
+        <tr><th>Available Actions</th><td>Look up borrower dues, record cash/cheque/digital collections, print/share receipts, perform daily handover.</td></tr>
+        <tr><th>Restricted Actions</th><td>No access to Governance, Setup, Staff, Company Profile, Teller Vault, or transaction approvals.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>None — collection reversals require Maker/Checker flow.</td></tr>
+        <tr><th>Daily Activities</th><td>Review assigned route, collect dues, generate receipts, reconcile and hand over cash to Teller.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review missed instalments and overdue follow-up list with Branch Manager.</td></tr>
+        <tr><th>Relevant Reports</th><td>Collection summary, RD Arrears Ageing, receipt register.</td></tr>
+        <tr><th>Common Scenarios</th><td>Recording a partial repayment, handling a member requesting duplicate receipt.</td></tr>
+        <tr><th>Escalation</th><td>Escalate disputed balances or failed digital payments to Branch Manager before retrying.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="compliance_officer" data-role-card="compliance_officer,all">
+      <h2>Compliance Officer</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Monitors statutory rules, NOF ceilings, Rule 14 reserves, KYC standards, and regulatory evidence completeness.</td></tr>
+        <tr><th>Responsibilities</th><td>Maintain up-to-date statutory source references, review applicability profiles, audit maker-checker discipline.</td></tr>
+        <tr><th>Accessible Modules</th><td>Compliance &amp; Governance, Approvals, Setup Phases 1–3 &amp; 5, Members, Shares, Deposits, Lending, Reports.</td></tr>
+        <tr><th>Available Actions</th><td>Review statutory inputs, log compliance exceptions, inspect audit trails, prepare regulatory reports.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot bypass Maker-Checker or fabricate external CA/CS/Legal sign-offs.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>Reviews compliance-specific submissions where granted Checker authority.</td></tr>
+        <tr><th>Daily Activities</th><td>Monitor compliance alerts, review pending KYC/duplicate escalations.</td></tr>
+        <tr><th>Monthly Activities</th><td>Verify Rule 14 10% reserve coverage, NOF headroom, and overdue loan disposal notice compliance.</td></tr>
+        <tr><th>Relevant Reports</th><td>Entity Compliance Snapshot, Regulatory Registers, Audit Logs.</td></tr>
+        <tr><th>Common Scenarios</th><td>Flagging a reserve shortfall, auditing an overdue collateral disposal file.</td></tr>
+        <tr><th>Escalation</th><td>Escalate regulatory breaches directly to Board / Organisation Owner and legal advisors.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="auditor" data-role-card="auditor,all">
+      <h2>Auditor</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Performs independent, read-only inspection of transactions, approvals, accounting ledgers, and compliance history.</td></tr>
+        <tr><th>Responsibilities</th><td>Verify double-entry accuracy, segregation of duties, document provenance, and period locks.</td></tr>
+        <tr><th>Accessible Modules</th><td>Read-only visibility across workspace screens, ledgers, compliance snapshots, and audit trails.</td></tr>
+        <tr><th>Available Actions</th><td>Filter reports, inspect transaction history, review Maker/Checker attribution, export evidence.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot create, edit, approve, or delete any operational or financial record.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>None (strictly independent).</td></tr>
+        <tr><th>Daily Activities</th><td>N/A — periodic or sample-based audits.</td></tr>
+        <tr><th>Monthly Activities</th><td>Sample approvals, reconcile subledgers to trial balance, inspect exception logs.</td></tr>
+        <tr><th>Relevant Reports</th><td>All 9+ registers, Trial Balance, Compliance Snapshot, Audit Log.</td></tr>
+        <tr><th>Common Scenarios</th><td>Confirming a reversed entry retained its original record and distinct Checker attribution.</td></tr>
+        <tr><th>Escalation</th><td>Issue formal audit observations to Board / Organisation Owner.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="member" data-role-card="member,all">
+      <h2>Member / Customer</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Accesses personal accounts, statements, deposit certificates, loan schedules, and receipts via the self-service portal.</td></tr>
+        <tr><th>Responsibilities</th><td>Keep contact/nominee details accurate, verify payment receipts, report discrepancies promptly.</td></tr>
+        <tr><th>Accessible Modules</th><td>Member Self-Service Portal (/nidhi/member) — separate login at /nidhi/member/login.</td></tr>
+        <tr><th>Available Actions</th><td>View personal savings/FD/RD/loan balances, download statements and receipts (read-only/self-service).</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot view any staff workspace screen or any other member’s information.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>None.</td></tr>
+        <tr><th>Daily Activities</th><td>Optional balance and receipt checks.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review monthly deposit/loan statement.</td></tr>
+        <tr><th>Relevant Reports</th><td>Personal Member Statement, Deposit Certificates, Loan Repayment Schedule.</td></tr>
+        <tr><th>Common Scenarios</th><td>Checking upcoming RD instalment due date, downloading a loan repayment receipt.</td></tr>
+        <tr><th>Escalation</th><td>Contact home branch for corrections, nominee updates, or closure requests.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="readonly" data-role-card="readonly,all">
+      <h2>Read-Only Viewer</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Demonstrates or reviews NidhiCore screens safely without permission to create or modify records.</td></tr>
+        <tr><th>Responsibilities</th><td>Explore dashboards, workflows, and reports strictly for observation or executive review.</td></tr>
+        <tr><th>Accessible Modules</th><td>All permitted demonstration views in read-only mode.</td></tr>
+        <tr><th>Available Actions</th><td>Navigate, filter, inspect details, and review read-only summaries.</td></tr>
+        <tr><th>Restricted Actions</th><td>All mutating actions (create, edit, submit, approve, post, delete) are denied server-side.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>None.</td></tr>
+        <tr><th>Daily Activities</th><td>Executive or demo review as needed.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review summary dashboards and reports.</td></tr>
+        <tr><th>Relevant Reports</th><td>View-only dashboards and available registers.</td></tr>
+        <tr><th>Common Scenarios</th><td>Client executive walkthrough or board demo session.</td></tr>
+        <tr><th>Escalation</th><td>Request a named operational role from Organisation Admin if write access is required.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="management_authority" data-role-card="management_authority,all">
+      <h2>Authorized Management (MD / Board)</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Proposes company/operational policies, manages approval limits, and records Board-delegated authority approval on statutory overrides.</td></tr>
+        <tr><th>Responsibilities</th><td>Translate Board resolutions into operational limits and authorize statutory override requests after professional review.</td></tr>
+        <tr><th>Accessible Modules</th><td>Compliance → Statutory Overrides, Operational Policies, Approvals (view), Reports.</td></tr>
+        <tr><th>Available Actions</th><td>Create/submit policy &amp; override drafts, record Board resolution/delegation approval with evidence hash, revoke superseded policies.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot act as final Checker on overrides, cannot bypass professional reviews, and cannot treat approval as statutory legality.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>Company authority stage of statutory overrides only (distinct from Initiator and Checker).</td></tr>
+        <tr><th>Daily Activities</th><td>Monitor pending override authority approvals and expiring-soon override alerts.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review active operational limits, maturity closure policies, and loan foreclosure policies.</td></tr>
+        <tr><th>Relevant Reports</th><td>Compliance Dashboard (Active Overrides, Expiring Within 30d, Non-Compliant Deviations).</td></tr>
+        <tr><th>Common Scenarios</th><td>Approving an override with a Board resolution ref; updating Branch Manager approval ceilings.</td></tr>
+        <tr><th>Escalation</th><td>Escalate legal/statutory disputes to CS, CA, or Legal Reviewer.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="ca_reviewer" data-role-card="ca_reviewer,all">
+      <h2>Chartered Accountant (CA)</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Provides financial, taxation, NOF, and accounting review on relevant policies and statutory overrides without approving routine transactions.</td></tr>
+        <tr><th>Responsibilities</th><td>Verify audited NOF, TDS basis, interest calculations, deposit-to-NOF ratio, and loan exposure overrides.</td></tr>
+        <tr><th>Accessible Modules</th><td>Compliance → Statutory Overrides, Phase 1 Financials (read-only), Accounting (review).</td></tr>
+        <tr><th>Available Actions</th><td>Record CA discipline review with registration number, legality opinion, notes, and evidence hash.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot activate statutory overrides, create routine policy drafts, or bypass Checker approval.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>CA discipline slot on statutory overrides and financial inputs only.</td></tr>
+        <tr><th>Daily Activities</th><td>None required for routine FD/RD/loan transactions.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review NOF/TDS implications and financially significant override requests.</td></tr>
+        <tr><th>Relevant Reports</th><td>Trial Balance, Statutory Inputs, Compliance Snapshot.</td></tr>
+        <tr><th>Common Scenarios</th><td>Reviewing a TAX_AND_TDS_BASIS or DEPOSIT_TO_NOF_RATIO override.</td></tr>
+        <tr><th>Escalation</th><td>Escalate statutory wording questions to CS or Legal Reviewer.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="cs_reviewer" data-role-card="cs_reviewer,all">
+      <h2>Company Secretary (CS)</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Verifies statutory compliance, Board resolutions, delegation orders, and Nidhi Rules applicability.</td></tr>
+        <tr><th>Responsibilities</th><td>Review official statutory source documents and CS/Compliance slots on statutory overrides.</td></tr>
+        <tr><th>Accessible Modules</th><td>Compliance → Regulatory Library, Statutory Overrides, Phase 1 Statutory Setup.</td></tr>
+        <tr><th>Available Actions</th><td>Record CS/Compliance discipline review with legality opinion, notes, and evidence hash.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot activate overrides directly or mark unsupported company exceptions as legally compliant.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>CS/Compliance discipline slot on statutory overrides and statutory source verification.</td></tr>
+        <tr><th>Daily Activities</th><td>Check pending statutory compliance review requests.</td></tr>
+        <tr><th>Monthly Activities</th><td>Review regulatory updates, expiring overrides, and non-compliant deviation registers.</td></tr>
+        <tr><th>Relevant Reports</th><td>Statutory Source Library, Override Audit Trail, Compliance Snapshot.</td></tr>
+        <tr><th>Common Scenarios</th><td>Reviewing a PREMATURE_CLOSURE_STATUTORY amendment override.</td></tr>
+        <tr><th>Escalation</th><td>Escalate disputed interpretations to Legal Reviewer and Board.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section" id="legal_reviewer" data-role-card="legal_reviewer,all">
+      <h2>Legal Reviewer</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:220px">Purpose</th><td>Reviews statutory interpretation disputes, contractual obligations, exceptional death claims, and legally sensitive overrides.</td></tr>
+        <tr><th>Responsibilities</th><td>Assess legal risk and record formal opinion on legality for legal-scoped override requests.</td></tr>
+        <tr><th>Accessible Modules</th><td>Compliance → Statutory Overrides, Regulatory Library (read-only).</td></tr>
+        <tr><th>Available Actions</th><td>Record Legal discipline review with registration number, legality opinion, notes, and evidence hash.</td></tr>
+        <tr><th>Restricted Actions</th><td>Cannot activate overrides or modify approved policy records.</td></tr>
+        <tr><th>Approval Responsibilities</th><td>Legal discipline slot on statutory overrides only.</td></tr>
+        <tr><th>Daily Activities</th><td>As-needed review of escalated legal/dispute cases.</td></tr>
+        <tr><th>Monthly Activities</th><td>Audit active legal interpretation overrides and upcoming expirations.</td></tr>
+        <tr><th>Relevant Reports</th><td>Override Audit Trail, Non-Compliant Deviation Log.</td></tr>
+        <tr><th>Common Scenarios</th><td>Reviewing an EXCEPTIONAL_DEATH_CLAIM or LEGAL_INTERPRETATION override.</td></tr>
+        <tr><th>Escalation</th><td>Escalate material legal exposure to Board of Directors.</td></tr>
+      </tbody></table></div>
+    </section>
+    
+        
+      <section class="guide-section" id="v2-role-addendum">
+        <div class="v2-upgrade-banner">
+          <div class="v2-upgrade-banner__head"><h2 class="v2-upgrade-banner__title">v1.2.0 Permission Additions — FD, RD &amp; Loan V2</h2><span class="v2-pill v2-pill-ok">NIDHI-52I..53A</span></div>
+          <div class="table-wrap"><table><thead><tr><th>New Capability / Screen</th><th>Maker</th><th>Mgmt Auth</th><th>Branch Mgr</th><th>CS / Legal / CA</th><th>Checker</th><th>Sys Admin</th></tr></thead><tbody>
+            <tr><td>Company Policy Manager (<code>/company-policies</code>)</td><td>Propose/Submit</td><td>Endorse/Reject</td><td>View</td><td>View Evidence</td><td>Approve/Reject</td><td>No Auto Bypass*</td></tr>
+            <tr><td>FD/RD <code>RULE_13_6_PRECLOSURE_SLAB_CHART</code></td><td>Submit</td><td>Board Resolve</td><td>View</td><td>CS/Legal + CA</td><td>Approve/Activate</td><td>No Auto Bypass</td></tr>
+            <tr><td>Loan <code>RULE_16_LOAN_STEPPED_RATE_SLAB</code></td><td>Submit</td><td>Board Resolve</td><td>View</td><td>CS/Legal + CA</td><td>Approve/Activate</td><td>No Auto Bypass</td></tr>
+            <tr><td><code>LoanV2SanctionModal</code> / <code>LoanV2TrancheModal</code></td><td>Quote/Submit</td><td>View</td><td>Branch</td><td>View</td><td>Approve/Fund</td><td>No Auto Bypass</td></tr>
+            <tr><td><code>signOffClosureLimit</code> (Over-Limit Closures)</td><td>Submit</td><td>Escalated Sign</td><td>Within Limit</td><td>View</td><td>Post After Sign</td><td>No Auto Bypass</td></tr>
+            <tr><td>6-Step Certification Guide &amp; Layer 1 Bundles</td><td>Propose/Upload</td><td>View</td><td>View</td><td>Review/Publish</td><td>Sandbox Review</td><td>Grant Roles Only</td></tr>
+          </tbody></table></div>
+        </div>
+      </section>
+        <div class="article-pager">
+        <a class="pager-card" href="../guides/getting-started/index.html"><div class="pager-label">← Previous</div><div class="pager-title">1–2. Getting Started</div></a>
+        <a class="pager-card" style="text-align:right" href="../guides/administration/index.html"><div class="pager-label">Next →</div><div class="pager-title">3. Organisation Setup</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#matrix">Permission Matrix</a></li><li><a href="#owner_admin">Organisation Admin / Owner</a></li><li><a href="#branch_manager">Branch Manager</a></li><li><a href="#maker">Maker (Preparer)</a></li><li><a href="#checker">Checker (Approver)</a></li><li><a href="#teller">Teller / Cashier</a></li><li><a href="#accountant">Accountant</a></li><li><a href="#collection_agent">Collection Agent</a></li><li><a href="#compliance_officer">Compliance Officer</a></li><li><a href="#auditor">Auditor</a></li><li><a href="#member">Member / Customer</a></li><li><a href="#readonly">Read-Only Viewer</a></li><li><a href="#management_authority">Authorized Management (MD / Board)</a></li><li><a href="#ca_reviewer">Chartered Accountant (CA)</a></li><li><a href="#cs_reviewer">Company Secretary (CS)</a></li><li><a href="#legal_reviewer">Legal Reviewer</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../search-index/search-index.js"></script>
+  <script src="../assets/js/portal.js"></script>
+  
+</body>
+</html>

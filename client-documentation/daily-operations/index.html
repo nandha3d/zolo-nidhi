@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Daily, Monthly &amp; Annual Operations — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Operational checklists for branch opening, daily counter work, closing, monthly and annual closing." />
+  <link rel="stylesheet" href="../assets/css/portal.css" />
+</head>
+<body data-base="../" data-page-id="daily-operations" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link active" data-id="daily-operations" data-roles="all" href="../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a><span class="sep">/</span><span>Daily Operations</span></nav>
+        
+    <header class="article-header">
+      <div class="article-eyebrow"><span class="badge badge-primary">Chapter 18</span><span class="badge badge-info">Interactive Checklists</span></div>
+      <h1>Daily, Monthly &amp; Annual Operating Procedures</h1>
+      <p class="lead">Track routine opening, operational, closing, monthly, and annual governance tasks. Checkbox progress is saved locally in your browser (cleared via Training Centre reset if needed).</p>
+      <div class="article-toolbar">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Checklist</button>
+      </div>
+    </header>
+    
+      <section class="guide-section" id="ops-0">
+        <h2>Daily Opening</h2>
+        <label class="check-item"><input type="checkbox" data-chk="do-1" /><span>Sign in with your own personal staff credentials (never share logins).</span></label><label class="check-item"><input type="checkbox" data-chk="do-2" /><span>Verify the active Branch name and Business Date in the top workspace bar.</span></label><label class="check-item"><input type="checkbox" data-chk="do-3" /><span>Teller: Count physical cash and verify Opening Balance matches the previous locked closing balance before opening the drawer.</span></label><label class="check-item"><input type="checkbox" data-chk="do-4" /><span>Review pending transactions (e.g., pending cheques, in-progress deposits/loans) — never retry before checking status.</span></label><label class="check-item"><input type="checkbox" data-chk="do-5" /><span>Checker / Branch Manager: Open Approvals Queue and note urgent pending reviews.</span></label><label class="check-item"><input type="checkbox" data-chk="v2-do-1" /><span>Check Lending Exposure Report (Phase 0) and verify zero unexpected legacy drafts or unmatched bank lines.</span></label>
+      </section>
+      <section class="guide-section" id="ops-1">
+        <h2>Daily Operations</h2>
+        <label class="check-item"><input type="checkbox" data-chk="op-1" /><span>Search existing members before starting any new registration to prevent duplicates.</span></label><label class="check-item"><input type="checkbox" data-chk="op-2" /><span>Verify KYC documents and nominee details are attached prior to Maker submission.</span></label><label class="check-item"><input type="checkbox" data-chk="op-3" /><span>Ensure every deposit, withdrawal, loan sanction, and closure follows Maker-Checker segregation.</span></label><label class="check-item"><input type="checkbox" data-chk="op-4" /><span>Log received cheques as Pending — confirm member balance does not credit until cleared.</span></label><label class="check-item"><input type="checkbox" data-chk="op-5" /><span>Issue numbered receipts for every counter and field collection.</span></label><label class="check-item"><input type="checkbox" data-chk="op-6" /><span>Record any exceptions, failed digital payments, or cash variances with clear narration immediately.</span></label>
+      </section>
+      <section class="guide-section" id="ops-2">
+        <h2>Daily Closing</h2>
+        <label class="check-item"><input type="checkbox" data-chk="cl-1" /><span>Reconcile all Collection Agent handovers against issued receipt totals.</span></label><label class="check-item"><input type="checkbox" data-chk="cl-2" /><span>Teller: Count physical closing cash, record any shortage or excess, and submit session close.</span></label><label class="check-item"><input type="checkbox" data-chk="cl-3" /><span>Checker: Independently verify and approve each Teller day-end closing session.</span></label><label class="check-item"><input type="checkbox" data-chk="cl-4" /><span>Review unresolved pending approvals and carry forward documented status to the next day.</span></label><label class="check-item"><input type="checkbox" data-chk="cl-5" /><span>Accountant: Verify daily ledger summary balances (Total Debits = Total Credits) and clear any UNKNOWN payment intents before day close.</span></label><label class="check-item"><input type="checkbox" data-chk="v2-cl-1" /><span>Confirm all two-stage FD/RD preclosure payouts match exactly one bank debit line reference and date.</span></label><label class="check-item"><input type="checkbox" data-chk="cl-6" /><span>Generate and archive the Teller Daybook &amp; Handover report before signing out.</span></label>
+      </section>
+      <section class="guide-section" id="ops-3">
+        <h2>Monthly Operations</h2>
+        <label class="check-item"><input type="checkbox" data-chk="mo-1" /><span>Verify monthly interest accruals on Savings, FD, RD, and Loans.</span></label><label class="check-item"><input type="checkbox" data-chk="mo-2" /><span>Review RD Arrears Ageing and overdue loan accounts (issue required notices).</span></label><label class="check-item"><input type="checkbox" data-chk="mo-3" /><span>Reconcile house bank statements against the Bank Book and resolve unmatched entries.</span></label><label class="check-item"><input type="checkbox" data-chk="mo-4" /><span>Verify Trial Balance, Income &amp; Expense summary, and Balance Sheet.</span></label><label class="check-item"><input type="checkbox" data-chk="mo-5" /><span>Compliance Officer: Confirm Rule 14 (10% reserve) and NOF 20× deposit ceiling headroom.</span></label><label class="check-item"><input type="checkbox" data-chk="mo-6" /><span>Review exception logs, reversals, and staff authority changes.</span></label><label class="check-item"><input type="checkbox" data-chk="v2-mo-1" /><span>Compliance / CS: Check expiring Statutory Overrides (RULE_13_6_* / RULE_16_*), Company Policy revisions (/company-policies), and archived source validity.</span></label>
+      </section>
+      <section class="guide-section" id="ops-4">
+        <h2>Annual Operations</h2>
+        <label class="check-item"><input type="checkbox" data-chk="an-1" /><span>Complete physical verification of cash vaults and pledged collateral packets.</span></label><label class="check-item"><input type="checkbox" data-chk="an-2" /><span>Reconcile all member, share, deposit, and loan subledgers to General Ledger control accounts.</span></label><label class="check-item"><input type="checkbox" data-chk="an-3" /><span>Prepare annual financial statements and statutory audit pack with CA review.</span></label><label class="check-item"><input type="checkbox" data-chk="an-4" /><span>Verify approved opening balance carry-forward for the new financial year.</span></label><label class="check-item"><input type="checkbox" data-chk="an-5" /><span>Conduct annual staff role &amp; access review and revoke inactive accounts.</span></label><label class="check-item"><input type="checkbox" data-chk="an-6" /><span>Obtain formal Checker / Board approval before locking the closed financial year.</span></label>
+      </section>
+  
+        <div class="article-pager">
+        <a class="pager-card" href="../financial-examples/index.html"><div class="pager-label">← Previous</div><div class="pager-title">Worked Financial Examples</div></a>
+        <a class="pager-card" style="text-align:right" href="../troubleshooting/index.html"><div class="pager-label">Next →</div><div class="pager-title">19. Troubleshooting KB</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#ops-0">Daily Opening</a></li><li><a href="#ops-1">Daily Operations</a></li><li><a href="#ops-2">Daily Closing</a></li><li><a href="#ops-3">Monthly Operations</a></li><li><a href="#ops-4">Annual Operations</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../search-index/search-index.js"></script>
+  <script src="../assets/js/portal.js"></script>
+  
+</body>
+</html>

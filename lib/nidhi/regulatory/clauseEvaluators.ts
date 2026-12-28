@@ -119,6 +119,8 @@ export type WP29EvaluationFacts = {
     savingsBalance: string | null;
     interestEligibleBasisClaimed: string | null;
     closureMonthsElapsed: number | null;
+    verifiedClosureOverrides?: string[];
+    verifiedLoanRateSlabOverrideId?: string | null;
     earlyClosurePenaltyAppliedPct: string | null;
     isDeathClaim: boolean;
     deathProofAndBeneficiaryVerified: boolean;
@@ -202,6 +204,22 @@ export function divRoundHalfUp(numerator: bigint, denominator: bigint): bigint {
   const q = numerator / denominator;
   const r = numerator % denominator;
   return r * BigInt(2) >= denominator ? q + BigInt(1) : q;
+}
+
+export function auditedLoanLimit(company: Pick<WP29EvaluationFacts['company'],
+  'auditedDepositTotal' | 'threeConsecutiveProfitYears' | 'exactTierEqualitySignedInterpretation'>) {
+  if (!company.auditedDepositTotal) return null;
+  const deposits = parsePaise(company.auditedDepositTotal);
+  const tiers = [
+    ['20000000.00', '200000.00'],
+    ['200000000.00', '750000.00'],
+    ['500000000.00', '1200000.00'],
+  ];
+  const tier = tiers.find(([upper]) => deposits <= parsePaise(upper));
+  if (tier && deposits === parsePaise(tier[0]) && !company.exactTierEqualitySignedInterpretation) return null;
+  const tierCapPaise = parsePaise(tier?.[1] ?? '1500000.00');
+  const effectiveTierCap = company.threeConsecutiveProfitYears ? tierCapPaise : divRoundHalfUp(tierCapPaise, BigInt(2));
+  return { tierCapPaise, effectiveTierCap };
 }
 
 export function resolveCohortFromIncorporationDate(incDate: string | null | undefined): NidhiCompanyCohort | null {
@@ -622,6 +640,11 @@ export function evaluateSingleClause(
         }
         return { ...res, expected: 'Verified death claim settlement', observed: 'Death certificate & claimant verified', formulaTrace: 'deathException=verified' };
       }
+      if (subject.verifiedClosureOverrides?.length === 4) {
+        return { ...res, evidenceIds:subject.verifiedClosureOverrides,
+          expected:meta.citation, observed:subject.verifiedClosureOverrides.join(', '),
+          formulaTrace:`months=${subject.closureMonthsElapsed}` };
+      }
       if (subject.closureMonthsElapsed < 3) {
         return fail(res, `Premature closure at ${subject.closureMonthsElapsed} months (< 3 months lock-in)`, '>= 3 months elapsed or verified death claim (Rule 13(6)(a))', `${subject.closureMonthsElapsed} < 3`);
       }
@@ -701,23 +724,11 @@ export function evaluateSingleClause(
         return fail(res, 'Last audited annual deposit total unavailable', 'Audited deposit base for Rule 15(2) tier', 'auditedDepositTotal=null', 'wp28CheckStatutoryPending', 'NEEDS_REVIEW');
       }
       const audDepPaise = parsePaise(company.auditedDepositTotal);
-      const b2Cr = parsePaise('20000000.00');
-      const b20Cr = parsePaise('200000000.00');
-      const b50Cr = parsePaise('500000000.00');
-      if ((audDepPaise === b2Cr || audDepPaise === b20Cr || audDepPaise === b50Cr) && !company.exactTierEqualitySignedInterpretation) {
+      const limit = auditedLoanLimit(company);
+      if (!limit) {
         return fail(res, `Audited deposits exactly ₹${company.auditedDepositTotal} on tier boundary — legal interpretation required`, 'Signed Rule 15(2) boundary classification', `auditedDepositTotal==${formatPaise(audDepPaise)}`, 'wp28CheckReviewRequired', 'NEEDS_REVIEW');
       }
-      let tierCapPaise: bigint;
-      if (audDepPaise < b2Cr || (audDepPaise === b2Cr && company.exactTierEqualitySignedInterpretation)) {
-        tierCapPaise = parsePaise('200000.00');
-      } else if (audDepPaise < b20Cr || (audDepPaise === b20Cr && company.exactTierEqualitySignedInterpretation)) {
-        tierCapPaise = parsePaise('750000.00');
-      } else if (audDepPaise < b50Cr || (audDepPaise === b50Cr && company.exactTierEqualitySignedInterpretation)) {
-        tierCapPaise = parsePaise('1200000.00');
-      } else {
-        tierCapPaise = parsePaise('1500000.00');
-      }
-      const effectiveTierCap = company.threeConsecutiveProfitYears ? tierCapPaise : divRoundHalfUp(tierCapPaise * BigInt(50), BigInt(100));
+      const { tierCapPaise, effectiveTierCap } = limit;
       const existingExp = parsePaise(subject.existingMemberLoanExposure ?? '0.00');
       const reqAmt = parsePaise(subject.requestedAmount ?? '0.00');
       const projectedExp = existingExp + reqAmt;
@@ -808,6 +819,16 @@ export function evaluateSingleClause(
       }
       if (subject.interestMethod === 'FLAT') {
         return fail(res, 'Flat interest method prohibited under Rule 16', 'Reducing-balance calculation', 'interestMethod=FLAT');
+      }
+      if (subject.verifiedLoanRateSlabOverrideId) {
+        return {
+          ...res,
+          unit: '%',
+          evidenceIds: [subject.verifiedLoanRateSlabOverrideId],
+          expected: 'Governed Rule 16 stepped-rate slab override',
+          observed: `${subject.annualRatePct}% (Reducing balance, slab override verified)`,
+          formulaTrace: `verifiedLoanRateSlabOverrideId=${subject.verifiedLoanRateSlabOverrideId}`,
+        };
       }
       if (subject.classEqualityViolated) {
         return fail(res, 'Discriminatory class pricing violates Rule 16 equality', 'Uniform rate per loan class', 'classEqualityViolated=true');

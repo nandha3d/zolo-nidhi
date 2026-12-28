@@ -60,6 +60,7 @@ const WORKSPACE_ROUTE_BY_TARGET: Record<string, string> = {
   publishDepositProduct: '/nidhi/app/deposits',
   openDeposit: '/nidhi/app/deposits',
   fundFixedDeposit: '/nidhi/app/deposits',
+  depositAccrual: '/nidhi/app/deposits',
   postRdReceipt: '/nidhi/app/deposits',
   accrualCorrection: '/nidhi/app/deposits',
   approveSettlement: '/nidhi/app/deposits',
@@ -69,6 +70,7 @@ const WORKSPACE_ROUTE_BY_TARGET: Record<string, string> = {
   sanctionLoan: '/nidhi/app/lending',
   fundLoanApproval: '/nidhi/app/lending',
   fundLoanLedger: '/nidhi/app/lending',
+  disburseLoanTranche: '/nidhi/app/lending',
   settleLoan: '/nidhi/app/lending',
   loanV2BankPayment: '/nidhi/app/lending',
   loanV2BankReturn: '/nidhi/app/lending',
@@ -202,7 +204,7 @@ function resolveWorkspaceRemediationPath(kind: string, payload: Record<string, u
   if (kind === 'openDeposit' && typeof payload.accountId === 'string') {
     return `/nidhi/app/deposits?tab=accounts&accountId=${encodeURIComponent(payload.accountId)}`;
   }
-  if ((kind === 'fundFixedDeposit' || kind === 'postRdReceipt' || kind === 'accrualCorrection') && typeof payload.accountId === 'string') {
+  if ((kind === 'fundFixedDeposit' || kind === 'depositAccrual' || kind === 'postRdReceipt' || kind === 'accrualCorrection') && typeof payload.accountId === 'string') {
     return `/nidhi/app/deposits?tab=accounts&accountId=${encodeURIComponent(payload.accountId)}`;
   }
   if ((kind === 'approveSettlement' || kind === 'settlementLiability' || kind === 'maturityPayout' || kind === 'unclaimedClaim') && typeof payload.settlementId === 'string') {
@@ -261,14 +263,7 @@ export async function previewWorkflow(
 }> {
   const target = rawTarget as CustomerDecisionTarget;
   const intent = await resolveIntentForTarget(actor, target);
-  const compliance = await evaluateWorkflowCompliance(actor, {
-    command: intent.command,
-    subjectRef: intent.subjectRef,
-    targetKind: target.kind,
-    targetPayload: rawTarget,
-    evidenceArtifactIds,
-  });
-
+  const closure = ['approveSettlement', 'settlementLiability', 'maturityPayout', 'loanV2BankPayment', 'disburseLoanTranche'].includes(target.kind);
   const existing = await prisma.nidhiWorkflowRequest.findFirst({
     where: {
       tenantId: actor.tenantId,
@@ -276,7 +271,7 @@ export async function previewWorkflow(
       branchId: actor.branchId,
       operationKind: target.kind,
       subjectRef: intent.subjectRef,
-      ...(target.kind === 'loanV2BankPayment' || target.kind === 'loanV2BankReturn' || (target.kind === 'sanctionLoan' && target.v2)
+      ...(closure || target.kind === 'loanV2BankReturn' || (target.kind === 'sanctionLoan' && target.v2)
         ? { payloadHash: canonicalJsonHash(target) } : {}),
       stage: { notIn: ['CANCELLED', 'EXPIRED'] },
     },
@@ -293,7 +288,19 @@ export async function previewWorkflow(
       makerId: true,
       checkerId: true,
       expiresAt: true,
+      evidenceArtifactIds: true,
     },
+  });
+
+  // Review the evidence actually submitted for this exact target, even on a fresh checker session.
+  const savedEvidence = existing?.evidenceArtifactIds;
+  const lockedEvidence = closure && existing && ['SUBMITTED', 'IN_REVIEW', 'AUTHORIZED'].includes(existing.stage);
+  const compliance = await evaluateWorkflowCompliance(actor, {
+    command: intent.command,
+    subjectRef: intent.subjectRef,
+    targetKind: target.kind,
+    targetPayload: rawTarget,
+    evidenceArtifactIds: lockedEvidence && Array.isArray(savedEvidence) ? savedEvidence.map(String) : evidenceArtifactIds,
   });
 
   return {
@@ -305,7 +312,9 @@ export async function previewWorkflow(
     compliance,
     activeRequest: existing
       ? {
-        ...existing,
+        id: existing.id, stage: existing.stage, revision: existing.revision,
+        policyEvidenceId: existing.policyEvidenceId, policyReviewId: existing.policyReviewId, policyDecisionId: existing.policyDecisionId,
+        returnReason: existing.returnReason, reviewNotes: existing.reviewNotes, makerId: existing.makerId, checkerId: existing.checkerId,
         expiresAt: existing.expiresAt?.toISOString() ?? null,
       }
       : null,
@@ -768,7 +777,7 @@ export async function reviewWorkflowRequest(
     if (canonicalJsonHash(targetPayload) !== request.payloadHash) {
       throw new Error('NIDHI_STALE_APPROVAL_PAYLOAD_MODIFIED');
     }
-    const liveIntent = await resolveIntentForTarget(actor, targetPayload as CustomerDecisionTarget);
+    const liveIntent = await resolveIntentForTarget(actor, targetPayload as CustomerDecisionTarget, request.id);
     liveSubjectRef = liveIntent.subjectRef;
     const liveCompliance = await evaluateWorkflowCompliance(actor, {
       command: liveIntent.command,
@@ -1151,6 +1160,7 @@ const OPERATION_TITLE_KEY_MAP: Record<string, string> = {
   sanctionLoan: 'wp28OpSanctionLoan',
   fundLoanApproval: 'wp28OpFundLoanApproval',
   fundLoanLedger: 'wp28OpFundLoanLedger',
+  disburseLoanTranche: 'wp28OpDisburseLoanTranche',
   settleLoan: 'wp28OpSettleLoan',
   collectionLoanRepayment: 'wp28OpCollectionLoanRepayment',
   loanV2BankPayment: 'wp28OpCollectionLoanRepayment',

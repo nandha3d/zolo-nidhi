@@ -2968,6 +2968,7 @@ model BankStatementLine {
   matchedJournalLine JournalLine?        @relation(fields: [matchedJournalLineId], references: [id])
   proposals          BankMatchProposal[]
   nidhiEvent         NidhiFinancialEvent?
+  paymentIntent      NidhiPaymentIntent?
 
   @@index([statementId, postingDate])
   @@index([status])
@@ -3670,6 +3671,11 @@ model NidhiFinancialEvent {
   payoutReversal      NidhiPayoutAttempt?            @relation("NidhiPayoutAttemptReversal")
   dividendDeclaration NidhiDividendDeclaration?      @relation("NidhiDividendDeclarationEvent")
   splitPayoutAttempts NidhiPayoutAttempt[]           @relation("NidhiSplitPayoutEvent")
+  paymentIntent           NidhiPaymentIntent?        @relation("NidhiPaymentIntentEvent")
+  paymentIntentReversal   NidhiPaymentIntent?        @relation("NidhiPaymentIntentReversalEvent")
+  consumedPaymentEvidence NidhiPaymentEvidence?      @relation("NidhiPaymentEvidenceConsumedEvent")
+  loanInterestAccrual     NidhiLoanInterestAccrual?  @relation("NidhiLoanInterestAccrualEvent")
+  loanChargeAssessment    NidhiLoanChargeObligation? @relation("NidhiLoanChargeAssessmentEvent")
 
   @@unique([tenantId, appType, kind, sourceRef, sequence], map: "nidhi_event_source_key")
   @@index([tenantId, appType, branchId, businessDate], map: "nidhi_event_branch_day_idx")
@@ -6627,4 +6633,266 @@ model NidhiUatEvidenceRecord {
   @@index([tenantId, appType, criterionId, createdAt], map: "nidhi_uat_evidence_crit_idx")
   @@index([tenantId, appType, runId], map: "nidhi_uat_evidence_run_idx")
   @@map("nidhi_uat_evidence_records")
+}
+
+model NidhiStatutoryOverride {
+  id                           String    @id @default(cuid()) @db.VarChar(128)
+  tenantId                     String    @map("tenant_id") @db.VarChar(191)
+  appType                      String    @default("microlending") @map("app_type") @db.VarChar(32)
+  branchId                     String?   @map("branch_id") @db.VarChar(191)
+  overrideCode                 String    @map("override_code") @db.VarChar(96)
+  versionNumber                Int       @default(1) @map("version_number")
+  supersedesOverrideId         String?   @map("supersedes_override_id") @db.VarChar(128)
+  policyCategory               String    @default("STATUTORY_RULE") @map("policy_category") @db.VarChar(48)
+  scopeType                    String    @map("scope_type") @db.VarChar(32)
+  scopeTargetRef               String?   @map("scope_target_ref") @db.VarChar(191)
+  statutoryRuleCode            String    @map("statutory_rule_code") @db.VarChar(64)
+  statutorySourceRef           String    @map("statutory_source_ref") @db.VarChar(191)
+  overrideSubject              String    @map("override_subject") @db.VarChar(64)
+  overrideType                 String    @map("override_type") @db.VarChar(48)
+  originalStatutoryValueJson   Json      @map("original_statutory_value_json")
+  proposedOverrideValueJson    Json      @map("proposed_override_value_json")
+  reason                       String    @db.Text
+  legalRegulatoryBasis         String?   @map("legal_regulatory_basis") @db.Text
+  businessJustification        String    @map("business_justification") @db.Text
+  financialImpact              String?   @map("financial_impact") @db.Text
+  applicableProductTypesJson   Json?     @map("applicable_product_types_json")
+  applicableBranchesJson       Json?     @map("applicable_branches_json")
+  effectiveFrom                DateTime  @map("effective_from") @db.Date
+  effectiveTo                  DateTime? @map("effective_to") @db.Date
+  boardResolutionRef           String?   @map("board_resolution_ref") @db.VarChar(191)
+  delegatedAuthorityRef        String?   @map("delegated_authority_ref") @db.VarChar(191)
+  authorityEvidenceHash        String?   @map("authority_evidence_hash") @db.Char(64)
+  requiredReviewsJson          Json      @map("required_reviews_json")
+  professionalReviewsJson      Json      @map("professional_reviews_json")
+  supportingDocumentsJson      Json?     @map("supporting_documents_json")
+  workflowStatus               String    @default("DRAFT") @map("workflow_status") @db.VarChar(48)
+  complianceStatus             String    @default("PENDING_COMPLIANCE_REVIEW") @map("compliance_status") @db.VarChar(48)
+  simulationEligible           Boolean   @default(false) @map("simulation_eligible")
+  liveTransactionEligible      Boolean   @default(false) @map("live_transaction_eligible")
+  initiatorId                  String    @map("initiator_id") @db.VarChar(191)
+  companyAuthorityApproverId   String?   @map("company_authority_approver_id") @db.VarChar(191)
+  checkerApproverId            String?   @map("checker_approver_id") @db.VarChar(191)
+  activatedById                String?   @map("activated_by_id") @db.VarChar(191)
+  revokedById                  String?   @map("revoked_by_id") @db.VarChar(191)
+  canonicalDigest              String    @map("canonical_digest") @db.Char(64)
+  rejectionReason              String?   @map("rejection_reason") @db.Text
+  revocationReason             String?   @map("revocation_reason") @db.Text
+  submittedAt                  DateTime? @map("submitted_at")
+  authorityApprovedAt          DateTime? @map("authority_approved_at")
+  checkerApprovedAt            DateTime? @map("checker_approved_at")
+  approvedAt                   DateTime? @map("approved_at")
+  activatedAt                  DateTime? @map("activated_at")
+  revokedAt                    DateTime? @map("revoked_at")
+  createdAt                    DateTime  @default(now()) @map("created_at")
+  updatedAt                    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tenantId, appType, overrideCode, versionNumber], map: "nidhi_stat_override_code_ver_key")
+  @@index([tenantId, appType, workflowStatus], map: "nidhi_stat_override_wf_status_idx")
+  @@index([tenantId, appType, statutoryRuleCode, effectiveFrom], map: "nidhi_stat_override_rule_eff_idx")
+  @@map("nidhi_statutory_overrides")
+}
+
+model NidhiCompanyProductPolicy {
+  id             String   @id @default(cuid()) @db.VarChar(128)
+  tenantId       String   @map("tenant_id")
+  appType        String   @map("app_type") @db.VarChar(32)
+  branchId       String   @map("branch_id")
+  product        String   @db.VarChar(8)
+  revision       Int
+  stage          String   @db.VarChar(24)
+  maximumRate    Decimal  @map("maximum_rate") @db.Decimal(9,6)
+  minimumMonths  Int      @map("minimum_months")
+  maximumMonths  Int      @map("maximum_months")
+  evidence       Json
+  makerId        String   @map("maker_id")
+  managementId   String?  @map("management_id")
+  checkerId      String?  @map("checker_id")
+  reason         String   @db.VarChar(500)
+  reviewNote     String?  @map("review_note") @db.VarChar(500)
+  submittedAt    DateTime @default(now()) @map("submitted_at")
+  endorsedAt     DateTime? @map("endorsed_at")
+  decidedAt      DateTime? @map("decided_at")
+
+  @@unique([tenantId, appType, branchId, product, revision], map: "nidhi_company_product_revision")
+  @@map("nidhi_company_product_policies")
+}
+
+model NidhiPaymentIntent {
+  id                    String    @id @default(cuid()) @db.VarChar(128)
+  tenantId              String    @map("tenant_id")
+  appType               String    @map("app_type") @db.VarChar(32)
+  branchId              String    @map("branch_id")
+  memberProfileId       String    @map("member_profile_id") @db.VarChar(128)
+  loanId                String    @map("loan_id")
+  operation             String    @db.VarChar(32)
+  channel               String    @db.VarChar(32)
+  initiatorId           String    @map("initiator_id")
+  currency              String    @default("INR") @db.VarChar(12)
+  amount                Decimal   @db.Decimal(18, 2)
+  valueDate             DateTime  @map("value_date") @db.Date
+  evidenceKind          String?   @map("evidence_kind") @db.VarChar(32)
+  evidenceRef           String?   @map("evidence_ref") @db.VarChar(191)
+  evidenceState         String    @default("PENDING") @map("evidence_state") @db.VarChar(24)
+  quoteHash             String    @map("quote_hash") @db.Char(64)
+  policyVersionId       String?   @map("policy_version_id") @db.VarChar(128)
+  matrixHash            String    @map("matrix_hash") @db.Char(64)
+  contractHash          String    @map("contract_hash") @db.Char(64)
+  lastEffectiveSequence Int       @default(0) @map("last_effective_sequence")
+  expiresAt             DateTime? @map("expires_at")
+  idempotencyKey        String    @map("idempotency_key") @db.VarChar(128)
+  requestHash           String    @map("request_hash") @db.Char(64)
+  decisionId            String?   @unique(map: "nidhi_pay_intent_decision_key") @map("decision_id")
+  approvalState         String    @default("QUOTED") @map("approval_state") @db.VarChar(24)
+  settlementState       String    @default("UNSETTLED") @map("settlement_state") @db.VarChar(24)
+  financialEventId      String?   @unique(map: "nidhi_pay_intent_event_key") @map("financial_event_id")
+  journalEntryId        String?   @map("journal_entry_id")
+  cashEntryId           String?   @map("cash_entry_id")
+  bankLineId            String?   @unique(map: "nidhi_pay_intent_bank_line_key") @map("bank_line_id")
+  chequeInstrumentId    String?   @map("cheque_instrument_id") @db.VarChar(128)
+  receiptId             String?   @map("receipt_id") @db.VarChar(128)
+  reversingEventId      String?   @unique(map: "nidhi_pay_intent_rev_event_key") @map("reversing_event_id")
+  allocationJson        Json      @map("allocation_json")
+  metadataJson          Json      @map("metadata_json")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  financialEvent NidhiFinancialEvent? @relation("NidhiPaymentIntentEvent", fields: [financialEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversingEvent NidhiFinancialEvent? @relation("NidhiPaymentIntentReversalEvent", fields: [reversingEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  bankLine       BankStatementLine?   @relation(fields: [bankLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, appType, idempotencyKey], map: "nidhi_pay_intent_idem_key")
+  @@index([tenantId, appType, branchId, loanId, settlementState], map: "nidhi_pay_intent_loan_idx")
+  @@index([tenantId, appType, branchId, approvalState, expiresAt], map: "nidhi_pay_intent_approval_idx")
+  @@map("nidhi_payment_intents")
+}
+
+model NidhiPaymentEvidence {
+  id                 String   @id @default(cuid()) @db.VarChar(128)
+  tenantId           String   @map("tenant_id")
+  appType            String   @map("app_type") @db.VarChar(32)
+  branchId           String   @map("branch_id")
+  channel            String   @db.VarChar(32)
+  providerRef        String   @map("provider_ref") @db.VarChar(191)
+  direction          String   @db.VarChar(16)
+  valueDate          DateTime @map("value_date") @db.Date
+  amount             Decimal  @db.Decimal(18, 2)
+  bankAccountId      String?  @map("bank_account_id")
+  bankLineId         String?  @map("bank_line_id")
+  chequeInstrumentId String?  @map("cheque_instrument_id") @db.VarChar(128)
+  webhookEventId     String?  @map("webhook_event_id") @db.VarChar(128)
+  state              String   @default("PENDING") @db.VarChar(24)
+  payloadDigest      String   @map("payload_digest") @db.Char(64)
+  consumedByEventId  String?  @unique(map: "nidhi_pay_ev_consumed_key") @map("consumed_by_event_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  consumedByEvent NidhiFinancialEvent? @relation("NidhiPaymentEvidenceConsumedEvent", fields: [consumedByEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, appType, channel, providerRef], map: "nidhi_pay_ev_provider_key")
+  @@index([tenantId, appType, branchId, state, valueDate], map: "nidhi_pay_ev_scope_state_idx")
+  @@index([tenantId, appType, bankLineId], map: "nidhi_pay_ev_bank_line_idx")
+  @@map("nidhi_payment_evidence")
+}
+
+model NidhiLoanInterestAccrual {
+  id                   String   @id @default(cuid()) @db.VarChar(128)
+  tenantId             String   @map("tenant_id")
+  appType              String   @map("app_type") @db.VarChar(32)
+  branchId             String   @map("branch_id")
+  loanId               String   @map("loan_id")
+  cutoffDate           DateTime @map("cutoff_date") @db.Date
+  periodStart          DateTime @map("period_start") @db.Date
+  periodEnd            DateTime @map("period_end") @db.Date
+  basis                String   @db.VarChar(48)
+  sequence             Int
+  cumulativeEligible   Decimal  @map("cumulative_eligible") @db.Decimal(18, 2)
+  previouslyRecognized Decimal  @map("previously_recognized") @db.Decimal(18, 2)
+  deltaAmount          Decimal  @map("delta_amount") @db.Decimal(18, 2)
+  calculationTraceJson Json     @map("calculation_trace_json")
+  eventId              String?  @unique(map: "nidhi_loan_accrual_event_key") @map("event_id")
+  supersedesEventId    String?  @map("supersedes_event_id")
+  status               String   @db.VarChar(24)
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  event NidhiFinancialEvent? @relation("NidhiLoanInterestAccrualEvent", fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, appType, loanId, cutoffDate, basis, sequence], map: "nidhi_loan_accrual_seq_key")
+  @@index([tenantId, appType, branchId, loanId, cutoffDate], map: "nidhi_loan_accrual_loan_idx")
+  @@map("nidhi_loan_interest_accruals")
+}
+
+model NidhiLoanChargeObligation {
+  id                String   @id @default(cuid()) @db.VarChar(128)
+  tenantId          String   @map("tenant_id")
+  appType           String   @map("app_type") @db.VarChar(32)
+  branchId          String   @map("branch_id")
+  loanId            String   @map("loan_id")
+  chargeKind        String   @map("charge_kind") @db.VarChar(24)
+  sourceRuleRef     String   @map("source_rule_ref") @db.VarChar(128)
+  basisAmount       Decimal  @map("basis_amount") @db.Decimal(18, 2)
+  assessedAmount    Decimal  @map("assessed_amount") @db.Decimal(18, 2)
+  paidAmount        Decimal  @default(0.00) @map("paid_amount") @db.Decimal(18, 2)
+  waivedAmount      Decimal  @default(0.00) @map("waived_amount") @db.Decimal(18, 2)
+  reversedAmount    Decimal  @default(0.00) @map("reversed_amount") @db.Decimal(18, 2)
+  status            String   @default("ASSESSED") @db.VarChar(24)
+  version           Int      @default(1)
+  valueDate         DateTime @map("value_date") @db.Date
+  assessmentEventId String?  @unique(map: "nidhi_loan_charge_assess_evt_key") @map("assessment_event_id")
+  waiverDecisionId  String?  @map("waiver_decision_id")
+  policyDecisionId  String?  @map("policy_decision_id")
+  metadataJson      Json     @map("metadata_json")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  assessmentEvent NidhiFinancialEvent?        @relation("NidhiLoanChargeAssessmentEvent", fields: [assessmentEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  settlements     NidhiLoanChargeSettlement[]
+
+  @@unique([tenantId, appType, loanId, chargeKind, sourceRuleRef], map: "nidhi_loan_charge_rule_key")
+  @@index([tenantId, appType, branchId, loanId, status], map: "nidhi_loan_charge_loan_idx")
+  @@map("nidhi_loan_charge_obligations")
+}
+
+model NidhiLoanChargeSettlement {
+  id             String   @id @default(cuid()) @db.VarChar(128)
+  tenantId       String   @map("tenant_id")
+  appType        String   @map("app_type") @db.VarChar(32)
+  branchId       String   @map("branch_id")
+  obligationId   String   @map("obligation_id") @db.VarChar(128)
+  eventId        String?  @map("event_id")
+  receiptId      String?  @map("receipt_id") @db.VarChar(128)
+  action         String   @db.VarChar(16)
+  amount         Decimal  @db.Decimal(18, 2)
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(128)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  obligation NidhiLoanChargeObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, appType, idempotencyKey], map: "nidhi_loan_charge_settle_idem_key")
+  @@index([tenantId, appType, obligationId], map: "nidhi_loan_charge_settle_obl_idx")
+  @@map("nidhi_loan_charge_settlements")
+}
+
+model NidhiCashPolicyReservation {
+  id           String   @id @default(cuid()) @db.VarChar(128)
+  tenantId     String   @map("tenant_id")
+  appType      String   @map("app_type") @db.VarChar(32)
+  branchId     String   @map("branch_id")
+  payerKey     String   @map("payer_key") @db.Char(64)
+  direction    String   @db.VarChar(16)
+  businessDate DateTime @map("business_date") @db.Date
+  windowKey    String   @map("window_key") @db.VarChar(64)
+  amount       Decimal  @db.Decimal(18, 2)
+  channel      String   @db.VarChar(32)
+  intentId     String?  @unique(map: "nidhi_cash_res_intent_key") @map("intent_id") @db.VarChar(128)
+  status       String   @default("RESERVED") @db.VarChar(24)
+  ruleVersion  String   @map("rule_version") @db.VarChar(64)
+  decisionRef  String   @map("decision_ref") @db.VarChar(191)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId, appType, branchId, payerKey, windowKey, status], map: "nidhi_cash_res_window_idx")
+  @@index([tenantId, appType, branchId, businessDate, status], map: "nidhi_cash_res_day_idx")
+  @@map("nidhi_cash_policy_reservations")
 }

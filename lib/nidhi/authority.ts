@@ -9,7 +9,12 @@ import {
   NIDHI_APP_TYPE,
 } from '@/lib/nidhi/edition';
 
-export type NidhiFinancialAuthorityRole = 'maker' | 'checker' | 'teller';
+export type NidhiFinancialAuthorityRole =
+  | 'maker'
+  | 'checker'
+  | 'teller'
+  | 'management_authority'
+  | 'branch_manager';
 
 export type NidhiProfessionalDesignation =
   | 'finance_officer'
@@ -34,6 +39,8 @@ export type NidhiAuthorityGrant = {
   role: NidhiFinancialAuthorityRole;
   branchId: string; // specific branchId or '*'
   delegatedSourceApproval?: boolean;
+  approvalLimitAmount?: string | null;
+  delegationRef?: string | null;
   grantedById: string;
   grantedAt: string;
   expiresAt: string | null;
@@ -283,13 +290,33 @@ export async function resolveNidhiStaffAuthoritiesInTx(
 ): Promise<{
   reviewerRole: 'maker' | 'checker' | null;
   isTeller: boolean;
+  isManagementAuthority: boolean;
+  isBranchManager: boolean;
+  branchApprovalLimit: string | null;
+  canInitiateOverride: boolean;
   activeGrants: NidhiAuthorityGrant[];
 }> {
   if (!input.userId) {
-    return { reviewerRole: null, isTeller: false, activeGrants: [] };
+    return {
+      reviewerRole: null,
+      isTeller: false,
+      isManagementAuthority: false,
+      isBranchManager: false,
+      branchApprovalLimit: null,
+      canInitiateOverride: false,
+      activeGrants: [],
+    };
   }
   if (await isNidhiDemoViewerInTx(db, input.tenantId, input.userId, now)) {
-    return { reviewerRole: null, isTeller: false, activeGrants: [] };
+    return {
+      reviewerRole: null,
+      isTeller: false,
+      isManagementAuthority: false,
+      isBranchManager: false,
+      branchApprovalLimit: null,
+      canInitiateOverride: false,
+      activeGrants: [],
+    };
   }
   const grants = await readAuthorityGrantsInTx(db, input.tenantId);
   const activeGrants = grants.filter(
@@ -300,13 +327,30 @@ export async function resolveNidhiStaffAuthoritiesInTx(
   const hasMaker = envRole === 'maker' || activeGrants.some((g) => g.role === 'maker');
   const hasChecker = envRole === 'checker' || activeGrants.some((g) => g.role === 'checker');
   const isTeller = activeGrants.some((g) => g.role === 'teller');
+  const isManagementAuthority = activeGrants.some((g) => g.role === 'management_authority');
+  const isBranchManager = activeGrants.some((g) => g.role === 'branch_manager');
+  const limitCandidates = activeGrants
+    .filter((g) => g.role === 'branch_manager' && g.approvalLimitAmount)
+    .map((g) => g.approvalLimitAmount as string)
+    .filter((value) => Number.isFinite(Number(value)) && Number(value) >= 0);
+  const branchApprovalLimit = limitCandidates.length > 0
+    ? limitCandidates.sort((a, b) => Number(b) - Number(a))[0]
+    : null;
 
   // Strict separation of duties: a user with both maker and checker fails closed.
   let reviewerRole: 'maker' | 'checker' | null = null;
   if (hasMaker && !hasChecker) reviewerRole = 'maker';
   else if (hasChecker && !hasMaker) reviewerRole = 'checker';
 
-  return { reviewerRole, isTeller, activeGrants };
+  return {
+    reviewerRole,
+    isTeller,
+    isManagementAuthority,
+    isBranchManager,
+    branchApprovalLimit,
+    canInitiateOverride: reviewerRole === 'maker' || isManagementAuthority,
+    activeGrants,
+  };
 }
 
 export async function resolveNidhiAuthorityRoleInTx(
@@ -347,6 +391,8 @@ export async function grantNidhiFinancialAuthority(
     reason: string;
     expiresAt?: string;
     isDelegation?: boolean;
+    approvalLimitAmount?: string | null;
+    delegationRef?: string | null;
   },
 ) {
   const edition = getNidhiEdition();
@@ -356,8 +402,14 @@ export async function grantNidhiFinancialAuthority(
   if (typeof input?.targetUserId !== 'string' || !input.targetUserId.trim()) {
     throw new Error('NIDHI_GRANT_TARGET_INVALID');
   }
-  if (!['maker', 'checker', 'teller'].includes(input?.authorityRole)) {
+  if (!['maker', 'checker', 'teller', 'management_authority', 'branch_manager'].includes(input?.authorityRole)) {
     throw new Error('NIDHI_GRANT_ROLE_INVALID');
+  }
+  if (input.approvalLimitAmount != null && input.approvalLimitAmount !== '') {
+    const parsedLimit = Number(input.approvalLimitAmount);
+    if (!Number.isFinite(parsedLimit) || parsedLimit < 0) {
+      throw new Error('NIDHI_GRANT_APPROVAL_LIMIT_INVALID');
+    }
   }
   if (typeof input?.branchId !== 'string' || !input.branchId.trim()) {
     throw new Error('NIDHI_GRANT_BRANCH_INVALID');
@@ -430,13 +482,18 @@ export async function grantNidhiFinancialAuthority(
       userId: target.id,
       role: input.authorityRole,
       branchId: input.branchId,
+      approvalLimitAmount:
+        input.approvalLimitAmount != null && String(input.approvalLimitAmount).trim() !== ''
+          ? Number(input.approvalLimitAmount).toFixed(2)
+          : null,
+      delegationRef: input.delegationRef?.trim() || null,
       grantedById: actor.userId,
       grantedAt: now.toISOString(),
       expiresAt: expiresIso,
       revokedAt: null,
       revokedById: null,
       reason: cleanReason,
-      isDelegation: Boolean(input.isDelegation || expiresIso),
+      isDelegation: Boolean(input.isDelegation || expiresIso || input.delegationRef?.trim()),
     };
 
     const nextGrants = [...existing, grant];

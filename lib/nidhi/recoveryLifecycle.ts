@@ -38,6 +38,9 @@ export interface ClassificationHistoryRecord {
   overrideReason?: string;
   classifiedById: string;
   approvedById?: string;
+  monthsInNpa?: number;
+  incomeSuspended?: boolean;
+  curePolicyHold?: boolean;
 }
 
 export interface ProvisionBatchRecord {
@@ -122,6 +125,7 @@ export async function recordLoanClassificationRun(
       if (prior) return JSON.parse(prior.value) as ClassificationHistoryRecord;
     }
     const date = new Date(`${parsed.asOfDate}T00:00:00.000Z`);
+    let curePolicyHold = false;
     if (secured) {
       if (loan.deletedAt || date > new Date(`${formatBusinessDate(new Date())}T00:00:00.000Z`)) {
         throw new Error('NIDHI_SCHEDULED_CLASSIFICATION_DATE_OR_LOAN_INVALID');
@@ -129,15 +133,31 @@ export async function recordLoanClassificationRun(
       const events = await tx.nidhiFinancialEvent.findMany({
         where: { ...scope, subjectRef: loan.id, businessDate: { lte: date },
           OR: [{ reversal: { is: null } }, { reversal: { is: { ...scope, businessDate: { gt: date } } } }],
-          AND: [{ OR: [{ kind: 'loan_v2_bank_receipt' }, { kind: 'loan_funded', id: secured.fundingEventId ?? '' }] }] },
-        orderBy: { sequence: 'asc' },
+          AND: [{ OR: [{ kind: 'loan_v2_bank_receipt' }, { kind: 'loan_funded' }] }] },
+        orderBy: [{ sequence: 'asc' }, { id: 'asc' }],
         select: { id: true, businessDate: true, allocation: true, kind: true },
       });
       if (!events.some(event => event.id === secured.fundingEventId)) throw new Error('NIDHI_LOAN_V2_RECONCILIATION_REQUIRED');
       const receipts = events.filter(event => event.kind === 'loan_v2_bank_receipt')
         .map(event => ({ ...event, valueDate: event.businessDate.toISOString().slice(0, 10) }));
+      const additionalTranches = events
+        .filter(event => event.kind === 'loan_funded' && event.id !== secured.fundingEventId)
+        .flatMap(event => {
+          const part = Array.isArray(event.allocation)
+            ? event.allocation.find(
+                (entry): entry is { component?: string; amount?: string } =>
+                  Boolean(entry && typeof entry === 'object' && (entry as { component?: string }).component === 'principal'),
+              )
+            : undefined;
+          return part?.amount ? [{ reference: event.id, valueDate: event.businessDate.toISOString().slice(0, 10), amount: part.amount }] : [];
+        });
       const signed = readV2LoanContract(scope, secured);
-      daysPastDue = (await readV2LoanEconomics(tx, scope, loan.id, secured.quoteHash, signed, parsed.asOfDate, receipts)).daysPastDue;
+      const economy = await readV2LoanEconomics(
+        tx, scope, loan.id, secured.quoteHash, signed, parsed.asOfDate, receipts,
+        additionalTranches.length > 0 ? additionalTranches : undefined,
+      );
+      daysPastDue = economy.daysPastDue;
+      curePolicyHold = Boolean(economy.revision && daysPastDue > 0);
     } else if (options?.deriveCurrent) {
       const oldest = await tx.instalment.findFirst({
         where: {
@@ -166,6 +186,8 @@ export async function recordLoanClassificationRun(
       overrideApproved: !overrideRequested,
       overrideReason: parsed.overrideReason,
       classifiedById: actor.userId,
+      incomeSuspended: daysPastDue > 90,
+      curePolicyHold,
     };
 
     await tx.appSetting.upsert({
@@ -233,6 +255,8 @@ export async function approveLoanClassificationOverride(actor: Actor, approvalId
       where: {
         id: cleanId,
         tenantId: actor.tenantId,
+        appType: actor.appType,
+        branchId: actor.branchId,
         entityType: 'nidhi_asset_class_override',
         status: 'pending',
       },
@@ -248,6 +272,11 @@ export async function approveLoanClassificationOverride(actor: Actor, approvalId
     });
     if (!row) throw new Error('NIDHI_CLASSIFICATION_NOT_FOUND');
     const rec = JSON.parse(row.value) as ClassificationHistoryRecord;
+    const scopedLoan = await tx.loan.findFirst({
+      where: { id: rec.loanId, tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!scopedLoan) throw new Error('NIDHI_LOAN_NOT_FOUND');
     const updated: ClassificationHistoryRecord = {
       ...rec,
       effectiveClass: req.requestedClass,
@@ -257,7 +286,7 @@ export async function approveLoanClassificationOverride(actor: Actor, approvalId
     };
     await tx.appSetting.update({ where: { id: row.id }, data: { value: JSON.stringify(updated) } });
     await tx.loan.update({
-      where: { id: rec.loanId },
+      where: { id: scopedLoan.id, tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId },
       data: { npaStatus: req.requestedClass },
     });
     await tx.accountingApproval.update({
@@ -438,6 +467,8 @@ export async function approveOtsSettlement(actor: Actor, approvalId: string) {
       where: {
         id: cleanId,
         tenantId: actor.tenantId,
+        appType: actor.appType,
+        branchId: actor.branchId,
         entityType: 'nidhi_ots_settlement',
         status: 'pending',
       },
@@ -450,8 +481,8 @@ export async function approveOtsSettlement(actor: Actor, approvalId: string) {
     const payload = otsSettlementSchema.parse(JSON.parse(approval.reviewNote));
     await assertLegacyLoanServicing(tx, actor, payload.loanId);
     const closedAt = new Date();
-    await tx.loan.updateMany({
-      where: { id: payload.loanId, tenantId: actor.tenantId, branchId: actor.branchId },
+    const updatedLoan = await tx.loan.updateMany({
+      where: { id: payload.loanId, tenantId: actor.tenantId, appType: actor.appType, branchId: actor.branchId },
       data: {
         status: 'closed',
         closedAt,
@@ -459,6 +490,7 @@ export async function approveOtsSettlement(actor: Actor, approvalId: string) {
         outstandingPrincipal: 0,
       },
     });
+    if (updatedLoan.count !== 1) throw new Error('NIDHI_LOAN_NOT_FOUND');
     await tx.accountingApproval.update({
       where: { id: approval.id },
       data: { status: 'approved', approvedById: actor.userId, reviewedAt: closedAt },

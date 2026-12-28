@@ -13,7 +13,8 @@ export const goldAppraisalSchema = z.object({
   packetBarcode: nidhiUpperRef,
   grossWeightGrams: z.string().regex(/^(0|[1-9]\d{0,9})(\.\d{1,3})?$/),
   netWeightGrams: z.string().regex(/^(0|[1-9]\d{0,9})(\.\d{1,3})?$/),
-  purityKarat: z.number().int().min(1).max(24),
+  purityKarat: z.number().int().min(1).max(24).optional(),
+  silverFineness: z.number().int().min(1).max(1000).optional(),
   marketRatePerGram: nidhiMoney,
   rateSource: z.string().trim().min(2).max(120),
   manualOverridePct: z.string().regex(/^(0|[1-9]\d{0,2})(\.\d{1,2})?$/).optional(),
@@ -23,7 +24,14 @@ export const goldAppraisalSchema = z.object({
 }).strict().refine(
   (v) => new MoneyDecimal(v.netWeightGrams).lte(v.grossWeightGrams) && new MoneyDecimal(v.netWeightGrams).gt(0),
   { message: 'NIDHI_GOLD_WEIGHT_INVALID' },
-);
+).refine(v => v.metalType === 'SILVER'
+  ? v.silverFineness !== undefined && v.purityKarat === undefined
+  : v.purityKarat !== undefined && v.silverFineness === undefined, 'NIDHI_METAL_PURITY_INVALID');
+
+export function computeSilverAppraisedValue(netGrams: string, fineness: number, pureRate: string, maxLtvPct: string) {
+  const value = new MoneyDecimal(netGrams).times(fineness).times(pureRate).div(1000).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP);
+  return { marketValue: value.toFixed(2), maxLoanable: value.times(maxLtvPct).div(100).toDecimalPlaces(2, MoneyDecimal.ROUND_DOWN).toFixed(2) };
+}
 
 export const propertyCollateralSchema = z.object({
   customerId: nidhiReference,

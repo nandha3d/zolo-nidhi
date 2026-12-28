@@ -8,6 +8,11 @@ import {
 } from '@/lib/nidhi/lending';
 import { nidhiPostingMatrixHash } from '@/lib/accounting/nidhiPostingPlan';
 import { isNidhiSandboxRoute } from '@/lib/nidhi/edition';
+import { Prisma } from '@prisma/client';
+import { auditedLoanLimit } from '@/lib/nidhi/regulatory/clauseEvaluators';
+import { readLoanSecurity, requireNoBorrowerDefault } from '@/lib/nidhi/loanSecurity';
+import { securityOptions } from '@/app/nidhi/app/lending/loanSecurityOptions';
+import type { CollateralCustodyRecord } from '@/lib/nidhi/collateralCustody';
 
 const baseInput = {
   tenantId: 'tenant-nidhi-1',
@@ -24,6 +29,62 @@ const baseInput = {
   existingMemberExposure: '0.00',
   memberExposureCap: '1000000.00',
 };
+
+test('audited deposit tiers halve without continuous profit and hold unsigned boundaries', () => {
+  const company = { auditedDepositTotal: '19999999.99', threeConsecutiveProfitYears: false, exactTierEqualitySignedInterpretation: false };
+  assert.equal(auditedLoanLimit(company)?.effectiveTierCap, BigInt(10000000));
+  assert.equal(auditedLoanLimit({ ...company, auditedDepositTotal: '20000000' }), null);
+  assert.equal(auditedLoanLimit({ ...company, auditedDepositTotal: '20000000.01', threeConsecutiveProfitYears: true })?.effectiveTierCap, BigInt(75000000));
+  assert.equal(auditedLoanLimit({ ...company, auditedDepositTotal: null }), null);
+});
+
+test('member without an FD can use verified, unencumbered metal or property only for the selected member', () => {
+  const packet = { barcode: 'PKT-A', customerId: 'a', collateralClass: 'GOLD', status: 'IN_CUSTODY',
+    securityEvidenceId: 'proof', securityCheckerId: 'checker', custodyVerified: true, collateralRecordId: 'valuation',
+    marketValue: '100000.00' } as CollateralCustodyRecord;
+  const data = { unencumberedFds: [], collateralCustody: [packet, { ...packet, discrepancyFlagged: true },
+    { ...packet, securityEvidenceId: undefined }, { ...packet, status: 'PLEDGED' as const }, { ...packet, coverageBreach: true }] };
+  assert.deepEqual(securityOptions(data, 'a', 'FD_LIEN'), []);
+  assert.deepEqual(securityOptions(data, 'b', 'GOLD'), []);
+  assert.deepEqual(securityOptions(data, 'a', 'PROPERTY'), []);
+  assert.deepEqual(securityOptions(data, 'a', 'GOLD').map(c => c.id), ['valuation']);
+  assert.equal(validateNidhiSecuredLoanPolicy({ ...baseInput, existingMemberExposure: '925000', requestedPrincipal: '75000' }).maxEligibleAmount, '75000.00');
+  assert.throws(() => validateNidhiSecuredLoanPolicy({ ...baseInput, collateralClass: 'PROPERTY', maxLtvPct: 90 }), /LTV_EXCEEDED/);
+  assert.throws(() => validateNidhiSecuredLoanPolicy({ ...baseInput, valuationAgeDays: -1 }), /STALE/);
+});
+
+test('security validation binds ownership, evidence, branch, valuation date and loan reservation', async () => {
+  const input = { customerId: 'a', collateralId: 'valuation', collateralClass: 'PROPERTY' };
+  const date = new Date('2026-12-27');
+  const packet = { ...input, collateralRecordId: 'valuation', barcode: 'PKT-A', marketValue: '100000',
+    titleNumber: 'TITLE', securityEvidenceId: 'proof', securityCheckerId: 'checker', createdById: 'maker',
+    custodyVerified: true, custodyVerifiedById: 'checker', status: 'IN_CUSTODY', pledgedLoanId: undefined as string | undefined };
+  let verified = true;
+  const tx = {
+    nidhiCollateralValuation: { findFirst: async ({ where }: { where: typeof baseInput }) => {
+      assert.equal(where.branchId, baseInput.branchId);
+      return { id: input.collateralId, collateralRef: packet.barcode, collateralClass: 'PROPERTY',
+        grossMarketValue: new Prisma.Decimal('100000'), status: 'ACTIVE', valuationDate: date, validUntilDate: date };
+    } },
+    nidhiMemberProfile: { findFirst: async () => ({ id: 'member' }) },
+    appSetting: { findFirst: async () => ({ value: JSON.stringify(packet) }) },
+    nidhiEncryptedEvidence: { findFirst: async () => verified ? { checksumSha256: 'proof' } : null },
+    nidhiCollateralCustodyEvent: { findFirst: async () => ({ id: 'check' }) },
+    loan: { findFirst: async () => ({ id: 'default' }) },
+  } as unknown as Prisma.TransactionClient;
+  assert.equal((await readLoanSecurity(tx, baseInput, input, date))?.record.barcode, 'PKT-A');
+  await assert.rejects(requireNoBorrowerDefault(tx, baseInput, 'a'), /PRIOR_LOAN_DEFAULT/);
+  await assert.rejects(readLoanSecurity(tx, baseInput, { ...input, customerId: 'b' }, date), /COLLATERAL_REQUIRED/);
+  await assert.rejects(readLoanSecurity(tx, baseInput, input, new Date('2026-12-28')), /STALE/);
+  verified = false;
+  await assert.rejects(readLoanSecurity(tx, baseInput, input, date), /COLLATERAL_REQUIRED/);
+  verified = true;
+  packet.status = 'PLEDGED';
+  packet.pledgedLoanId = 'loan';
+  await assert.rejects(readLoanSecurity(tx, baseInput, input, date), /COLLATERAL_REQUIRED/);
+  await assert.rejects(readLoanSecurity(tx, baseInput, input, date, 'other'), /COLLATERAL_REQUIRED/);
+  assert.ok(await readLoanSecurity(tx, baseInput, input, date, 'loan'));
+});
 
 test('Gold LTV (80% max, <=12 months) and Property LTV (50% max, <=84 months) enforce exact caps', () => {
   const okGold = validateNidhiSecuredLoanPolicy(baseInput);

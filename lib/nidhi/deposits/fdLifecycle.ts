@@ -299,12 +299,53 @@ export function releaseFdLien(
     const account = await scopedDepositAccount(tx, actor, parsed.accountId);
     await lockNidhiMemberAndDeposits(tx, scope, account.memberProfileId, [account.id]);
 
+    const currentLien = await tx.nidhiDepositReservation.findUnique({
+      where: {
+        tenantId_appType_branchId_reservationType_referenceId: {
+          ...scope,
+          reservationType: 'PLEDGE_LIEN',
+          referenceId: parsed.referenceId,
+        },
+      },
+    });
+    const linkedSecured = await tx.nidhiSecuredLoan.findFirst({
+      where: {
+        ...scope,
+        OR: [
+          { loanId: parsed.referenceId },
+          ...(currentLien ? [{ reservationId: currentLien.id }] : []),
+        ],
+      },
+      select: { id: true, loanId: true },
+    });
     const linkedLoan = await tx.loan.findFirst({
-      where: { tenantId: actor.tenantId, id: parsed.referenceId },
+      where: { ...scope, id: linkedSecured?.loanId ?? parsed.referenceId },
       select: { id: true, status: true },
     });
-    if (linkedLoan && linkedLoan.status !== 'closed' && !parsed.substitutionRef) {
-      throw new Error('NIDHI_LIEN_RELEASE_LOAN_ACTIVE');
+    if (linkedLoan && linkedLoan.status !== 'closed') {
+      if (!parsed.substitutionRef || !currentLien) {
+        throw new Error('NIDHI_LIEN_RELEASE_LOAN_ACTIVE');
+      }
+      const replacementLien = await tx.nidhiDepositReservation.findUnique({
+        where: {
+          tenantId_appType_branchId_reservationType_referenceId: {
+            ...scope,
+            reservationType: 'PLEDGE_LIEN',
+            referenceId: parsed.substitutionRef,
+          },
+        },
+        include: { account: { select: { id: true, memberProfileId: true, status: true } } },
+      });
+      if (
+        !replacementLien ||
+        !['RESERVED', 'ACTIVE'].includes(replacementLien.status) ||
+        replacementLien.accountId === account.id ||
+        replacementLien.account.memberProfileId !== account.memberProfileId ||
+        replacementLien.account.status !== 'active' ||
+        new DepositDecimal(replacementLien.amount).lt(currentLien.amount)
+      ) {
+        throw new Error('NIDHI_LIEN_RELEASE_SUBSTITUTION_REQUIRED');
+      }
     }
 
     const released = await releaseNidhiDepositReservationInTx(tx, actor, {
@@ -373,6 +414,16 @@ export function substituteFdLienCollateral(
     if (new DepositDecimal(toAcc.contractedAmount).lt(currentLien.amount)) {
       throw new Error('NIDHI_LIEN_SUBSTITUTION_INSUFFICIENT_PRINCIPAL');
     }
+    const linkedSecured = await tx.nidhiSecuredLoan.findFirst({
+      where: {
+        ...scope,
+        OR: [{ loanId: parsed.referenceId }, { reservationId: currentLien.id }],
+      },
+      select: { id: true, loanId: true, v2Contract: true },
+    });
+    if (linkedSecured && linkedSecured.v2Contract !== null) {
+      throw new Error('NIDHI_V2_COLLATERAL_SUBSTITUTION_REQUIRES_AMENDMENT');
+    }
 
     const released = await releaseNidhiDepositReservationInTx(tx, actor, {
       accountId: fromAcc.id,
@@ -389,6 +440,16 @@ export function substituteFdLienCollateral(
       amount: currentLien.amount.toFixed(2),
       status: 'ACTIVE',
     });
+    if (linkedSecured) {
+      await tx.nidhiSecuredLoan.update({
+        where: { id: linkedSecured.id },
+        data: {
+          depositAccountId: toAcc.id,
+          collateralId: toAcc.id,
+          reservationId: replacement.id,
+        },
+      });
+    }
 
     await tx.auditLog.create({
       data: {

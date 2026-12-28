@@ -67,6 +67,7 @@ const nextConfig: NextConfig = {
     '127.0.0.1:3000',
     '127.0.0.1:3100',
     '127.0.0.1:5170',
+    '127.0.0.1:5171',
     'lvh.me',
     '*.lvh.me',
     'localhost:3000',
@@ -76,6 +77,8 @@ const nextConfig: NextConfig = {
     '*.zolofunds.test',
     'nidhi.test',
     '*.nidhi.test',
+    'nidhicare.test',
+    '*.nidhicare.test',
   ],
   typescript: {
     tsconfigPath: process.env.NEXT_TEST_TSCONFIG,

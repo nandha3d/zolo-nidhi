@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Role-Based End-to-End Step-by-Step Playbooks — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Interactive end-to-end daily, setup, closing, monthly, and annual checklists tailored to each of the 11 NidhiCore roles." />
+  <link rel="stylesheet" href="../assets/css/portal.css" />
+</head>
+<body data-base="../" data-page-id="role-playbooks" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link active" data-id="role-playbooks" data-roles="all" href="../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a><span class="sep">/</span><a href="../role-guides/index.html">Role Guides</a><span class="sep">/</span><span>End-to-End Step-by-Step Playbooks</span></nav>
+        
+      <header class="article-header">
+        <div class="article-eyebrow"><span class="badge badge-primary">11 Roles</span><span class="badge badge-success">End-to-End Checklists</span><span class="badge badge-info">Printable Desk Handout</span></div>
+        <h1>Role-Based End-to-End Step-by-Step Playbooks</h1>
+        <p class="lead">Pick your role below to follow every required task in order — from initial setup and morning opening through daily workflows, handoffs, exceptions, day-end close, monthly reviews, and annual closing. Checkboxes save automatically in your browser.</p>
+        <div class="article-toolbar">
+          <span style="font-size:0.86rem;align-self:center;">Active playbook: <strong id="pbActiveRoleLabel">Organisation Admin / Owner</strong></span>
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Print Active Role Playbook</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="pbResetBtn">Reset Active Role Checkboxes</button>
+        </div>
+      </header>
+      <div class="pb-tabs" role="tablist" aria-label="Select role playbook"><button type="button" class="pb-tab active" data-pb-tab="owner_admin">Organisation Admin / Owner</button><button type="button" class="pb-tab" data-pb-tab="branch_manager">Branch Manager</button><button type="button" class="pb-tab" data-pb-tab="maker">Maker (Preparer)</button><button type="button" class="pb-tab" data-pb-tab="checker">Checker (Approver)</button><button type="button" class="pb-tab" data-pb-tab="teller">Teller / Cashier</button><button type="button" class="pb-tab" data-pb-tab="accountant">Accountant</button><button type="button" class="pb-tab" data-pb-tab="collection_agent">Collection Agent</button><button type="button" class="pb-tab" data-pb-tab="compliance_officer">Compliance Officer</button><button type="button" class="pb-tab" data-pb-tab="auditor">Auditor</button><button type="button" class="pb-tab" data-pb-tab="member">Member / Customer</button><button type="button" class="pb-tab" data-pb-tab="readonly">Read-Only Viewer</button><button type="button" class="pb-tab" data-pb-tab="management_authority">Authorized Management (MD / Board Delegate)</button><button type="button" class="pb-tab" data-pb-tab="ca_reviewer">Chartered Accountant (CA)</button><button type="button" class="pb-tab" data-pb-tab="cs_reviewer">Company Secretary (CS)</button><button type="button" class="pb-tab" data-pb-tab="legal_reviewer">Legal Reviewer</button></div>
+      
+    <div class="pb-panel active" data-pb-panel="owner_admin" id="owner_admin">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Organisation Admin / Owner</h2>
+          <span class="badge badge-primary">Full Governance</span>
+        </div>
+        <p>Complete end-to-end sequence from initial company &amp; branch setup through staff access governance, monthly compliance review, and annual financial year closing.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Board / Incorporation Documents / Practicing CA, CS &amp; Legal Advisors</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Maker (prepares records), Checker (approves independently), Teller (operates counter), Accountant (reconciles ledger)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never enable live production execution without signed external approvals, never share login credentials, and never attempt to self-approve a revision you personally submitted as Maker.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — One-Time Initial Setup (Phases 1 to 5)</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-0-0" id="pb-owner_admin-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Sidebar → Management → Company Setup → Company &amp; Branches (/nidhi/app/company)</div>
+            <div class="pb-step-action">Verify the Legal Company Profile, registered address, fiscal year start month (Apr–Mar), and timezone.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Company master profile matches your incorporation certificate.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/07-company-profile.png" data-orig="../screenshots/original/07-company-profile.png" data-annot="../screenshots/annotated/07-company-profile.png" data-zoomable data-title="Company &amp; Branches (Admin View)" data-caption="Super Admin view showing Legal Company Profile, Branch directory, and Governance &amp; Limits tabs. (Visible only to Admin/Owner under Company Setup.)" alt="Company &amp; Branches (Admin View)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-0-1" id="pb-owner_admin-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Sidebar → Management → Staff &amp; Authority (/nidhi/app/staff)</div>
+            <div class="pb-step-action">Click &quot;Create &amp; invite staff&quot; to provision separate named accounts for Maker, Checker, Teller, Accountant, Collection Agent, and Compliance Officer.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Every employee has their own login — never share passwords or assign Maker + Checker to the same user.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/16-p2-staff-invite.png" data-orig="../screenshots/original/16-p2-staff-invite.png" data-annot="../screenshots/annotated/16-p2-staff-invite.png" data-zoomable data-title="Create &amp; Invite Staff Modal" data-caption="Modal-first staff creation form capturing full name, username, mobile, optional email, and base operational role." alt="Create &amp; Invite Staff Modal" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-0-2" id="pb-owner_admin-0-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Staff &amp; Authority → Financial Authority Grants tab</div>
+            <div class="pb-step-action">Grant explicit branch-scoped Maker, Checker, Authorized Management (delegation ref), Branch Manager (INR approval limit), or Teller authorities with a clear appointment reason / order reference. Remember: System Admin manages grants only and never automatically bypasses financial or override approvals.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Active grants table lists every authorized user, branch scope, approval limit, and delegation reference.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/17-p2-authority-handover.png" data-orig="../screenshots/original/17-p2-authority-handover.png" data-annot="../screenshots/annotated/17-p2-authority-handover.png" data-zoomable data-title="Financial Authority Grants &amp; Handover" data-caption="Active Maker, Checker, and Teller authority grants with branch scope, documented appointment reason, and delegation/revoke actions." alt="Financial Authority Grants &amp; Handover" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-0-3" id="pb-owner_admin-0-3" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">4. Company Setup → Legal &amp; Statutory (Phase 1)</div>
+            <div class="pb-step-action">Oversee completion and independent Checker approval of Legal Identity, Statutory Applicability, Audited Financials &amp; NOF (20× deposit ceiling), and Rule 14 Reserve (10%).</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Phase 1 shows 4/4 Completed (100% — READY_FOR_NEXT_PHASE).</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/09-company-setup-phase1.png" data-orig="../screenshots/original/09-company-setup-phase1.png" data-annot="../screenshots/annotated/09-company-setup-phase1.png" data-zoomable data-title="Company Setup — Legal &amp; Statutory (Phase 1)" data-caption="Current Phase 1 hub showing Legal Identity, Statutory Info, Financials &amp; NOF, Rule 14 Reserve, Readiness, and Setup Summary progress ring." alt="Company Setup — Legal &amp; Statutory (Phase 1)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-0-4" id="pb-owner_admin-0-4" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">5. Company Setup → Operational Setup (Phase 2)</div>
+            <div class="pb-step-action">Confirm active Branch Register, Branch Approval Limits, House Bank Registry, COA &amp; Opening Balances, Financial Calendar, Teller Controls, and Membership &amp; Share Policy are all approved.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Phase 2 shows 3/3 Completed (100% — READY_FOR_NEXT_PHASE).</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/13-company-setup-phase2.png" data-orig="../screenshots/original/13-company-setup-phase2.png" data-annot="../screenshots/annotated/13-company-setup-phase2.png" data-zoomable data-title="Operational Infrastructure Setup (Phase 2)" data-caption="Current Operational Setup hub showing Branches &amp; Staff, Bank &amp; Accounting, Membership &amp; Shares, Task Review &amp; Handoff, and Setup Summary ring." alt="Operational Infrastructure Setup (Phase 2)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-0-5" id="pb-owner_admin-0-5" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">6. Company Setup → Financial Policies (Phase 3)</div>
+            <div class="pb-step-action">Verify Deposit Limits, Withholding Tax, Premature Closure (Rule 13(6)), and Customer Disclosure Templates are active.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Phase 3 shows 4/4 Completed (100% — READY_FOR_PHASE_4).</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/21-company-setup-phase3.png" data-orig="../screenshots/original/21-company-setup-phase3.png" data-annot="../screenshots/annotated/21-company-setup-phase3.png" data-zoomable data-title="Financial Policies &amp; Configuration (Phase 3)" data-caption="Current Phase 3 hub showing Deposit Policy &amp; Limits, Withholding Tax, Premature Closure &amp; Maturity, Customer Disclosures, and Setup Summary ring." alt="Financial Policies &amp; Configuration (Phase 3)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-0-6" id="pb-owner_admin-0-6" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">7. Company Setup → Products &amp; Lifecycle (Phase 4)</div>
+            <div class="pb-step-action">Ensure Savings, FD, RD, and Secured Lending scheme versions are approved and published.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Phase 4 shows FD/RD/SAVINGS/LENDING as SANDBOX_READY (or approved active versions).</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/22-company-setup-phase4.png" data-orig="../screenshots/original/22-company-setup-phase4.png" data-annot="../screenshots/annotated/22-company-setup-phase4.png" data-zoomable data-title="Products &amp; Account Lifecycle (Phase 4)" data-caption="Current Phase 4 readiness overview showing FD, RD, Savings, and Lending publication/origination/servicing gates." alt="Products &amp; Account Lifecycle (Phase 4)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-0-7" id="pb-owner_admin-0-7" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">8. Company Setup → Readiness &amp; Release (Phase 5)</div>
+            <div class="pb-step-action">Review all 13 operational readiness gates, open blockers, and external statutory prerequisites (CA/CS/Legal sign-offs, live provider setup) before any go-live decision.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Clear transparent record of ready vs pending external gates.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/25-company-setup-phase5.png" data-orig="../screenshots/original/25-company-setup-phase5.png" data-annot="../screenshots/annotated/25-company-setup-phase5.png" data-zoomable data-title="Operational Readiness &amp; Release Handoff (Phase 5)" data-caption="Current 13-gate readiness tracker with Evidence &amp; Parity, Blockers, Release Gate, UAT Tracker, and Audit &amp; Support tabs." alt="Operational Readiness &amp; Release Handoff (Phase 5)" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Daily Oversight</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-1-0" id="pb-owner_admin-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Sidebar → Main → Dashboard (/nidhi/app)</div>
+            <div class="pb-step-action">Sign in, confirm active branch and business date, and check summary KPIs and pending exception queues.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Immediate visibility into branch health and overdue alerts.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/getting-started/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/04-dashboard-superadmin.png" data-orig="../screenshots/original/04-dashboard-superadmin.png" data-annot="../screenshots/annotated/04-dashboard-superadmin.png" data-zoomable data-title="NidhiCore Workspace Dashboard" data-caption="Primary workspace layout showing sidebar navigation, branch/language/theme controls, and live summary KPIs." alt="NidhiCore Workspace Dashboard" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-1-1" id="pb-owner_admin-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Sidebar → Insights → Approvals &amp; Exceptions (/nidhi/app/approvals)</div>
+            <div class="pb-step-action">Check aging pending requests and ensure designated Checkers are clearing reviews on time.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> No member onboarding, deposit, loan, or day-end close is stuck unattended.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/54-approvals-checker.png" data-orig="../screenshots/original/54-approvals-checker.png" data-annot="../screenshots/annotated/54-approvals-checker.png" data-zoomable data-title="Approvals Queue (Checker Review View)" data-caption="Authorized Checker reviews pending items submitted by other users and records decisions." alt="Approvals Queue (Checker Review View)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-1-2" id="pb-owner_admin-1-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Staff &amp; Authority (/nidhi/app/staff)</div>
+            <div class="pb-step-action">Rotate or revoke authority grants immediately when staff change branches, go on leave, or exit.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Least-privilege access stays enforced with audit log entries.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/08-staff-directory.png" data-orig="../screenshots/original/08-staff-directory.png" data-annot="../screenshots/annotated/08-staff-directory.png" data-zoomable data-title="Staff &amp; Authority Directory (Admin View)" data-caption="View active staff accounts, assigned branches, policy reviewer badges, and administration tabs." alt="Staff &amp; Authority Directory (Admin View)" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 3 — Monthly &amp; Annual Governance</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-2-0" id="pb-owner_admin-2-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Sidebar → Insights → Compliance &amp; Reports (/nidhi/app/compliance)</div>
+            <div class="pb-step-action">Generate the as-of-date Company Compliance Snapshot (requires superadmin + active Checker authority) and verify NOF headroom and Rule 14 10% reserve surplus.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Documented regulatory snapshot ready for board/CA review.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/reports/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/55-compliance-governance.png" data-orig="../screenshots/original/55-compliance-governance.png" data-annot="../screenshots/annotated/55-compliance-governance.png" data-zoomable data-title="Compliance &amp; Governance Report" data-caption="Inspect as-of-date statutory snapshots, source library completeness, and audit logs." alt="Compliance &amp; Governance Report" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-2-1" id="pb-owner_admin-2-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Sidebar → Insights → Accounting &amp; Tally (/nidhi/app/accounting)</div>
+            <div class="pb-step-action">Verify Trial Balance (Total Debits = Total Credits), bank reconciliation status, and subledger alignment with Accountant.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Zero unexplained accounting variance.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/accounting/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/52-accounting-ledger.png" data-orig="../screenshots/original/52-accounting-ledger.png" data-annot="../screenshots/annotated/52-accounting-ledger.png" data-zoomable data-title="Accounting, Ledger &amp; Trial Balance" data-caption="Inspect Chart of Accounts, General Ledger, subledger totals, Trial Balance, and exports." alt="Accounting, Ledger &amp; Trial Balance" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-owner_admin-2-2" id="pb-owner_admin-2-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Annual Closing &amp; Access Review</div>
+            <div class="pb-step-action">Sign off physical vault/cash verification, review staff access annually, approve FY closing &amp; opening balance carry-forward with CA review.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Clean audit-ready close for the financial year.</div>
+            <div class="pb-step-meta">
+              <a href="../daily-operations/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="branch_manager" id="branch_manager">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Branch Manager</h2>
+          <span class="badge badge-primary">Branch Supervision</span>
+        </div>
+        <p>End-to-end daily, weekly, and monthly branch workflow covering morning checks, approvals, counter oversight, overdue loan monitoring, and day-end locking.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Organisation Admin (branch &amp; limits setup), Makers &amp; Collection Agents (submissions &amp; handovers)</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Tellers (approved opening/closing), Accountant (reconciled daybook), Compliance/Owner (escalations)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never force a cash count to match expected cash to hide a shortage/excess, and never approve collateral release while any loan balance remains open.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Daily Opening (9:00 AM)</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-branch_manager-0-0" id="pb-branch_manager-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Sign-In (/nidhi/login) → Dashboard (/nidhi/app)</div>
+            <div class="pb-step-action">Log in and confirm the top-bar Branch selector matches your assigned branch and Business Date is today.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> All screens and reports are scoped accurately to your branch.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/getting-started/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/04-dashboard-superadmin.png" data-orig="../screenshots/original/04-dashboard-superadmin.png" data-annot="../screenshots/annotated/04-dashboard-superadmin.png" data-zoomable data-title="NidhiCore Workspace Dashboard" data-caption="Primary workspace layout showing sidebar navigation, branch/language/theme controls, and live summary KPIs." alt="NidhiCore Workspace Dashboard" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-branch_manager-0-1" id="pb-branch_manager-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Teller &amp; Day-End (/nidhi/app/teller)</div>
+            <div class="pb-step-action">Verify the Teller opened the cash drawer session with physical cash matching the previous locked closing balance.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> No unauthorized carryover variance.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/46-teller-open-session-modal.png" data-orig="../screenshots/original/46-teller-open-session-modal.png" data-annot="../screenshots/annotated/46-teller-open-session-modal.png" data-zoomable data-title="Open Cash Drawer Session Modal" data-caption="Confirm business date and opening cash balance before starting counter transactions." alt="Open Cash Drawer Session Modal" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-branch_manager-0-2" id="pb-branch_manager-0-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Approvals &amp; Exceptions (/nidhi/app/approvals)</div>
+            <div class="pb-step-action">Review overnight/pending queues and prioritize KYC, FD/RD openings, loan sanctions, and cheque clearings.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Branch SLA stays on track.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/54-approvals-checker.png" data-orig="../screenshots/original/54-approvals-checker.png" data-annot="../screenshots/annotated/54-approvals-checker.png" data-zoomable data-title="Approvals Queue (Checker Review View)" data-caption="Authorized Checker reviews pending items submitted by other users and records decisions." alt="Approvals Queue (Checker Review View)" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Core Daily Operations</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-branch_manager-1-0" id="pb-branch_manager-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Members &amp; KYC (/nidhi/app/members)</div>
+            <div class="pb-step-action">Spot-check new member onboarding quality, duplicate-screening reviews, and uploaded KYC evidence.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Zero incomplete or duplicate member files.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/members/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/30a-member-checker-admission-part1.png" data-orig="../screenshots/original/30a-member-checker-admission-part1.png" data-annot="../screenshots/annotated/30a-member-checker-admission-part1.png" data-zoomable data-title="Member Admission Review — Lifecycle &amp; Checklist (Part 1 of 2)" data-caption="Top half: 8-stage onboarding lifecycle, eligibility checklist, and applicant summary." alt="Member Admission Review — Lifecycle &amp; Checklist (Part 1 of 2)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-branch_manager-1-1" id="pb-branch_manager-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Secured Lending (/nidhi/app/lending)</div>
+            <div class="pb-step-action">Review pending loan applications, appraised collateral LTV ratios, and dual-control custody verification before sanctioning.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Every disbursed loan stays safely within approved LTV limits.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collateral/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/43-collateral-custody.png" data-orig="../screenshots/original/43-collateral-custody.png" data-annot="../screenshots/annotated/43-collateral-custody.png" data-zoomable data-title="Collateral Custody Verification (Checker)" data-caption="Independent Checker confirms physical vault packet custody before loan disbursement." alt="Collateral Custody Verification (Checker)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-branch_manager-1-2" id="pb-branch_manager-1-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Collections &amp; Receipts (/nidhi/app/collections)</div>
+            <div class="pb-step-action">Monitor daily field collection progress and ensure every agent hands over collected cash/cheques before closing.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Agent receipts match teller drawer intake.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collections/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/44-collections-workspace.png" data-orig="../screenshots/original/44-collections-workspace.png" data-annot="../screenshots/annotated/44-collections-workspace.png" data-zoomable data-title="Collections Management Workspace" data-caption="Look up member dues, record cash/cheque/digital collections, and reconcile daily receipts." alt="Collections Management Workspace" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 3 — Day-End Closing &amp; Escalations</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-branch_manager-2-0" id="pb-branch_manager-2-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Teller &amp; Day-End (/nidhi/app/teller)</div>
+            <div class="pb-step-action">Independently verify Teller physical closing cash count and any documented shortage/excess before approving session close.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Day-end snapshot locked with distinct Maker/Checker attribution.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/51-teller-checker-close.png" data-orig="../screenshots/original/51-teller-checker-close.png" data-annot="../screenshots/annotated/51-teller-checker-close.png" data-zoomable data-title="Teller Day-End Session (Checker Review)" data-caption="Independent Checker reviews physical closing cash count and approves session lock." alt="Teller Day-End Session (Checker Review)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-branch_manager-2-1" id="pb-branch_manager-2-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Monthly Overdue &amp; Arrears Review</div>
+            <div class="pb-step-action">Review RD Arrears Ageing, overdue secured loans, required borrower notices, and initiate overdue disposal workflows only with documented notices + Checker approval.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Controlled recovery with full legal/audit trail.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collateral/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/42a-collateral-gold-intake-part1.png" data-orig="../screenshots/original/42a-collateral-gold-intake-part1.png" data-annot="../screenshots/annotated/42a-collateral-gold-intake-part1.png" data-zoomable data-title="Collateral &amp; Custody — Gold / Silver Intake (Part 1 of 2)" data-caption="Live top view: Secured Lending KPIs, active Collateral &amp; Custody tab, and Gold/Silver valuation form." alt="Collateral &amp; Custody — Gold / Silver Intake (Part 1 of 2)" loading="lazy" />
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="maker" id="maker">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Maker (Preparer)</h2>
+          <span class="badge badge-primary">Data Entry &amp; Preparation</span>
+        </div>
+        <p>Complete end-to-end preparation workflow: draft accurate records, attach evidence, run duplicate/eligibility checks, submit to Checker, and rework returned items.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Member/Customer documents, Branch Manager instructions, CA/Policy circulars</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Independent Checker (for review, approval, or return)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never ask a colleague to share Checker credentials, never click Submit twice on slow networks, and never fabricate document references or dates.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Start of Day &amp; Rework First</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-0-0" id="pb-maker-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Sign-In (/nidhi/login) → Approvals (/nidhi/app/approvals)</div>
+            <div class="pb-step-action">Check for any items marked RETURNED from yesterday with Checker feedback notes.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Returned items are corrected and resubmitted before starting new work.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/53-approvals-maker.png" data-orig="../screenshots/original/53-approvals-maker.png" data-annot="../screenshots/annotated/53-approvals-maker.png" data-zoomable data-title="Approvals Queue (Submitter View)" data-caption="Track pending, approved, and returned submissions with full Maker/Checker attribution." alt="Approvals Queue (Submitter View)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-0-1" id="pb-maker-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Company Setup (If onboarding company)</div>
+            <div class="pb-step-action">Complete Phase 1–5 setup drafts sequentially (Legal &amp; Statutory → Operational Setup → Financial Policies → Products &amp; Lifecycle → Readiness).</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> All setup tabs show green Approved/Completed before live member work.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/13-company-setup-phase2.png" data-orig="../screenshots/original/13-company-setup-phase2.png" data-annot="../screenshots/annotated/13-company-setup-phase2.png" data-zoomable data-title="Operational Infrastructure Setup (Phase 2)" data-caption="Current Operational Setup hub showing Branches &amp; Staff, Bank &amp; Accounting, Membership &amp; Shares, Task Review &amp; Handoff, and Setup Summary ring." alt="Operational Infrastructure Setup (Phase 2)" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Member, Share &amp; Deposit Preparation</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-1-0" id="pb-maker-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Members &amp; KYC (/nidhi/app/members)</div>
+            <div class="pb-step-action">Search first to rule out duplicates → fill Personal, Address, Contact, Bank &amp; Nominee details → upload clear ID/address proofs → run Duplicate Screening → click Submit for Checker Review.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Application enters Pending Approval queue with unique reference.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/members/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/27-member-onboarding-personal.png" data-orig="../screenshots/original/27-member-onboarding-personal.png" data-annot="../screenshots/annotated/27-member-onboarding-personal.png" data-zoomable data-title="Member Onboarding — Personal Information" data-caption="Step through structured wizard tabs capturing identity, address, contact, and nominee data." alt="Member Onboarding — Personal Information" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-1-1" id="pb-maker-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Shares &amp; Dividends (/nidhi/app/shares)</div>
+            <div class="pb-step-action">Initiate qualifying share purchase/allotment (whole shares only) for approved active members and submit.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Allotment awaits Checker sign-off &amp; certificate generation.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/share-capital/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/31-share-capital.png" data-orig="../screenshots/original/31-share-capital.png" data-annot="../screenshots/annotated/31-share-capital.png" data-zoomable data-title="Share Capital Management" data-caption="Manage share allocations, member holdings, certificates, transfers, and redemptions." alt="Share Capital Management" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-1-2" id="pb-maker-1-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Deposits &amp; Maturity (/nidhi/app/deposits)</div>
+            <div class="pb-step-action">Verify Member Eligibility → open Savings, FD, or RD wizard → confirm amount, tenure, payout frequency &amp; nominee → verify server-computed maturity quote → submit.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Account enters Submitted state awaiting Checker approval.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/fixed-deposits/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/36-fd-opening-wizard.png" data-orig="../screenshots/original/36-fd-opening-wizard.png" data-annot="../screenshots/annotated/36-fd-opening-wizard.png" data-zoomable data-title="Open Fixed Deposit Wizard" data-caption="Enter principal, tenure, payout frequency, and nominee to generate a maturity quote." alt="Open Fixed Deposit Wizard" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-1-3" id="pb-maker-1-3" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">4. Maturity / Premature Closure Request</div>
+            <div class="pb-step-action">Select account, review Rule 13(6) lock-in (&lt;3m blocked, 3–6m 0%, &gt;6m slab − 2%) and prior paid interest deduction, enter reason, and submit.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Closure quote routes to Checker before any payout.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/fixed-deposits/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/40-deposit-maturity-closure.png" data-orig="../screenshots/original/40-deposit-maturity-closure.png" data-annot="../screenshots/annotated/40-deposit-maturity-closure.png" data-zoomable data-title="Deposit Maturity &amp; Premature Closure" data-caption="Shows Rule 13(6) lock-in/penalty calculation, prior paid interest adjustment, and approval flow." alt="Deposit Maturity &amp; Premature Closure" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 3 — Secured Lending &amp; Collateral Preparation</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-2-0" id="pb-maker-2-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Secured Lending (/nidhi/app/lending) → Collateral &amp; Custody</div>
+            <div class="pb-step-action">Register Gold/Silver or Property collateral with accurate net weight/valuation and vault packet barcode.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Asset awaits independent Checker dual-custody verification.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collateral/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/42a-collateral-gold-intake-part1.png" data-orig="../screenshots/original/42a-collateral-gold-intake-part1.png" data-annot="../screenshots/annotated/42a-collateral-gold-intake-part1.png" data-zoomable data-title="Collateral &amp; Custody — Gold / Silver Intake (Part 1 of 2)" data-caption="Live top view: Secured Lending KPIs, active Collateral &amp; Custody tab, and Gold/Silver valuation form." alt="Collateral &amp; Custody — Gold / Silver Intake (Part 1 of 2)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-2-1" id="pb-maker-2-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Secured Lending → Loan Application &amp; Quote</div>
+            <div class="pb-step-action">Select eligible member &amp; approved scheme, link verified collateral, generate server LTV &amp; repayment schedule quote, and submit for sanction.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Loan moves to Pending Sanction review.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/loans/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/41-lending-workspace.png" data-orig="../screenshots/original/41-lending-workspace.png" data-annot="../screenshots/annotated/41-lending-workspace.png" data-zoomable data-title="Loans &amp; Secured Lending Workspace" data-caption="Manage loan schemes, quotations, applications, sanctions, disbursements, repayments, and closures." alt="Loans &amp; Secured Lending Workspace" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-2-2" id="pb-maker-2-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. After Loan Closure / Overdue Recovery</div>
+            <div class="pb-step-action">Submit Collateral Release once loan balance = ₹0.00 (or Overdue Disposal proposal with attached borrower notices).</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Queued for independent Checker approval.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collateral/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/42b-collateral-property-table-part2.png" data-orig="../screenshots/original/42b-collateral-property-table-part2.png" data-annot="../screenshots/annotated/42b-collateral-property-table-part2.png" data-zoomable data-title="Collateral &amp; Custody — Property &amp; Foreclosure (Part 2 of 2)" data-caption="Live bottom view: Property intake form, in-custody collateral register table, and Foreclosure Quote panel." alt="Collateral &amp; Custody — Property &amp; Foreclosure (Part 2 of 2)" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 4 — Safe Exception Handling</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-maker-3-0" id="pb-maker-3-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Corrections &amp; Pending Payments</div>
+            <div class="pb-step-action">For any error in a posted record, submit a Reversal Request with factual reason. If a submission times out, check Pending/History first before clicking Submit again.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Zero duplicate submissions or broken audit trails.</div>
+            <div class="pb-step-meta">
+              <a href="../troubleshooting/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="checker" id="checker">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Checker (Approver)</h2>
+          <span class="badge badge-primary">Independent Approval</span>
+        </div>
+        <p>Complete end-to-end independent verification workflow: inspect evidence and diffs, approve/return/reject accurately, verify dual custody, and lock day-end sessions.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Makers (submitted drafts &amp; requests), Tellers (day-end close requests)</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Active operations (unlocked accounts/loans/drawers), Accountant (posted GL entries), Audit Trail</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never rubber-stamp approvals without opening attached evidence, never write vague notes like &quot;ok&quot;, and never approve items you initiated yourself.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Review Queue Triage</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-checker-0-0" id="pb-checker-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Sign-In (/nidhi/login) → Approvals &amp; Exceptions (/nidhi/app/approvals)</div>
+            <div class="pb-step-action">Open the Pending queue, confirm your username differs from &quot;Requested By&quot; on every item, and prioritize time-sensitive customer items.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Segregation of duties confirmed before every review.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/54-approvals-checker.png" data-orig="../screenshots/original/54-approvals-checker.png" data-annot="../screenshots/annotated/54-approvals-checker.png" data-zoomable data-title="Approvals Queue (Checker Review View)" data-caption="Authorized Checker reviews pending items submitted by other users and records decisions." alt="Approvals Queue (Checker Review View)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-checker-0-1" id="pb-checker-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Setup Revisions (Phases 1–5)</div>
+            <div class="pb-step-action">Open pending Company Setup tabs (e.g., Legal Identity → Checker Identity Review &amp; Audit Bundle, Operational Setup → Task Review &amp; Handoff) to inspect baseline vs proposed diffs and attached PDFs.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Only verified, accurate revisions become Active/Effective.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/12-p1-checker-review.png" data-orig="../screenshots/original/12-p1-checker-review.png" data-annot="../screenshots/annotated/12-p1-checker-review.png" data-zoomable data-title="Phase 1 — Checker Identity Review &amp; Audit Bundle" data-caption="Independent Checker opens the Legal Identity modal to inspect the approved baseline vs proposed revision diff and audit bundle." alt="Phase 1 — Checker Identity Review &amp; Audit Bundle" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Evidence Verification &amp; Decisions</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-checker-1-0" id="pb-checker-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Members &amp; KYC → Review Applications</div>
+            <div class="pb-step-action">Inspect uploaded ID/address proofs, duplicate-screening outcome, age eligibility, and nominee proof. Write clear review notes (min 8 chars where required) and click Approve membership OR Return to Maker.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Member moves to Active (or Returned with exact fix notes).</div>
+            <div class="pb-step-meta">
+              <a href="../guides/members/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/30b-member-checker-admission-part2.png" data-orig="../screenshots/original/30b-member-checker-admission-part2.png" data-annot="../screenshots/annotated/30b-member-checker-admission-part2.png" data-zoomable data-title="Member Admission Review — Decision &amp; Activity (Part 2 of 2)" data-caption="Bottom half: review notes, Approve/Return buttons, nominee verification, and activity history." alt="Member Admission Review — Decision &amp; Activity (Part 2 of 2)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-checker-1-1" id="pb-checker-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Shares, FD, RD &amp; Closure Reviews</div>
+            <div class="pb-step-action">Confirm funds staged/received, NOF/scheme limits satisfied, Rule 13(6) closure math verified, and prior paid interest deducted accurately.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Certificates and ledger entries activate once upon approval.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/fixed-deposits/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/37-fd-submitted.png" data-orig="../screenshots/original/37-fd-submitted.png" data-annot="../screenshots/annotated/37-fd-submitted.png" data-zoomable data-title="Fixed Deposit Pending Approval" data-caption="Submitted FD awaits independent Checker verification before activation." alt="Fixed Deposit Pending Approval" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-checker-1-2" id="pb-checker-1-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Secured Lending → Dual Custody &amp; Sanction</div>
+            <div class="pb-step-action">Physically verify vault packet/barcode matching appraisal, approve custody lock, then verify LTV &amp; repayment quote before approving loan sanction.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Collateral locked under dual control; loan eligible for disbursement.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collateral/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/43-collateral-custody.png" data-orig="../screenshots/original/43-collateral-custody.png" data-annot="../screenshots/annotated/43-collateral-custody.png" data-zoomable data-title="Collateral Custody Verification (Checker)" data-caption="Independent Checker confirms physical vault packet custody before loan disbursement." alt="Collateral Custody Verification (Checker)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-checker-1-3" id="pb-checker-1-3" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">4. Cheque Clearing, Reversals &amp; Disposal</div>
+            <div class="pb-step-action">Verify actual bank statement realization before clearing a cheque. Verify mandatory borrower notices before approving overdue disposal. Verify counter-entry offsets before approving reversals.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Zero premature credits or undocumented disposals.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/cheques/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/50-cheques-cleared.png" data-orig="../screenshots/original/50-cheques-cleared.png" data-annot="../screenshots/annotated/50-cheques-cleared.png" data-zoomable data-title="Cheques Cleared &amp; Reconciled" data-caption="Completed cheque lifecycle showing cleared status and audit references." alt="Cheques Cleared &amp; Reconciled" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 3 — Day-End Session Lock &amp; Monthly Sign-Off</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-checker-2-0" id="pb-checker-2-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Teller &amp; Day-End (/nidhi/app/teller)</div>
+            <div class="pb-step-action">Check physical cash count vs expected cash, ensure any shortage/excess carries a factual explanation, and approve day-end session lock.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Locked Teller Daybook created for the business date.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/51-teller-checker-close.png" data-orig="../screenshots/original/51-teller-checker-close.png" data-annot="../screenshots/annotated/51-teller-checker-close.png" data-zoomable data-title="Teller Day-End Session (Checker Review)" data-caption="Independent Checker reviews physical closing cash count and approves session lock." alt="Teller Day-End Session (Checker Review)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-checker-2-1" id="pb-checker-2-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Monthly Compliance &amp; Reserve Review</div>
+            <div class="pb-step-action">Verify Rule 14 reserve schedule, NOF headroom, and bank reconciliations with Accountant/Compliance.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Clean monthly sign-off preserved in immutable audit history.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/reports/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/55-compliance-governance.png" data-orig="../screenshots/original/55-compliance-governance.png" data-annot="../screenshots/annotated/55-compliance-governance.png" data-zoomable data-title="Compliance &amp; Governance Report" data-caption="Inspect as-of-date statutory snapshots, source library completeness, and audit logs." alt="Compliance &amp; Governance Report" loading="lazy" />
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="teller" id="teller">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Teller / Cashier</h2>
+          <span class="badge badge-primary">Counter &amp; Cash Drawer</span>
+        </div>
+        <p>Complete daily counter SOP from opening physical cash count through deposits, withdrawals, cheque intake, agent handovers, and day-end closing submission.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Previous locked daybook float, Members (cash/cheques), Collection Agents (daily handover)</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Members (numbered receipts), Checker (day-end close verification), Accountant (Teller Daybook)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never count pending cheques as physical cash, never post a deposit twice if the printer jams (just reprint!), and never leave a logged-in drawer unattended.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Morning Cash Drawer Opening</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-teller-0-0" id="pb-teller-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Sign-In (/nidhi/login) → Teller &amp; Day-End (/nidhi/app/teller)</div>
+            <div class="pb-step-action">Confirm your pure Teller sidebar shows only counter modules (Governance/Setup/Staff are intentionally hidden). Confirm today’s Business Date.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Correct least-privilege workspace verified.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/45-teller-workspace.png" data-orig="../screenshots/original/45-teller-workspace.png" data-annot="../screenshots/annotated/45-teller-workspace.png" data-zoomable data-title="Teller Cash Drawer (Least-Privilege View)" data-caption="Pure Teller sidebar shows only counter operations — Governance, Setup, and Staff links are hidden." alt="Teller Cash Drawer (Least-Privilege View)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-teller-0-1" id="pb-teller-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Teller Cash Session → Open teller session</div>
+            <div class="pb-step-action">Count physical cash notes and coins in the drawer, confirm it matches Opening Balance, and open today’s session.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Session status turns OPEN for counter transactions.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/46-teller-open-session-modal.png" data-orig="../screenshots/original/46-teller-open-session-modal.png" data-annot="../screenshots/annotated/46-teller-open-session-modal.png" data-zoomable data-title="Open Cash Drawer Session Modal" data-caption="Confirm business date and opening cash balance before starting counter transactions." alt="Open Cash Drawer Session Modal" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Counter Transactions (During the Day)</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-teller-1-0" id="pb-teller-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Deposits &amp; Maturity / Savings Counter</div>
+            <div class="pb-step-action">Post verified member cash deposits and balance-checked withdrawals (never below minimum balance). Always print/issue a numbered receipt.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Savings ledger and expected drawer cash update immediately.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/savings/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/33b-savings-open-modal-part2.png" data-orig="../screenshots/original/33b-savings-open-modal-part2.png" data-annot="../screenshots/annotated/33b-savings-open-modal-part2.png" data-zoomable data-title="Open Savings Account Modal (Part 2 of 2)" data-caption="Modal dialog to select an eligible member, assign account number, and post opening deposit." alt="Open Savings Account Modal (Part 2 of 2)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-teller-1-1" id="pb-teller-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Teller → Cheque Register → Receive Cheque</div>
+            <div class="pb-step-action">Log incoming cheque number, bank, date, drawer, amount, and target account. Confirm it saves as PENDING (do NOT add to physical cash or member balance yet).</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Cheque tracked safely until bank clearing confirmation.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/cheques/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/49-receive-cheque-modal.png" data-orig="../screenshots/original/49-receive-cheque-modal.png" data-annot="../screenshots/annotated/49-receive-cheque-modal.png" data-zoomable data-title="Receive Cheque / Payment Modal" data-caption="Log cheque number, bank, date, drawer, and amount cleanly inside a centered modal dialog." alt="Receive Cheque / Payment Modal" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-teller-1-2" id="pb-teller-1-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Teller → Teller Cash Movements</div>
+            <div class="pb-step-action">Log every Vault-to-Drawer or Drawer-to-Vault transfer and receive daily cash handovers from Collection Agents with clear narration.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Running Expected Cash balance stays exact all day.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/47-teller-movements.png" data-orig="../screenshots/original/47-teller-movements.png" data-annot="../screenshots/annotated/47-teller-movements.png" data-zoomable data-title="Teller Counter Movements" data-caption="Chronological list of receipts, withdrawals, vault transfers, and running drawer balance." alt="Teller Counter Movements" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 3 — Day-End Counting &amp; Closing</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-teller-2-0" id="pb-teller-2-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Teller Cash Session → Denomination Count &amp; Day-End Preview</div>
+            <div class="pb-step-action">Count every physical denomination (₹2000 → ₹1), enter exact quantities, and click Preview day close to compare physical vs expected cash.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Exact variance (₹0.00 or short/excess) displayed transparently.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/51-teller-checker-close.png" data-orig="../screenshots/original/51-teller-checker-close.png" data-annot="../screenshots/annotated/51-teller-checker-close.png" data-zoomable data-title="Teller Day-End Session (Checker Review)" data-caption="Independent Checker reviews physical closing cash count and approves session lock." alt="Teller Day-End Session (Checker Review)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-teller-2-1" id="pb-teller-2-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Record Variance &amp; Submit Close</div>
+            <div class="pb-step-action">If physical ≠ expected cash, enter a factual explanation — NEVER alter counts to force ₹0.00. Submit close to an independent Checker.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Session locked after Checker approval; reprint Daybook for records.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/51-teller-checker-close.png" data-orig="../screenshots/original/51-teller-checker-close.png" data-annot="../screenshots/annotated/51-teller-checker-close.png" data-zoomable data-title="Teller Day-End Session (Checker Review)" data-caption="Independent Checker reviews physical closing cash count and approves session lock." alt="Teller Day-End Session (Checker Review)" loading="lazy" />
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="accountant" id="accountant">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Accountant</h2>
+          <span class="badge badge-primary">Books &amp; Reconciliation</span>
+        </div>
+        <p>End-to-end accounting cycle covering Chart of Accounts &amp; opening balances, daily ledger verification, bank matching, cheque clearing checks, reversals, accruals, and exports.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Automated entries from Deposits/Shares/Loans/Collections/Teller, House Bank statements</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Checker (manual journal &amp; reversal approvals), Owner/CA/Auditor (Trial Balance &amp; exports)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never delete or directly edit posted journal entries, never mix two branches in a single-branch comparison, and never treat unverified sandbox exports as live statutory filings.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Foundation Setup (One-Time / As Changed)</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-accountant-0-0" id="pb-accountant-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Company Setup → Operational Setup → Bank &amp; Accounting</div>
+            <div class="pb-step-action">Verify House Bank Registry, COA Role Mappings, Opening Balances (Dr = Cr), and active Fiscal Calendar Periods.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Balanced opening trial balance ready for live postings.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/18-p2-bank-reconciliation.png" data-orig="../screenshots/original/18-p2-bank-reconciliation.png" data-annot="../screenshots/annotated/18-p2-bank-reconciliation.png" data-zoomable data-title="Operational Setup — Bank &amp; Accounting Registry" data-caption="House bank accounts, COA &amp; Opening Balances, Calendar &amp; Periods, Statements &amp; Matching, Teller &amp; Vault, and Verification &amp; Close tabs." alt="Operational Setup — Bank &amp; Accounting Registry" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-accountant-0-1" id="pb-accountant-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Company Setup → Legal &amp; Statutory → Financials &amp; NOF</div>
+            <div class="pb-step-action">Support Maker/CA with audited equity, free reserves, accumulated losses, and intangible deductions for server NOF calculation.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Accurate 20× deposit ceiling and Rule 14 reserve baseline.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/11-p1-financials-nof.png" data-orig="../screenshots/original/11-p1-financials-nof.png" data-annot="../screenshots/annotated/11-p1-financials-nof.png" data-zoomable data-title="Phase 1 — Financials &amp; Server NOF Builder" data-caption="Current Audited Financials &amp; Server NOF Builder modal displaying equity, reserves, deductions, and period dates." alt="Phase 1 — Financials &amp; Server NOF Builder" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Daily Accounting Verification</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-accountant-1-0" id="pb-accountant-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Accounting &amp; Tally (/nidhi/app/accounting)</div>
+            <div class="pb-step-action">Select active branch and business date, verify Total Debits equal Total Credits in Trial Balance, and inspect daily Cash Book / Bank Book totals.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Zero unbalanced entries across the day’s activity.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/accounting/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/52-accounting-ledger.png" data-orig="../screenshots/original/52-accounting-ledger.png" data-annot="../screenshots/annotated/52-accounting-ledger.png" data-zoomable data-title="Accounting, Ledger &amp; Trial Balance" data-caption="Inspect Chart of Accounts, General Ledger, subledger totals, Trial Balance, and exports." alt="Accounting, Ledger &amp; Trial Balance" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-accountant-1-1" id="pb-accountant-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Teller → Cheque Register &amp; Bank Matching</div>
+            <div class="pb-step-action">Match bank statement realization credits against pending cheques before routing cleared status for Checker approval.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> No premature or double-credited cheque entries.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/cheques/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/48-cheques-register.png" data-orig="../screenshots/original/48-cheques-register.png" data-annot="../screenshots/annotated/48-cheques-register.png" data-zoomable data-title="Cheque Register (Pending &amp; Cleared)" data-caption="Track received cheques; member balances update strictly after clearing confirmation." alt="Cheque Register (Pending &amp; Cleared)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-accountant-1-2" id="pb-accountant-1-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Error Correction via Reversal</div>
+            <div class="pb-step-action">When a wrong posted entry is discovered, prepare a balanced offsetting Reversal Request (preserving original history), obtain Checker approval, then repost correctly.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Net effect exact; full audit trail intact.</div>
+            <div class="pb-step-meta">
+              <a href="../financial-examples/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section><section class="guide-section"><h2>Stage 3 — Monthly &amp; Annual Close</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-accountant-2-0" id="pb-accountant-2-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Monthly Accruals &amp; Subledger Reconciliation</div>
+            <div class="pb-step-action">Verify Savings/FD/RD/Loan interest accruals, reconcile Member/Share/Deposit/Loan subledgers against GL control accounts, and resolve unmatched bank lines.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Zero unexplained subledger or bank variance.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/reports/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/55-compliance-governance.png" data-orig="../screenshots/original/55-compliance-governance.png" data-annot="../screenshots/annotated/55-compliance-governance.png" data-zoomable data-title="Compliance &amp; Governance Report" data-caption="Inspect as-of-date statutory snapshots, source library completeness, and audit logs." alt="Compliance &amp; Governance Report" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-accountant-2-1" id="pb-accountant-2-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Accounting Exports &amp; Tally Review</div>
+            <div class="pb-step-action">Export verified ledgers/registers for CA audit and external Tally import (note: direct live Tally API sync is not active in sandbox; always verify exported totals before importing).</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Clean audit-ready monthly and annual financial packs.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/integrations/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/56-sandbox-studio.png" data-orig="../screenshots/original/56-sandbox-studio.png" data-annot="../screenshots/annotated/56-sandbox-studio.png" data-zoomable data-title="Financial Practice Sandbox" data-caption="Isolated simulation engine for safe training — production financial execution is always OFF." alt="Financial Practice Sandbox" loading="lazy" />
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="collection_agent" id="collection_agent">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Collection Agent</h2>
+          <span class="badge badge-primary">Field &amp; Counter Collections</span>
+        </div>
+        <p>Step-by-step daily route workflow: check assigned dues, collect cash/cheque/digital instalments without duplicate posting, issue receipts, and hand over cleanly.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Branch Manager (assigned route/members), Borrowers &amp; RD members (payments)</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Teller (daily cash &amp; physical cheque handover), Members (numbered receipts)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never retry a timed-out or pending digital payment before verifying receipt history, never keep cash overnight, and never collect against an unrecorded account.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Start of Shift</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-collection_agent-0-0" id="pb-collection_agent-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Sign-In (/nidhi/login) → Collections &amp; Receipts (/nidhi/app/collections)</div>
+            <div class="pb-step-action">Verify your assigned branch and business date, then review today’s due loan repayments and RD instalments.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Clear route plan before contacting members.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collections/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/44-collections-workspace.png" data-orig="../screenshots/original/44-collections-workspace.png" data-annot="../screenshots/annotated/44-collections-workspace.png" data-zoomable data-title="Collections Management Workspace" data-caption="Look up member dues, record cash/cheque/digital collections, and reconcile daily receipts." alt="Collections Management Workspace" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Collecting Payments Safely</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-collection_agent-1-0" id="pb-collection_agent-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Collections → Member / Account Lookup</div>
+            <div class="pb-step-action">Search member by name, phone, or loan/RD code to confirm exact overdue penalties, interest, and principal due.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Accurate collection amount confirmed with the member.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/loans/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/41-lending-workspace.png" data-orig="../screenshots/original/41-lending-workspace.png" data-annot="../screenshots/annotated/41-lending-workspace.png" data-zoomable data-title="Loans &amp; Secured Lending Workspace" data-caption="Manage loan schemes, quotations, applications, sanctions, disbursements, repayments, and closures." alt="Loans &amp; Secured Lending Workspace" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-collection_agent-1-1" id="pb-collection_agent-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Post Collection (Cash / Cheque / Digital)</div>
+            <div class="pb-step-action">Enter exact amount received (partial applies Fees/Penalties → Interest → Principal), select mode, add unique reference for cheque/digital, and click Submit ONCE.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Single unique receipt number generated (check history if slow — never double-click!).</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collections/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/49-receive-cheque-modal.png" data-orig="../screenshots/original/49-receive-cheque-modal.png" data-annot="../screenshots/annotated/49-receive-cheque-modal.png" data-zoomable data-title="Receive Cheque / Payment Modal" data-caption="Log cheque number, bank, date, drawer, and amount cleanly inside a centered modal dialog." alt="Receive Cheque / Payment Modal" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-collection_agent-1-2" id="pb-collection_agent-1-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Print / Share Receipt</div>
+            <div class="pb-step-action">Provide the numbered receipt (DEMO watermark in sandbox). If printing fails, reprint from history — never re-post.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Member receives accurate proof of payment.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collections/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section><section class="guide-section"><h2>Stage 3 — End-of-Shift Handover</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-collection_agent-2-0" id="pb-collection_agent-2-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Teller Counter Handover</div>
+            <div class="pb-step-action">Hand over all physical cash and received cheques to the Teller, verify total collected matches your receipt summary, and obtain acknowledgement.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Zero unhanded-over cash remaining overnight.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/teller/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/47-teller-movements.png" data-orig="../screenshots/original/47-teller-movements.png" data-annot="../screenshots/annotated/47-teller-movements.png" data-zoomable data-title="Teller Counter Movements" data-caption="Chronological list of receipts, withdrawals, vault transfers, and running drawer balance." alt="Teller Counter Movements" loading="lazy" />
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="compliance_officer" id="compliance_officer">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Compliance Officer</h2>
+          <span class="badge badge-primary">Statutory &amp; Risk Oversight</span>
+        </div>
+        <p>End-to-end regulatory governance cycle: maintain statutory source library, monitor NOF &amp; Rule 14 reserves, audit KYC/duplicate screening, and inspect overdue disposal compliance.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>MCA/RBI/Official statutory circulars, Makers &amp; Branch Managers (submissions)</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Board / Organisation Owner (breach escalations), Practicing CA/CS/Legal Advisors</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never treat synthetic demo approvals as real statutory certifications, and never allow missing notice evidence during overdue disposal.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Baseline Regulatory Review</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-compliance_officer-0-0" id="pb-compliance_officer-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Company Setup → Legal &amp; Statutory (Phase 1)</div>
+            <div class="pb-step-action">Verify legal entity profile, incorporation cohort applicability, archived statutory source completeness, NOF formula inputs, and Rule 14 (10%) reserve status.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Complete auditable statutory baseline.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/09-company-setup-phase1.png" data-orig="../screenshots/original/09-company-setup-phase1.png" data-annot="../screenshots/annotated/09-company-setup-phase1.png" data-zoomable data-title="Company Setup — Legal &amp; Statutory (Phase 1)" data-caption="Current Phase 1 hub showing Legal Identity, Statutory Info, Financials &amp; NOF, Rule 14 Reserve, Readiness, and Setup Summary progress ring." alt="Company Setup — Legal &amp; Statutory (Phase 1)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-compliance_officer-0-1" id="pb-compliance_officer-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Company Setup → Financial Policies (Phase 3)</div>
+            <div class="pb-step-action">Confirm deposit limits, TDS rules, Rule 13(6) premature closure slabs, and customer disclosure templates match approved policies.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Policy enforcement active before customer origination.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/21-company-setup-phase3.png" data-orig="../screenshots/original/21-company-setup-phase3.png" data-annot="../screenshots/annotated/21-company-setup-phase3.png" data-zoomable data-title="Financial Policies &amp; Configuration (Phase 3)" data-caption="Current Phase 3 hub showing Deposit Policy &amp; Limits, Withholding Tax, Premature Closure &amp; Maturity, Customer Disclosures, and Setup Summary ring." alt="Financial Policies &amp; Configuration (Phase 3)" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Ongoing Compliance Monitoring</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-compliance_officer-1-0" id="pb-compliance_officer-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Members &amp; KYC → Exceptions &amp; Duplicates</div>
+            <div class="pb-step-action">Review KYC attachment quality, duplicate-screening overrides, and nominee verification completeness.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Every active member meets admission criteria.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/members/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/28-member-kyc-document.png" data-orig="../screenshots/original/28-member-kyc-document.png" data-annot="../screenshots/annotated/28-member-kyc-document.png" data-zoomable data-title="Member Onboarding — KYC Document Attachment" data-caption="Upload and verify mandatory ID and address proofs linked to the member application." alt="Member Onboarding — KYC Document Attachment" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-compliance_officer-1-1" id="pb-compliance_officer-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Secured Lending → Disposal Compliance</div>
+            <div class="pb-step-action">Verify mandatory borrower notices and independent Checker approvals exist before any overdue collateral disposal.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Full legal protection on recovery cases.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/collateral/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/43-collateral-custody.png" data-orig="../screenshots/original/43-collateral-custody.png" data-annot="../screenshots/annotated/43-collateral-custody.png" data-zoomable data-title="Collateral Custody Verification (Checker)" data-caption="Independent Checker confirms physical vault packet custody before loan disbursement." alt="Collateral Custody Verification (Checker)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-compliance_officer-1-2" id="pb-compliance_officer-1-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Compliance &amp; Reports (/nidhi/app/compliance)</div>
+            <div class="pb-step-action">Review monthly as-of-date snapshots, Rule 14 surplus/shortfall, NOF 20× headroom, and exception/audit trail logs.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Exceptions escalated immediately to Board / Owner.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/reports/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/55-compliance-governance.png" data-orig="../screenshots/original/55-compliance-governance.png" data-annot="../screenshots/annotated/55-compliance-governance.png" data-zoomable data-title="Compliance &amp; Governance Report" data-caption="Inspect as-of-date statutory snapshots, source library completeness, and audit logs." alt="Compliance &amp; Governance Report" loading="lazy" />
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="auditor" id="auditor">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Auditor</h2>
+          <span class="badge badge-primary">Read-Only Independent Audit</span>
+        </div>
+        <p>Structured audit verification path across segregation of duties, double-entry ledgers, subledger reconciliation, reversals, and statutory snapshots.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Completed operational &amp; financial records across all branches</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Board / Organisation Owner (formal audit observations)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Maintain strict read-only independence — never request mutating permissions.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Access &amp; Control Sampling</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-auditor-0-0" id="pb-auditor-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Staff &amp; Authority / Approvals History</div>
+            <div class="pb-step-action">Verify no user holds overlapping Maker + Checker approval rights on the same item; inspect approval timestamps and review notes.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Four-eyes control verified independently.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/54-approvals-checker.png" data-orig="../screenshots/original/54-approvals-checker.png" data-annot="../screenshots/annotated/54-approvals-checker.png" data-zoomable data-title="Approvals Queue (Checker Review View)" data-caption="Authorized Checker reviews pending items submitted by other users and records decisions." alt="Approvals Queue (Checker Review View)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-auditor-0-1" id="pb-auditor-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Company Setup → Readiness &amp; Release (Phase 5)</div>
+            <div class="pb-step-action">Inspect 13-gate readiness tracker, immutable revision history, and evidence provenance.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Complete traceability across setup changes.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/25-company-setup-phase5.png" data-orig="../screenshots/original/25-company-setup-phase5.png" data-annot="../screenshots/annotated/25-company-setup-phase5.png" data-zoomable data-title="Operational Readiness &amp; Release Handoff (Phase 5)" data-caption="Current 13-gate readiness tracker with Evidence &amp; Parity, Blockers, Release Gate, UAT Tracker, and Audit &amp; Support tabs." alt="Operational Readiness &amp; Release Handoff (Phase 5)" loading="lazy" />
+        </div></section><section class="guide-section"><h2>Stage 2 — Financial &amp; Subledger Audit</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-auditor-1-0" id="pb-auditor-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Accounting &amp; Tally (/nidhi/app/accounting)</div>
+            <div class="pb-step-action">Verify Trial Balance (Dr = Cr), Member/Share/Deposit/Loan subledgers vs control accounts, bank reconciliation lines, and Teller Daybooks.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Zero unexplained variances or silent deletions.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/accounting/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/52-accounting-ledger.png" data-orig="../screenshots/original/52-accounting-ledger.png" data-annot="../screenshots/annotated/52-accounting-ledger.png" data-zoomable data-title="Accounting, Ledger &amp; Trial Balance" data-caption="Inspect Chart of Accounts, General Ledger, subledger totals, Trial Balance, and exports." alt="Accounting, Ledger &amp; Trial Balance" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-auditor-1-1" id="pb-auditor-1-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Sample Transactions &amp; Reversals</div>
+            <div class="pb-step-action">Confirm posted errors retained their original entry alongside a Checker-approved offsetting reversal, and cleared cheques posted exactly once.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Audit trail integrity confirmed.</div>
+            <div class="pb-step-meta">
+              <a href="../financial-examples/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="member" id="member">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Member / Customer</h2>
+          <span class="badge badge-primary">Self-Service Portal</span>
+        </div>
+        <p>Simple step-by-step guide for registered active members using the separate Member Self-Service Portal.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Home branch (approved membership &amp; portal access details)</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Home branch staff (for any profile update, closure, or discrepancy query)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never share your login password or OTP, and never pay twice if a digital payment shows Pending — ask your branch to verify status first.</div>
+      </div>
+      <section class="guide-section"><h2>Using the Member Self-Service Portal</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-member-0-0" id="pb-member-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Open /nidhi/member/login (NOT /nidhi/login)</div>
+            <div class="pb-step-action">Sign in with your registered member credentials provided by your branch.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Secure access strictly to your own accounts.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/members/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/02-member-portal-login.png" data-orig="../screenshots/original/02-member-portal-login.png" data-annot="../screenshots/annotated/02-member-portal-login.png" data-zoomable data-title="Member Self-Service Portal Login" data-caption="Fresh capture: Separate login portal exclusively for registered active members." alt="Member Self-Service Portal Login" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-member-0-1" id="pb-member-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Review Balances, Schedules &amp; Receipts (/nidhi/member)</div>
+            <div class="pb-step-action">Check your personal Savings, FD, RD, Share holdings, Loan repayment schedule, and payment receipts.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Clear view of upcoming dues and completed payments.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/members/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/57-member-portal-mobile.png" data-orig="../screenshots/original/57-member-portal-mobile.png" data-annot="../screenshots/annotated/57-member-portal-mobile.png" data-zoomable data-title="Member Self-Service Statement (Mobile)" data-caption="Registered members view only their own account statements and receipts safely." alt="Member Self-Service Statement (Mobile)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-member-0-2" id="pb-member-0-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Request Changes or Report Issues</div>
+            <div class="pb-step-action">Contact your home branch for nominee updates, address changes, deposit closures, or payment receipt questions.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Verified through Maker-Checker controls at the branch.</div>
+            <div class="pb-step-meta">
+              <a href="../faq/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="readonly" id="readonly">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Read-Only Viewer</h2>
+          <span class="badge badge-primary">Observation &amp; Demo Review</span>
+        </div>
+        <p>Safe guided tour sequence for executives, board members, and prospective clients reviewing NidhiCore without making changes.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Organisation Admin (read-only viewer account)</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Admin (to request a named operational role if live work is needed)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Mutating actions are intentionally blocked server-side for Read-Only Viewer accounts.</div>
+      </div>
+      <section class="guide-section"><h2>Guided Observation Walkthrough</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-readonly-0-0" id="pb-readonly-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Dashboard (/nidhi/app)</div>
+            <div class="pb-step-action">Inspect live KPIs, active branch/business date, and multi-language switcher (6 languages).</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> High-level grasp of workspace layout.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/getting-started/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/04-dashboard-superadmin.png" data-orig="../screenshots/original/04-dashboard-superadmin.png" data-annot="../screenshots/annotated/04-dashboard-superadmin.png" data-zoomable data-title="NidhiCore Workspace Dashboard" data-caption="Primary workspace layout showing sidebar navigation, branch/language/theme controls, and live summary KPIs." alt="NidhiCore Workspace Dashboard" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-readonly-0-1" id="pb-readonly-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Company Setup (Phases 1–5)</div>
+            <div class="pb-step-action">Click through Legal &amp; Statutory, Operational Setup, Financial Policies, Products &amp; Lifecycle, and Readiness &amp; Release in read-only mode.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Full picture of governance and compliance controls.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/13-company-setup-phase2.png" data-orig="../screenshots/original/13-company-setup-phase2.png" data-annot="../screenshots/annotated/13-company-setup-phase2.png" data-zoomable data-title="Operational Infrastructure Setup (Phase 2)" data-caption="Current Operational Setup hub showing Branches &amp; Staff, Bank &amp; Accounting, Membership &amp; Shares, Task Review &amp; Handoff, and Setup Summary ring." alt="Operational Infrastructure Setup (Phase 2)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-readonly-0-2" id="pb-readonly-0-2" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">3. Operations &amp; Reports</div>
+            <div class="pb-step-action">Browse Members, Deposits, Lending, Collections, Teller, Accounting, Approvals, and Compliance dashboards.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Complete end-to-end review with zero risk of altering records.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/reports/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/52-accounting-ledger.png" data-orig="../screenshots/original/52-accounting-ledger.png" data-annot="../screenshots/annotated/52-accounting-ledger.png" data-zoomable data-title="Accounting, Ledger &amp; Trial Balance" data-caption="Inspect Chart of Accounts, General Ledger, subledger totals, Trial Balance, and exports." alt="Accounting, Ledger &amp; Trial Balance" loading="lazy" />
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="management_authority" id="management_authority">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Authorized Management (MD / Board Delegate)</h2>
+          <span class="badge badge-primary">Company Authority &amp; Operational Limits</span>
+        </div>
+        <p>Propose operational approval limits and company policies, record Board-delegated authority approvals on statutory overrides after professional review, and revoke superseded policies when needed.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Board of Directors (written resolutions &amp; delegation orders), Makers &amp; CA/CS/Legal reviewers</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Independent Checker (final verification &amp; activation)</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never attempt to act as the final Checker on an override you approved, never approve an override missing required professional reviews, and never treat internal approval as statutory legality.</div>
+      </div>
+      <section class="guide-section"><h2>Stage 1 — Operational Policies &amp; Limits</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-management_authority-0-0" id="pb-management_authority-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Compliance → Operational Policies (/nidhi/app/compliance?tab=operationalPolicies)</div>
+            <div class="pb-step-action">Propose versioned Operational Approval Limits (Branch Manager closure/foreclosure ceilings, Checker routine limit, escalation threshold), Maturity Closure Policy, or Loan Prepayment &amp; Foreclosure Policy with Board/delegation reference.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Policy enters SUBMITTED state for independent Checker approval.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section><section class="guide-section"><h2>Stage 2 — Statutory Override Authority Approval</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-management_authority-1-0" id="pb-management_authority-1-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Compliance → Statutory Overrides (/nidhi/app/compliance?tab=statutoryOverrides)</div>
+            <div class="pb-step-action">Open an override in COMPANY_AUTHORITY_APPROVAL stage after required CA/CS/Legal reviews are complete. Enter the Board Resolution Ref or Delegated Authority Ref plus 64-character SHA-256 evidence hash and approve.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Override advances to AUTHORIZED_CHECKER_APPROVAL (still requires separate Checker sign-off).</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="ca_reviewer" id="ca_reviewer">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Chartered Accountant (CA)</h2>
+          <span class="badge badge-primary">Financial &amp; Tax Review</span>
+        </div>
+        <p>Review audited NOF inputs, TDS/taxation impact, deposit rate ceilings, loan exposure, and financially significant statutory override requests without approving routine daily transactions.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Makers &amp; Compliance Officer (financial configurations and override requests)</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Authorized Management &amp; Independent Checker</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>CA review never independently activates a statutory override or confers legal authority for a statutory deviation.</div>
+      </div>
+      <section class="guide-section"><h2>Reviewing Financial &amp; Override Requests</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-ca_reviewer-0-0" id="pb-ca_reviewer-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Company Setup → Phase 1 Financials (P1-S08)</div>
+            <div class="pb-step-action">Inspect audited NOF figures, 20× deposit ceiling headroom, and Rule 14 reserve calculations (read-only unless designated for review).</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Verified financial baseline before product origination.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/administration/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/09-company-setup-phase1.png" data-orig="../screenshots/original/09-company-setup-phase1.png" data-annot="../screenshots/annotated/09-company-setup-phase1.png" data-zoomable data-title="Company Setup — Legal &amp; Statutory (Phase 1)" data-caption="Current Phase 1 hub showing Legal Identity, Statutory Info, Financials &amp; NOF, Rule 14 Reserve, Readiness, and Setup Summary progress ring." alt="Company Setup — Legal &amp; Statutory (Phase 1)" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-ca_reviewer-0-1" id="pb-ca_reviewer-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Compliance → Statutory Overrides (/nidhi/app/compliance?tab=statutoryOverrides)</div>
+            <div class="pb-step-action">Open overrides awaiting CA review (Statutory Interest Eligibility, Deposit Interest Rate, Audited NOF, Deposit-to-NOF Ratio, Loan Exposure, Tax/TDS). Click Record Professional Review, enter registration number, decision, opinion on legality, notes, and evidence hash.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> CA review slot completes with immutable audit entry.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="cs_reviewer" id="cs_reviewer">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Company Secretary (CS)</h2>
+          <span class="badge badge-primary">Statutory &amp; Board Compliance Review</span>
+        </div>
+        <p>Verify statutory source documents, Nidhi Rules applicability, Board resolution/delegation evidence, and CS-scoped statutory override requests.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Makers, Board Resolutions, Official Gazette Notifications</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Authorized Management &amp; Independent Checker</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never mark an unsupported internal company exception as legally compliant.</div>
+      </div>
+      <section class="guide-section"><h2>Statutory Verification &amp; Override Reviews</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-cs_reviewer-0-0" id="pb-cs_reviewer-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Compliance → Regulatory Library (/nidhi/app/compliance?tab=regulatoryLibrary)</div>
+            <div class="pb-step-action">Inspect archived official statutory PDFs, verify SHA-256 digests, and review statutory applicability.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Authentic legal basis documented before company policies rely on it.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              <span style="color:var(--text-muted)">Click thumbnail to zoom</span>
+            </div>
+          </div>
+          <img class="pb-thumb" src="../screenshots/annotated/55-compliance-governance.png" data-orig="../screenshots/original/55-compliance-governance.png" data-annot="../screenshots/annotated/55-compliance-governance.png" data-zoomable data-title="Compliance &amp; Governance Report" data-caption="Inspect as-of-date statutory snapshots, source library completeness, and audit logs." alt="Compliance &amp; Governance Report" loading="lazy" />
+        </div>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-cs_reviewer-0-1" id="pb-cs_reviewer-0-1" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">2. Compliance → Statutory Overrides (/nidhi/app/compliance?tab=statutoryOverrides)</div>
+            <div class="pb-step-action">Record CS/Compliance review for premature closure, rate restrictions, deposit-to-NOF, loan exposure, or regulatory interpretation overrides. Flag non-compliant internal exceptions clearly.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Compliance assessment recorded separately from workflow approval.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section>
+    </div>
+    <div class="pb-panel" data-pb-panel="legal_reviewer" id="legal_reviewer">
+      <div class="guide-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin:0;border:none;padding:0;">Legal Reviewer</h2>
+          <span class="badge badge-primary">Legal Interpretation &amp; Disputes</span>
+        </div>
+        <p>Review statutory interpretation disputes, legally sensitive exceptions, contractual obligations, and exceptional death claim settlements.</p>
+        <div class="pb-handoff">
+          <div class="callout callout-info" style="margin:0;"><span class="callout-title">Receives Work From</span>Makers, CS/Compliance Officer, Disputed Claim Cases</div>
+          <div class="callout callout-success" style="margin:0;"><span class="callout-title">Hands Off Work To</span>Authorized Management &amp; Independent Checker</div>
+        </div>
+        <div class="callout callout-danger" style="margin:0;"><span class="callout-title">Important — Do NOT</span>Never activate overrides directly or bypass Authorized Management and Checker stages.</div>
+      </div>
+      <section class="guide-section"><h2>Legal Override &amp; Dispute Review</h2>
+        <div class="pb-step">
+          <input type="checkbox" data-pb-chk="pb-legal_reviewer-0-0" id="pb-legal_reviewer-0-0" aria-label="Mark step complete" />
+          <div class="pb-step-body">
+            <div class="pb-step-path">1. Compliance → Statutory Overrides (/nidhi/app/compliance?tab=statutoryOverrides)</div>
+            <div class="pb-step-action">Open overrides awaiting Legal review (Premature Closure, Statutory Interest Eligibility, Regulatory Interpretation, Exceptional Death Claim). Record Legal discipline review with opinion on legality, notes, and evidence reference.</div>
+            <div class="pb-step-outcome"><strong>Expected outcome:</strong> Legal opinion persisted in the override audit trail.</div>
+            <div class="pb-step-meta">
+              <a href="../guides/approvals/index.html">Open full guide →</a>
+              
+            </div>
+          </div>
+          
+        </div></section>
+    </div>
+    
+        
+      <section class="guide-section" id="v2-playbook-summary">
+        <div class="v2-upgrade-banner">
+          <div class="v2-upgrade-banner__head"><h2 class="v2-upgrade-banner__title">v1.2.0 Quick V2 Playbook Checklist (FD · RD · Loan V2)</h2><span class="v2-pill v2-pill-ok">Updated 2026-12-28</span></div>
+          <ul>
+            <li><strong>Maker:</strong> Submit FD/RD/Loan envelopes at <code>/company-policies</code> → build/clone V2 schemes (<code>previewInternalFd</code> / <code>LoanSchemeV2Modal</code>) → upload encrypted collateral PDFs → use single <code>LoanV2SanctionModal</code> (no legacy quote form) → submit two-stage closure quotes.</li>
+            <li><strong>CS / Legal &amp; CA Reviewers:</strong> Certify applicability (<code>P1-S07</code>) &amp; NOF/Rule 14 (<code>P1-S10</code>) → publish Layer 1 bundles → review both <code>RULE_13_6_*</code> and <code>RULE_16_*</code> overrides using inline PDF uploaders.</li>
+            <li><strong>Authorized Management / Branch Manager:</strong> Endorse <code>/company-policies</code> revisions → approve Board-resolution step on overrides → sign <code>signOffClosureLimit</code> on over-limit closures/foreclosures before Checker posts.</li>
+            <li><strong>Independent Checker:</strong> Publish schemes → verify dual custody &amp; <code>SECURITY_VERIFIED</code> PDFs → approve sanctions, auto-synced bank-debit funding, tranches, repayments, Stage 1 liabilities, Stage 2 exact-UTR payouts, and atomic collateral releases.</li>
+            <li><strong>Accountant / Teller / Agent:</strong> Monitor Phase 0 Exposure Report, <code>Bank &amp; Settlement</code> (unmatched first), Trial Balance (₹0.00 diff), accrual-basis zero-duplicate-income entries, dynamic cash policy reservations, and <code>UNKNOWN</code> holds before day close.</li>
+          </ul>
+        </div>
+      </section>
+        <div class="article-pager">
+        <a class="pager-card" href="../role-guides/index.html"><div class="pager-label">← Previous</div><div class="pager-title">Role Guides &amp; Permissions</div></a>
+        <a class="pager-card" style="text-align:right" href="../guides/administration/index.html"><div class="pager-label">Next →</div><div class="pager-title">3. Organisation Setup (P1–P5)</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      
+    </div>
+  </div>
+
+  <script src="../search-index/search-index.js"></script>
+  <script src="../assets/js/portal.js"></script>
+  <script>
+  (function(){
+    var key = 'nidhi_docs_pb_checks';
+    var state = {};
+    try { state = JSON.parse(localStorage.getItem(key) || '{}'); } catch(e) {}
+    function activate(id) {
+      document.querySelectorAll('.pb-tab').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-pb-tab') === id); });
+      document.querySelectorAll('.pb-panel').forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-pb-panel') === id); });
+      var activeBtn = document.querySelector('.pb-tab.active');
+      var lbl = document.getElementById('pbActiveRoleLabel');
+      if (lbl && activeBtn) lbl.textContent = activeBtn.textContent;
+      try { history.replaceState(null, '', '#' + id); } catch(e) {}
+    }
+    document.querySelectorAll('.pb-tab').forEach(function(btn){
+      btn.addEventListener('click', function(){ activate(btn.getAttribute('data-pb-tab')); });
+    });
+    document.querySelectorAll('input[data-pb-chk]').forEach(function(cb){
+      var id = cb.getAttribute('data-pb-chk');
+      if (state[id]) { cb.checked = true; cb.closest('.pb-step').classList.add('done'); }
+      cb.addEventListener('change', function(){
+        state[id] = cb.checked;
+        cb.closest('.pb-step').classList.toggle('done', cb.checked);
+        try { localStorage.setItem(key, JSON.stringify(state)); } catch(e) {}
+      });
+    });
+    var rst = document.getElementById('pbResetBtn');
+    if (rst) rst.addEventListener('click', function(){
+      var panel = document.querySelector('.pb-panel.active');
+      if (!panel) return;
+      panel.querySelectorAll('input[data-pb-chk]').forEach(function(cb){
+        cb.checked = false;
+        cb.closest('.pb-step').classList.remove('done');
+        delete state[cb.getAttribute('data-pb-chk')];
+      });
+      try { localStorage.setItem(key, JSON.stringify(state)); } catch(e) {}
+    });
+    var h = (window.location.hash || '').replace('#', '');
+    if (h && document.querySelector('.pb-tab[data-pb-tab="' + h + '"]')) activate(h);
+  })();
+  </script>
+</body>
+</html>

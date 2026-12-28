@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Loan Management (LOAN_V2 Only) — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Complete end-to-end Loan V2 guide: permanent V2-only cutover (NIDHI-53A), unified LoanSchemeV2Modal, INTEREST_ONLY, CALENDAR_MONTH, stepped-rate slabs, multi-tranche top-ups, payment intents, accrual matrix, channel controls, and 56/56 E2E proof." />
+  <link rel="stylesheet" href="../../assets/css/portal.css" />
+</head>
+<body data-base="../../" data-page-id="loans" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link active" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a><span class="sep">/</span><a href="../../index.html#by-module">Guides</a><span class="sep">/</span><span>Loan Management (LOAN_V2 Only)</span></nav>
+        
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span class="badge badge-primary">Chapter 9 · V2-Only Cutover</span>
+        <span class="badge badge-neutral">Audience: Maker, Checker, Authorized Mgmt, Branch Manager, CS/CA/Legal, Accountant, Teller, Agent, Member (view)</span>
+        <span class="badge badge-info">DOC v1.2.0 · 56/56 E2E PASS</span>
+      </div>
+      <h1>Loan Management (<code>LOAN_V2</code> Only) — Complete End-to-End Guide</h1>
+      <p class="lead">Unified V2 secured lending across <strong>GOLD</strong> (incl. silver fineness), <strong>PROPERTY</strong>, and <strong>FD_LIEN</strong>: permanent V2-only origination cutover (<code>NIDHI-53A</code>), modal-first <code>LoanSchemeV2Modal</code>, executable <code>INTEREST_ONLY</code>, <code>CALENDAR_MONTH</code> billing, governed stepped-rate slabs (<code>RULE_16_LOAN_STEPPED_RATE_SLAB</code>), multi-tranche top-ups, common payment intents &amp; evidence, accrual-basis accounting, penalties, channel rollout controls, and 56-step E2E verification.</p>
+      <div class="article-toolbar">
+        <button type="button" class="btn btn-secondary btn-sm" id="bookmarkBtn">Bookmark</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="completeBtn">Mark Complete</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Guide</button>
+        <a class="btn btn-primary btn-sm" href="../../downloads/fd-rd-loan-v2-upgrade-guide.html">Printable V2 Handbook</a>
+      </div>
+    </header>
+
+    <div class="callout callout-warning">
+      <span class="callout-title">Permanent V2-Only Origination Cutover (NIDHI-53A · 2026-12-27)</span>
+      <strong>Legacy loan origination is permanently retired.</strong> Every new loan draft, quotation, sanction, renewal, and API origination unconditionally requires <code>LOAN_V2</code> (<code>schemeVersionId</code> + immutable <code>v2Contract</code>); legacy origination calls return <code>403 NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED</code>. The duplicate inline <code>proposeLoanScheme</code> form, separate <em>Secured Loan Quotation</em> button/modal, and legacy sanction forms have been removed — <strong><code>LoanV2SanctionModal</code></strong> is the single origination workflow. Legacy URLs (<code>/nidhi/loans</code>, <code>/[module]/loans/new</code>) redirect to <code>/nidhi/app/lending</code>. Already-sanctioned/historical loans remain readable and serviceable strictly under their persisted contract generation.
+    </div>
+
+    <div class="v2-kpi-row">
+      <div class="v2-kpi"><span class="v2-kpi__label">Permitted Security</span><span class="v2-kpi__val">3 Classes</span><span class="v2-kpi__sub">GOLD (incl. silver) · PROPERTY · FD_LIEN</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">Origination Mode</span><span class="v2-kpi__val">LOAN_V2 Only</span><span class="v2-kpi__sub">Single modal: LoanV2SanctionModal</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">E2E Playwright CLI</span><span class="v2-kpi__val">56 / 56 PASS</span><span class="v2-kpi__sub">0 fail · 6 defects fixed &amp; regression-tested</span></div>
+      <div class="v2-kpi"><span class="v2-kpi__label">New Channel Flags</span><span class="v2-kpi__val">7 Default OFF</span><span class="v2-kpi__sub">Bank-debit funding · matched credit default</span></div>
+    </div>
+
+    <section class="guide-section" id="sec-1"><h2><span class="section-num">1</span>Feature Name</h2><p><strong>Loan Management (<code>LOAN_V2</code> Only)</strong> (Chapter 9 — covering <code>NIDHI-51H–J/N/P/S/Z</code>, <code>NIDHI-52M–Q</code>, <code>NIDHI-53</code> Phases 0–6, and <code>NIDHI-53A</code>).</p></section>
+
+    <section class="guide-section" id="sec-2"><h2><span class="section-num">2</span>Overview</h2>
+      <p><code>/nidhi/app/lending</code> is the unified secured lending workbench for NidhiCore Finance. It separates <strong>three independent decisions</strong> (per <code>docs/nidhi-loan-v2/IMPLEMENTATION_PLAN.md</code>):</p>
+      <ol>
+        <li><strong>Signed Contract (<code>v2Contract</code>):</strong> Determines exactly what the borrower owes (principal, 6-decimal rate, schedule method, day-count, allocation order, due day, stepped-rate slabs, multi-tranche cap). Immutable after sanction!</li>
+        <li><strong>Payment Evidence &amp; Channel Policy (<code>NidhiPaymentIntent</code> / <code>NidhiPaymentEvidence</code>):</strong> Determines <em>when</em> money legally counts as received (matched bank credit, verified UPI, cleared cheque, or central cash-policy-cleared teller/field custody). A portal request or screenshot is a <em>claim</em>, never proof of settlement.</li>
+        <li><strong>Approved Posting Matrix (<code>nidhiPostingPlan.ts</code>):</strong> Determines <em>how</em> accounting books income — keeping historical <strong>direct-income</strong> receipts separate from optional <strong>accrual-basis</strong> recognition (<code>loan_interest_receivable</code> / <code>penalty_receivable</code>) so income is never double-counted.</li>
+      </ol>
+    </section>
+
+    <section class="guide-section" id="sec-3"><h2><span class="section-num">3</span>Business Purpose</h2>
+      <p>Eliminate dual legacy/V2 confusion, enforce statutory LTV and company spread ceilings before sanction, guarantee immutable bank-backed disbursement and repayment integrity, support real Indian Nidhi lending structures (interest-only gold loans, calendar-month billing, stepped overdue rates, top-up tranches), and maintain zero unexplained variance between loan subledgers and GL control accounts.</p>
+    </section>
+
+    <section class="guide-section" id="sec-4"><h2><span class="section-num">4</span>Who Can Use This Feature</h2>
+      <p><strong>Makers</strong> configure Lending Terms, build/edit/revise V2 schemes, run Exposure Report, quote &amp; initiate V2 drafts/sanctions, upload collateral PDFs, and initiate repayments/tranches/foreclosures/releases. <strong>Checkers</strong> approve/return/retire terms &amp; V2 schemes, verify dual custody &amp; <code>SECURITY_VERIFIED</code> proofs, approve sanctions, fund via matched bank debits, post repayments/foreclosures, and release collateral. <strong>CS/Legal &amp; CA</strong> review <code>RULE_16_LOAN_STEPPED_RATE_SLAB</code> overrides. <strong>Authorized Management / Branch Manager</strong> endorse Loan Company Policy ceilings and sign off over-limit foreclosures.</p>
+    </section>
+
+    <section class="guide-section" id="sec-5"><h2><span class="section-num">5</span>Required Permissions &amp; Capability Flags</h2>
+      <div class="table-wrap"><table><thead><tr><th>Flag / Setting</th><th>Default</th><th>Purpose</th></tr></thead><tbody>
+        <tr><td><code>nidhi_loan_v2_only_origination</code></td><td><span class="v2-pill v2-pill-ok">ALWAYS ON (NIDHI-53A)</span></td><td>Permanently enforces <code>LOAN_V2</code> across every web, server-action, and v1 API origination path.</td></tr>
+        <tr><td><code>nidhi_v2_loan_interest_income</code></td><td><span class="v2-pill v2-pill-warn">Ledger Code (Required)</span></td><td>Active GL income code (e.g., <code>4100</code>) for V2 loan interest income — not a Boolean flag!</td></tr>
+        <tr><td><code>nidhi_loan_v2_verified_rate_slabs</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Enables <code>RULE_16_LOAN_STEPPED_RATE_SLAB</code> verified statutory exception enforcement (<code>NIDHI-52M</code>).</td></tr>
+        <tr><td><code>nidhi_loan_v2_accrual_accounting</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Enables Phase 3 accrual-basis receivable recognition (zero duplicate income at receipt).</td></tr>
+        <tr><td><code>nidhi_loan_v2_penalties</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Enables Phase 4 governed penalty/fee obligations, waivers, and non-blocking foreclosure settlement.</td></tr>
+        <tr><td><code>nidhi_loan_v2_upi_channel</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Enables verified UPI payment intent channel (provider adapter pending).</td></tr>
+        <tr><td><code>nidhi_loan_v2_cash_channel</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Enables central dynamic cash-policy-gated teller/field cash repayments (foreclosure needs separate explicit permission).</td></tr>
+        <tr><td><code>nidhi_loan_v2_cheque_channel</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Enables cleared-cheque V2 repayments (exact-instrument pending-cheque lock resolution).</td></tr>
+        <tr><td><code>nidhi_loan_v2_portal_channel</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Enables Member Portal V2 server-quoted payment initiation (claims only; never self-approves).</td></tr>
+        <tr><td><code>nidhi_loan_v2_external_adapter</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Isolates external payout/collection provider contracts (timeout → <code>UNKNOWN</code> → lookup; zero live calls in sandbox).</td></tr>
+        <tr><td><code>nidhi_v2_loan_reschedule</code> / <code>restructure</code> / <code>repeat_restructure</code></td><td><span class="v2-pill v2-pill-off">OFF</span></td><td>Due-date shift (<code>NIDHI-51N</code>), economic cutover (<code>NIDHI-51P</code>), and repeat amendments (<code>NIDHI-51S</code>).</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-6"><h2><span class="section-num">6</span>Prerequisites</h2>
+      <ol class="step-list">
+        <li>Approved branch <strong>LOAN</strong> policy envelope at <code>/company-policies</code> (when <code>nidhi_company_product_policies=1</code>) and reviewed <code>E06</code> clause / source bundle.</li>
+        <li>Distinct active Maker, Checker, and GL mapping (<code>nidhi_v2_loan_interest_income</code> → e.g. <code>4100</code>).</li>
+        <li>Approved Lending Terms for the collateral class (<code>GOLD</code>, <code>PROPERTY</code>, or <code>FD_LIEN</code>) in <code>/nidhi/app/lending?tab=terms</code> (duplicate terms return HTTP <code>409</code>).</li>
+        <li>Approved &amp; published <code>LOAN_V2</code> scheme (<code>LoanSchemeV2Modal</code>), active KYC-verified member with <strong>no overdue/NPA/written-off/positive-DPD loans</strong> (<code>NIDHI-52P</code>), and eligible security (funded unexpired FD for <code>FD_LIEN</code>; verified dual-custody + encrypted PDF + <code>SECURITY_VERIFIED</code> packet for <code>GOLD</code>/<code>PROPERTY</code>).</li>
+      </ol>
+    </section>
+
+    <section class="guide-section" id="sec-7"><h2><span class="section-num">7</span>Navigation Path</h2>
+      <p><strong>Unified Lending Workbench:</strong> <code>/nidhi/app/lending</code> — tabs include <strong>Portfolio / Active Loans</strong>, <strong>Terms &amp; V2 Schemes</strong> (<code>?tab=terms</code>), <strong>Collateral &amp; Custody</strong>, plus header actions <strong>Exposure Report</strong> (Phase 0 read-only) and <strong>Sanction a V2 Loan</strong> (<code>LoanV2SanctionModal</code>). Legacy routes <code>/nidhi/loans</code> and <code>/[module]/loans/new</code> automatically redirect here.</p>
+    </section>
+
+    <section class="guide-section" id="sec-8"><h2><span class="section-num">8</span>Step-by-Step End-to-End Instructions</h2>
+      <ol class="step-list">
+        <li><strong>Run Phase 0 Exposure Report (Baseline Check):</strong> Click <strong>Exposure Report</strong> in the Lending header to inspect read-only branch counts by generation (<code>LOAN_V2</code> vs legacy), pending sanctions, unsettled instruments, liens, reversals, and unmatched bank lines (<code>readOnly: true, repairsApplied: false</code>).</li>
+        <li><strong>Configure Terms &amp; V2 Scheme (<code>?tab=terms</code>):</strong>
+          <ul>
+            <li>Add <strong>Approved Lending Terms</strong> via modal (filters out already-configured collateral classes; zero hardcoded defaults; shows company rate ceiling + valuation age). Checker approves.</li>
+            <li>Create or Revise a V2 Scheme via <strong><code>LoanSchemeV2Modal</code></strong> (<code>create | edit | revise | preview</code>): choose collateral class, method (<code>EQUAL_PRINCIPAL</code>, <code>REDUCING_BALANCE_V2</code>, or executable <strong><code>INTEREST_ONLY</code></strong>), billing basis (<code>EQUAL_MONTH</code> or <strong><code>CALENDAR_MONTH</code> + <code>ACTUAL_365_FIXED</code></strong>), optional <code>allowMultiTranche</code>, and optional Maker-input stepped-rate slabs. Illustrate &amp; submit → Checker clicks <strong>Approve</strong> / <strong>Return</strong> (or <strong>Retire</strong> on active legacy/old schemes).</li>
+          </ul>
+        </li>
+        <li><strong>Prepare Eligible Security (Gold/Silver or Property — Chapter 10):</strong> Register intake valuation packet (note: barcode identifies the document, <em>valuation ID</em> links quote/decision/loan!). Independent Checker accepts dual custody (<code>IN_CUSTODY</code>), Maker uploads encrypted appraisal/pledge PDF, Checker downloads/decrypts and records <code>SECURITY_VERIFIED</code>. (For <code>FD_LIEN</code>, select a funded, active, unexpired FD owned by the member.)</li>
+        <li><strong>Quote &amp; Sanction (Single Modal: <code>LoanV2SanctionModal</code>):</strong> Click <strong>Sanction a V2 Loan</strong> (or <em>Prepare Sanction</em> from a saved V2 draft). Select member, approved V2 scheme, collateral/FD, principal, tenure, start date, and unique <code>loanCode</code> (supports uppercase e.g. <code>LN-E2E-GOLD-01</code>). Inspect server-computed quote, LTV, exposure headroom, and repayment schedule. Maker can save early draft or submit compliance sanction decision; independent Checker approves → creates immutable <code>v2Contract</code> (reserves collateral/FD lien).</li>
+        <li><strong>Fund Loan (Matched Bank Debit Only):</strong> Stage/import bank statement CSV containing the outgoing debit line (e.g., <code>utrgold01disb</code>). Checker opens funding queue — <code>businessDate</code> auto-fills from <code>signedStartDate</code> and <code>sourceRef</code> auto-syncs from the selected debit line (<code>BUG-5</code>/<code>BUG-6</code> fixes). Approve &amp; execute → posts balanced <code>loan_funded</code> journal and activates collateral lock.</li>
+        <li><strong>Optional Multi-Tranche Top-Up (<code>allowMultiTranche: true</code>):</strong> Open <strong>LoanV2TrancheModal</strong>, quote top-up amount (checks cumulative scheme principal, member exposure cap, and collateral LTV), submit decision, and fund against a new matched bank debit (appends <code>loan_funded</code> <code>sequence ≥ 2</code> without mutating <code>v2Contract</code>!).</li>
+        <li><strong>Collect Repayments / Track Chronological Interest:</strong> Open <strong>Loan Timeline</strong> to view disbursed balance, period-by-period accrual, arrears, and additional tranches. Open <strong>LoanV2PaymentModal</strong> (unique per-quote <code>requestKey</code>, enabled channel selector, component breakdown, printable receipt). Checker approves &amp; posts against matched credit.</li>
+        <li><strong>Foreclosure, Closure &amp; Atomic Collateral Release:</strong> Generate fresh foreclosure quote (blocks unpaid penalties &amp; unresolved pending cheques unless exact instrument is settling under lock). Over-limit payoffs require Branch Manager / Management <code>signOffClosureLimit</code>. Post payoff against matched credit → loan status <code>closed</code> (<code>₹0.00</code>). Submit separate collateral release decision → Checker releases packet/FD lien atomically (<code>RELEASED Verified</code>).</li>
+      </ol>
+    </section>
+
+    <section class="guide-section" id="sec-9"><h2><span class="section-num">9</span>Actual Application Screenshots (Verified 56-Step E2E Run)</h2>
+      <p>Real Playwright CLI captures from <code>qa-runs/e2e-lending-20261227/report.html</code> (<strong>56/56 PASS, 0 FAIL</strong>) demonstrating both Flow 1 (Gold Loan Without FD <code>LN-E2E-GOLD-01</code>) and Flow 2 (FD-Lien Loan <code>LN-E2E-FD-01</code>).</p>
+      <div class="shot-grid">
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Unified Terms Tab — Retire Legacy Scheme</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-17-loan-terms-retire-modal.png" data-orig="../../screenshots/v2-upgrade/v2-17-loan-terms-retire-modal.png" data-annot="../../screenshots/v2-upgrade/v2-17-loan-terms-retire-modal.png" data-current="annot" data-zoomable data-title="Unified Terms Tab — Retire Legacy Scheme" data-caption="Legacy lon-gold-01 v1 (14.50%) flagged above 13% ceiling; Retire confirmation modal." alt="Unified Terms Tab — Retire Legacy Scheme" loading="lazy" />
+    <figcaption class="shot-caption">Legacy lon-gold-01 v1 (14.50%) flagged above 13% ceiling; Retire confirmation modal. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>LoanSchemeV2Modal — Create Gold V2 Scheme</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-18-loan-gold-v2-scheme.png" data-orig="../../screenshots/v2-upgrade/v2-18-loan-gold-v2-scheme.png" data-annot="../../screenshots/v2-upgrade/v2-18-loan-gold-v2-scheme.png" data-current="annot" data-zoomable data-title="LoanSchemeV2Modal — Create Gold V2 Scheme" data-caption="Modal-first V2 configuration: ln-e2e-gold-v2 v1 (12.00%, 75% LTV, 3–12m, EQUAL_PRINCIPAL)." alt="LoanSchemeV2Modal — Create Gold V2 Scheme" loading="lazy" />
+    <figcaption class="shot-caption">Modal-first V2 configuration: ln-e2e-gold-v2 v1 (12.00%, 75% LTV, 3–12m, EQUAL_PRINCIPAL). <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Gold V2 Schedule Illustration Preview</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-19-loan-gold-v2-illustration.png" data-orig="../../screenshots/v2-upgrade/v2-19-loan-gold-v2-illustration.png" data-annot="../../screenshots/v2-upgrade/v2-19-loan-gold-v2-illustration.png" data-current="annot" data-zoomable data-title="Gold V2 Schedule Illustration Preview" data-caption="Server-computed repayment illustration before submitting scheme for Checker review." alt="Gold V2 Schedule Illustration Preview" loading="lazy" />
+    <figcaption class="shot-caption">Server-computed repayment illustration before submitting scheme for Checker review. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Gold V2 Scheme ACTIVE</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-20-loan-gold-scheme-active.png" data-orig="../../screenshots/v2-upgrade/v2-20-loan-gold-scheme-active.png" data-annot="../../screenshots/v2-upgrade/v2-20-loan-gold-scheme-active.png" data-current="annot" data-zoomable data-title="Gold V2 Scheme ACTIVE" data-caption="ln-e2e-gold-v2 v1 approved directly inside /nidhi/app/lending?tab=terms." alt="Gold V2 Scheme ACTIVE" loading="lazy" />
+    <figcaption class="shot-caption">ln-e2e-gold-v2 v1 approved directly inside /nidhi/app/lending?tab=terms. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>LoanV2SanctionModal — Gold V2 Quote</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-24-gold-v2-quote.png" data-orig="../../screenshots/v2-upgrade/v2-24-gold-v2-quote.png" data-annot="../../screenshots/v2-upgrade/v2-24-gold-v2-quote.png" data-current="annot" data-zoomable data-title="LoanV2SanctionModal — Gold V2 Quote" data-caption="₹50,000 against GLD-E2E-JANANI-01 (22K 24g, ₹1,80,000 valuation) with full schedule &amp; hash." alt="LoanV2SanctionModal — Gold V2 Quote" loading="lazy" />
+    <figcaption class="shot-caption">₹50,000 against GLD-E2E-JANANI-01 (22K 24g, ₹1,80,000 valuation) with full schedule &amp; hash. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Gold V2 Loan Disbursed &amp; ACTIVE</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-25-gold-loan-active.png" data-orig="../../screenshots/v2-upgrade/v2-25-gold-loan-active.png" data-annot="../../screenshots/v2-upgrade/v2-25-gold-loan-active.png" data-current="annot" data-zoomable data-title="Gold V2 Loan Disbursed &amp; ACTIVE" data-caption="LN-E2E-GOLD-01 funded ₹50,000.00 on 2026-12-10 against matched bank debit utrgold01disb." alt="Gold V2 Loan Disbursed &amp; ACTIVE" loading="lazy" />
+    <figcaption class="shot-caption">LN-E2E-GOLD-01 funded ₹50,000.00 on 2026-12-10 against matched bank debit utrgold01disb. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Chronological Interest Timeline (10 Days)</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-26-gold-interest-timeline.png" data-orig="../../screenshots/v2-upgrade/v2-26-gold-interest-timeline.png" data-annot="../../screenshots/v2-upgrade/v2-26-gold-interest-timeline.png" data-current="annot" data-zoomable data-title="Chronological Interest Timeline (10 Days)" data-caption="Real elapsed 10-day interest: 10/31 × ₹50,000 × 1% = ₹161.29 (total due ₹50,161.29)." alt="Chronological Interest Timeline (10 Days)" loading="lazy" />
+    <figcaption class="shot-caption">Real elapsed 10-day interest: 10/31 × ₹50,000 × 1% = ₹161.29 (total due ₹50,161.29). <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Partial Repayment Posted (₹10,000.00)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-27-gold-partial-repayment.png" data-orig="../../screenshots/v2-upgrade/v2-27-gold-partial-repayment.png" data-annot="../../screenshots/v2-upgrade/v2-27-gold-partial-repayment.png" data-current="annot" data-zoomable data-title="Partial Repayment Posted (₹10,000.00)" data-caption="utrgold01rep1 clears ₹161.29 interest + ₹9,838.71 principal → balance ₹40,161.29." alt="Partial Repayment Posted (₹10,000.00)" loading="lazy" />
+    <figcaption class="shot-caption">utrgold01rep1 clears ₹161.29 interest + ₹9,838.71 principal → balance ₹40,161.29. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Foreclosure Quote (₹40,251.98)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-28-gold-foreclosure-quote.png" data-orig="../../screenshots/v2-upgrade/v2-28-gold-foreclosure-quote.png" data-annot="../../screenshots/v2-upgrade/v2-28-gold-foreclosure-quote.png" data-current="annot" data-zoomable data-title="Foreclosure Quote (₹40,251.98)" data-caption="7 days interest (7/31 × ₹40,161.29 × 1% = ₹90.69) + remaining principal ₹40,161.29." alt="Foreclosure Quote (₹40,251.98)" loading="lazy" />
+    <figcaption class="shot-caption">7 days interest (7/31 × ₹40,161.29 × 1% = ₹90.69) + remaining principal ₹40,161.29. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Gold Loan CLOSED (₹0.00 Balance)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-29-gold-loan-closed.png" data-orig="../../screenshots/v2-upgrade/v2-29-gold-loan-closed.png" data-annot="../../screenshots/v2-upgrade/v2-29-gold-loan-closed.png" data-current="annot" data-zoomable data-title="Gold Loan CLOSED (₹0.00 Balance)" data-caption="Payoff ₹40,251.98 matched to utrgold01foreclose — loan closed cleanly." alt="Gold Loan CLOSED (₹0.00 Balance)" loading="lazy" />
+    <figcaption class="shot-caption">Payoff ₹40,251.98 matched to utrgold01foreclose — loan closed cleanly. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD-Lien V2 Quote (₹1,00,000 · 3m)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-31-fd-lien-quote.png" data-orig="../../screenshots/v2-upgrade/v2-31-fd-lien-quote.png" data-annot="../../screenshots/v2-upgrade/v2-31-fd-lien-quote.png" data-current="annot" data-zoomable data-title="FD-Lien V2 Quote (₹1,00,000 · 3m)" data-caption="Backed by FD-TRIAL-001 (₹2,14,400 maturing 2027-04-02 &gt; loan maturity 2027-03-27)." alt="FD-Lien V2 Quote (₹1,00,000 · 3m)" loading="lazy" />
+    <figcaption class="shot-caption">Backed by FD-TRIAL-001 (₹2,14,400 maturing 2027-04-02 &gt; loan maturity 2027-03-27). <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+        
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>FD-Lien V2 Loan ACTIVE</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-32-fd-lien-loan-active.png" data-orig="../../screenshots/v2-upgrade/v2-32-fd-lien-loan-active.png" data-annot="../../screenshots/v2-upgrade/v2-32-fd-lien-loan-active.png" data-current="annot" data-zoomable data-title="FD-Lien V2 Loan ACTIVE" data-caption="LN-E2E-FD-01 funded via utrfd01disb; FD principal remains untouched (no automatic setoff)." alt="FD-Lien V2 Loan ACTIVE" loading="lazy" />
+    <figcaption class="shot-caption">LN-E2E-FD-01 funded via utrfd01disb; FD principal remains untouched (no automatic setoff). <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+      </div>
+    </section>
+
+    <section class="guide-section" id="sec-10"><h2><span class="section-num">10</span>Field-by-Field Explanation (11-Column Reference)</h2>
+      <div class="table-wrap"><table><thead><tr><th>Field Name</th><th>Description</th><th>Mandatory / Optional</th><th>Data Type</th><th>Accepted Values</th><th>Default Value</th><th>Validation Rules</th><th>Example Value</th><th>Editable?</th><th>Role Restrictions</th><th>Financial Impact</th></tr></thead><tbody>
+        <tr><td>Scheme Method</td><td>Loan repayment structure</td><td>Mandatory</td><td>Dropdown</td><td><code>EQUAL_PRINCIPAL</code>, <code>REDUCING_BALANCE_V2</code>, <code>INTEREST_ONLY</code></td><td>None</td><td>Bullet/Actual-365 comparison preview-only</td><td><code>INTEREST_ONLY</code></td><td>Scheme draft/clone</td><td>Maker</td><td>Defines principal profile</td></tr>
+        <tr><td>Billing Basis &amp; Due Day</td><td>Interest accrual calendar</td><td>Mandatory</td><td>Dropdown + Int</td><td><code>EQUAL_MONTH</code> or <code>CALENDAR_MONTH</code> + dueDay <code>1–31</code></td><td>None</td><td><code>CALENDAR_MONTH</code> requires <code>INTEREST_ONLY</code> + <code>ACTUAL_365_FIXED</code></td><td><code>CALENDAR_MONTH</code> · 10</td><td>Scheme draft/clone</td><td>Maker</td><td>Exact daily accrual days</td></tr>
+        <tr><td>Allow Multi-Tranche</td><td>Permits top-up disbursements</td><td>Optional</td><td>Checkbox</td><td><code>true / false</code></td><td><code>false</code></td><td>Enforces cumulative principal, cap &amp; LTV</td><td><code>true</code></td><td>Scheme draft/clone</td><td>Maker</td><td>Appends <code>loan_funded</code> seq ≥ 2</td></tr>
+        <tr><td>Stepped-Rate Slab Tiers</td><td>Maker-input overdue/window pricing</td><td>Optional</td><td>Array</td><td><code>DUE_DAY_WINDOW</code>, <code>OVERDUE_DAYS</code>, <code>OVERDUE_MONTHS</code></td><td>Empty</td><td>Non-overlapping; every tier ≤ Company Policy ceiling; requires verified override</td><td>14.75% / 15.25% / 16% / 18%</td><td>Scheme draft/clone</td><td>Maker</td><td>Prospective arrears pricing</td></tr>
+        <tr><td>Collateral Class &amp; Ref</td><td>Security backing the loan</td><td>Mandatory</td><td>Selector</td><td><code>GOLD</code> / <code>PROPERTY</code> valuation ID, or funded <code>FD_LIEN</code></td><td>None</td><td>NSC/govt/insurance/RD blocked; supports uppercase barcode</td><td><code>GLD-E2E-JANANI-01</code></td><td>Sanction modal</td><td>Maker/Checker</td><td>LTV &amp; lock enforcement</td></tr>
+        <tr><td>Loan Code</td><td>Human-readable loan reference</td><td>Mandatory</td><td>Text</td><td><code>nidhiUpperRef</code> (uppercase allowed)</td><td>Blank</td><td>Unique per scope</td><td><code>LN-E2E-GOLD-01</code></td><td>Sanction modal</td><td>Maker</td><td>Audit &amp; timeline key</td></tr>
+        <tr><td>Payment Channel &amp; Ref</td><td>Repayment mode &amp; evidence</td><td>Mandatory</td><td>Dropdown + Ref</td><td>Bank (default) or enabled UPI/Cheque/Cash flags</td><td>Bank Transfer</td><td>Server blocks disabled flags; single-use ref</td><td><code>utrgold01rep1</code></td><td>Payment modal</td><td>Maker/Checker</td><td>Allocates P/I/Penalties</td></tr>
+        <tr><td>Request Key</td><td>Unique per-quote idempotency token</td><td>Auto / Mandatory</td><td>String</td><td>Generated per quote</td><td>Fresh UUID</td><td>Exact retry returns original outcome</td><td><code>req-...</code></td><td>No (auto)</td><td>System</td><td>Zero duplicate postings</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-11"><h2><span class="section-num">11</span>Mandatory &amp; Optional Fields</h2>
+      <p>Approved <code>LOAN_V2</code> scheme, eligible member (no overdue/NPA/DPD), valid collateral/FD (<code>FD_LIEN</code> requires active unexpired FD; <code>GOLD</code>/<code>PROPERTY</code> requires verified valuation ID + encrypted proof), principal within LTV/exposure/audited tier caps, unique <code>loanCode</code>, and matched bank reference (funding/repayment) are mandatory.</p>
+    </section>
+
+    <section class="guide-section" id="sec-12"><h2><span class="section-num">12</span>Validation Rules &amp; Member Eligibility (<code>NIDHI-52P/Q</code>)</h2>
+      <ul>
+        <li><strong>Overdue / NPA Block:</strong> Before quote, sanction, funding, and additional tranches, server checks for recorded overdue, NPA, written-off, or positive DPD loans on the member.</li>
+        <li><strong>Calendar-Month Rules (<code>NIDHI-52N/O</code>):</strong> Counts disbursement day, excludes cutoff day; sums <code>principal × annual% × actualDays / 36,500</code> rounded once per bill; never compounds unpaid interest; ages oldest unpaid bill (incl. partials); restores base rate on value date once overdue clears.</li>
+        <li><strong>Stepped-Rate Slab Governance (<code>NIDHI-52M</code>):</strong> <code>RULE_16_LOAN_STEPPED_RATE_SLAB</code> requires CS/Legal + CA + Management + Checker. Every tier checked against active Company Policy <code>maximumRate</code>; chart approval does <em>not</em> waive ceiling or base-rate check outside internal synthetic training.</li>
+        <li><strong>Channel &amp; Evidence Guards (<code>NIDHI-53</code>):</strong> Posting requires <code>approvalState=APPROVED</code> + <code>evidenceState=VERIFIED</code> + fresh quote + <code>checker ≠ initiator</code>. Deterministic lock order prevents races (<code>nidhi_secured_loans → nidhi_payment_intents → nidhi_payment_evidence → bank_statement_lines</code>).</li>
+      </ul>
+    </section>
+
+    <section class="guide-section" id="sec-13"><h2><span class="section-num">13</span>Channel Rollout Matrix &amp; Verified E2E Results</h2>
+      <div class="table-wrap"><table><thead><tr><th>Operation</th><th>Bank Transfer</th><th>UPI</th><th>Cheque</th><th>Cash</th></tr></thead><tbody>
+        <tr><td>Loan Funding &amp; Multi-Tranche</td><td><span class="v2-pill v2-pill-ok">Matched Debit</span></td><td><span class="v2-pill v2-pill-warn">Deferred</span></td><td><span class="v2-pill v2-pill-warn">Deferred</span></td><td><span class="v2-pill v2-pill-off">BLOCKED</span></td></tr>
+        <tr><td>Principal, Interest, Approved Penalties</td><td><span class="v2-pill v2-pill-ok">Matched Credit</span></td><td><span class="v2-pill v2-pill-info">Flag-Gated Credit</span></td><td><span class="v2-pill v2-pill-info">Cleared Credit</span></td><td><span class="v2-pill v2-pill-warn">Cash-Policy + Flag</span></td></tr>
+        <tr><td>Foreclosure Payoff</td><td><span class="v2-pill v2-pill-ok">Matched Credit</span></td><td><span class="v2-pill v2-pill-info">Flag-Gated Credit</span></td><td><span class="v2-pill v2-pill-info">Cleared + Fresh Quote</span></td><td><span class="v2-pill v2-pill-warn">Separate Permission</span></td></tr>
+      </tbody></table></div>
+
+      <h3 class="v2-section-heading">Verified E2E Ledger — Flow 1: Gold Loan Without FD (<code>LN-E2E-GOLD-01</code>)</h3>
+      <div class="table-wrap"><table><thead><tr><th>Value Date</th><th>Event / Bank Ref</th><th class="v2-num">Disbursed</th><th class="v2-num">Paid</th><th class="v2-num">Interest</th><th class="v2-num">Principal Balance</th><th>Status</th></tr></thead><tbody>
+        <tr><td>2026-12-10</td><td>Disbursement (<code>utrgold01disb</code>) · <code>GLD-E2E-JANANI-01</code> (22K 24g)</td><td class="v2-num">₹50,000.00</td><td class="v2-num">—</td><td class="v2-num">—</td><td class="v2-num">₹50,000.00</td><td><span class="v2-pill v2-pill-ok">POSTED</span></td></tr>
+        <tr><td>2026-12-20</td><td>10d Interest (10/31 × ₹50,000 × 1%)</td><td class="v2-num">—</td><td class="v2-num">—</td><td class="v2-num">₹161.29</td><td class="v2-num">₹50,000.00</td><td><span class="v2-pill v2-pill-info">ACCRUED</span></td></tr>
+        <tr><td>2026-12-20</td><td>Partial Repayment (<code>utrgold01rep1</code>)</td><td class="v2-num">—</td><td class="v2-num">₹10,000.00</td><td class="v2-num">₹161.29 cleared</td><td class="v2-num">₹40,161.29</td><td><span class="v2-pill v2-pill-ok">PAID</span></td></tr>
+        <tr><td>2026-12-27</td><td>7d Interest (7/31 × ₹40,161.29 × 1%)</td><td class="v2-num">—</td><td class="v2-num">—</td><td class="v2-num">₹90.69</td><td class="v2-num">₹40,161.29</td><td><span class="v2-pill v2-pill-info">ACCRUED</span></td></tr>
+        <tr><td>2026-12-27</td><td>Foreclosure (<code>utrgold01foreclose</code>) + Collateral Release</td><td class="v2-num">—</td><td class="v2-num">₹40,251.98</td><td class="v2-num">₹90.69 cleared</td><td class="v2-num"><strong>₹0.00</strong></td><td><span class="v2-pill v2-pill-ok">CLOSED · RELEASED</span></td></tr>
+      </tbody></table></div>
+
+      <h3 class="v2-section-heading">Defects Caught &amp; Fixed During 56-Step E2E Verification</h3>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>Area</th><th>Summary of Fix</th></tr></thead><tbody>
+        <tr><td><code>BUG-1</code></td><td>CSS</td><td>Added horizontal scroll containment inside <code>.nidhi-panel__body &gt; .table-container</code> (<code>scrollOverflow: false</code>).</td></tr>
+        <tr><td><code>BUG-2</code></td><td>Preview</td><td>Stopped false <code>NIDHI_LOAN_V2_SERVICING_REVIEW_REQUIRED</code> warning when servicing is enabled.</td></tr>
+        <tr><td><code>BUG-3</code></td><td>API</td><td>Switched <code>collateralId</code> and <code>loanCode</code> to <code>nidhiUpperRef</code> so uppercase <code>GLD-*</code>/<code>LN-*</code> codes validate cleanly.</td></tr>
+        <tr><td><code>BUG-4</code></td><td>UI</td><td>Added modal-scoped <code>InlineNotice</code> errors inside Sanction, Payment, and Tranche modals so errors never hide behind backdrops.</td></tr>
+        <tr><td><code>BUG-5</code></td><td>UI</td><td>Auto-keyed Checker funding <code>businessDate</code> to the loan's <code>signedStartDate</code>.</td></tr>
+        <tr><td><code>BUG-6</code></td><td>UI</td><td>Auto-synced <code>sourceRef</code> from the selected bank debit line to prevent mismatch rejections.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-14"><h2><span class="section-num">14</span>Approval Requirements</h2>
+      <p>Distinct Maker ≠ Checker required for terms, V2 schemes, sanctions, funding, tranches, repayments, penalty waivers, reschedules/restructures, foreclosures, reversals, and collateral release. Over-limit foreclosures require delegated Branch Manager / Management <code>signOffClosureLimit</code> prior to Checker.</p>
+    </section>
+
+    <section class="guide-section" id="sec-15"><h2><span class="section-num">15</span>Financial Impact — Direct-Income vs Accrual-Basis Matrix</h2>
+      <div class="table-wrap"><table><thead><tr><th>Event</th><th>Debit (Dr)</th><th>Credit (Cr)</th><th>Basis</th></tr></thead><tbody>
+        <tr><td>Funding / Additional Tranche</td><td>Loan Receivable</td><td>Verified House Bank</td><td>Both</td></tr>
+        <tr><td>Eligible Earned Interest Accrual</td><td>Loan Interest Receivable</td><td>Loan Interest Income</td><td>Accrual Basis</td></tr>
+        <tr><td>Receipt — Accrual Basis (e.g., ₹11k = ₹10k P + ₹1k Accrued)</td><td>Bank / Cash</td><td>Loan Receivable (₹10k) + Interest Receivable (₹1k) → <strong>₹0 Receipt Income</strong></td><td>Accrual Basis</td></tr>
+        <tr><td>Receipt — Direct-Income Basis (Standard V2)</td><td>Verified Bank</td><td>Loan Receivable + Loan Interest Income</td><td>Direct Income</td></tr>
+        <tr><td>Penalty Assessment (Accrual) / Settlement</td><td>Penalty Receivable / Bank</td><td>Penalty Income / Penalty Receivable</td><td>Accrual (<code>NIDHI-53</code>)</td></tr>
+        <tr><td>Agent Handover</td><td>Receiving Cash Account</td><td>Agent Cash (never reduces loan twice!)</td><td>Field Custody</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-16"><h2><span class="section-num">16</span>Expected Outcome</h2>
+      <p>Immutable <code>v2Contract</code> hash, exact server-derived repayment &amp; accrual timeline, single gross bank debit/credit matching, balanced GL Trial Balance, clean NPA/provisioning aging, and atomic collateral release upon ₹0.00 closure.</p>
+    </section>
+
+    <section class="guide-section" id="sec-17"><h2><span class="section-num">17</span>Status Changes &amp; Loan V2 End-to-End Diagram</h2>
+      <div class="v2-svg-wrap" role="img" aria-label="Loan V2 End-to-End Lifecycle Diagram">
+        <svg viewBox="0 0 880 215" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="lnArr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" class="v2-svg-arrow-head"/></marker></defs>
+          <rect x="10" y="20" width="150" height="58" rx="10" class="v2-svg-node-primary"/><text x="85" y="44" text-anchor="middle" class="v2-svg-title">1. Terms &amp; V2 Scheme</text><text x="85" y="61" text-anchor="middle" class="v2-svg-sub">?tab=terms · Company Policy</text>
+          <rect x="190" y="20" width="150" height="58" rx="10" class="v2-svg-node"/><text x="265" y="44" text-anchor="middle" class="v2-svg-title">2. Verified Security</text><text x="265" y="61" text-anchor="middle" class="v2-svg-sub">FD_LIEN or SECURITY_VERIFIED</text>
+          <rect x="370" y="20" width="150" height="58" rx="10" class="v2-svg-node"/><text x="445" y="44" text-anchor="middle" class="v2-svg-title">3. Sanction (V2 Modal)</text><text x="445" y="61" text-anchor="middle" class="v2-svg-sub">Immutable v2Contract Hash</text>
+          <rect x="550" y="20" width="150" height="58" rx="10" class="v2-svg-node-ok"/><text x="625" y="44" text-anchor="middle" class="v2-svg-title">4. Bank-Debit Fund</text><text x="625" y="61" text-anchor="middle" class="v2-svg-sub">ACTIVE · Locks Collateral</text>
+          <rect x="730" y="20" width="140" height="58" rx="10" class="v2-svg-node-ok"/><text x="800" y="44" text-anchor="middle" class="v2-svg-title">5. Close &amp; Release</text><text x="800" y="61" text-anchor="middle" class="v2-svg-sub">₹0.00 · Atomic Release</text>
+          <line x1="160" y1="49" x2="188" y2="49" class="v2-svg-arrow" marker-end="url(#lnArr)"/>
+          <line x1="340" y1="49" x2="368" y2="49" class="v2-svg-arrow" marker-end="url(#lnArr)"/>
+          <line x1="520" y1="49" x2="548" y2="49" class="v2-svg-arrow" marker-end="url(#lnArr)"/>
+          <line x1="700" y1="49" x2="728" y2="49" class="v2-svg-arrow" marker-end="url(#lnArr)"/>
+          <rect x="140" y="130" width="190" height="56" rx="10" class="v2-svg-node"/><text x="235" y="154" text-anchor="middle" class="v2-svg-title">Top-Up Tranche (seq ≥ 2)</text><text x="235" y="170" text-anchor="middle" class="v2-svg-sub">allowMultiTranche · Bank Debit</text>
+          <rect x="370" y="130" width="210" height="56" rx="10" class="v2-svg-node-warn"/><text x="475" y="154" text-anchor="middle" class="v2-svg-title">Payment Intent + Evidence</text><text x="475" y="170" text-anchor="middle" class="v2-svg-sub">APPROVED + VERIFIED → Post Once</text>
+          <rect x="620" y="130" width="210" height="56" rx="10" class="v2-svg-node"/><text x="725" y="154" text-anchor="middle" class="v2-svg-title">Reschedule / Restructure</text><text x="725" y="170" text-anchor="middle" class="v2-svg-sub">NIDHI-51N / P / S (Flag-Gated)</text>
+          <path d="M625,78 L625,104 L235,104 L235,128" class="v2-svg-arrow" marker-end="url(#lnArr)"/>
+          <path d="M625,78 L625,104 L475,104 L475,128" class="v2-svg-arrow" marker-end="url(#lnArr)"/>
+          <path d="M625,78 L625,104 L725,104 L725,128" class="v2-svg-arrow" marker-end="url(#lnArr)"/>
+        </svg>
+      </div>
+      <div class="callout callout-info"><span class="callout-title">Lifecycle Transitions</span>Draft (<code>LOAN_V2</code>) → Quoted → Submitted → Sanctioned (<code>v2Contract</code> locked) → Funded / Active (+ Optional Tranches / Reschedule / Restructure) → Foreclosure / Payoff → <strong>Closed (₹0.00)</strong> → Collateral <strong>Released</strong>.</div>
+    </section>
+
+    <section class="guide-section" id="sec-18"><h2><span class="section-num">18</span>Generated Documents</h2><p>V2 Loan Quotation &amp; Hash Sheet, Sanction Summary, Repayment Schedule (incl. Interest-Only / Calendar-Month), Printable Payment Receipt, Loan Timeline &amp; Additional Tranche Ledger, Phase 0 Exposure Report, Foreclosure Statement, and Collateral Release Acknowledgement.</p></section>
+
+    <section class="guide-section" id="sec-19"><h2><span class="section-num">19</span>Common Mistakes</h2><div class="callout callout-warning"><span class="callout-title">Watch Out For</span>Looking for the retired <em>Secured Loan Quotation</em> button (now merged into <em>Sanction a V2 Loan</em>); omitting <code>FD_LIEN</code> FD selection when quoting; assuming dual custody alone creates a pledge without <code>SECURITY_VERIFIED</code> PDF proof; attempting cash loan funding; mixing direct-income and accrual recognition on the same loan.</div></section>
+
+    <section class="guide-section" id="sec-20"><h2><span class="section-num">20</span>Error Handling &amp; HTTP Status Mapping</h2>
+      <div class="table-wrap"><table><thead><tr><th>Error Code</th><th>HTTP</th><th>Cause &amp; Fix</th></tr></thead><tbody>
+        <tr><td><code>NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED</code></td><td>403</td><td>Legacy draft/sanction rejected under <code>NIDHI-53A</code>; originate via <code>LoanV2SanctionModal</code> / <code>schemeVersionId</code>.</td></tr>
+        <tr><td><code>NIDHI_LENDING_TERMS_ALREADY_EXIST</code></td><td>409</td><td>Duplicate collateral-class terms (fixed in <code>e7793b10</code>); view or revise existing active terms.</td></tr>
+        <tr><td><code>NIDHI_LOAN_NOT_FOUND</code></td><td>404</td><td>Unknown/out-of-scope loan ID on foreclosure (fixed in <code>d5ec3d62</code>).</td></tr>
+        <tr><td><code>NIDHI_FD_EVIDENCE_REQUIRED</code></td><td>400</td><td>No funded, active, unexpired FD selected for <code>FD_LIEN</code> quote.</td></tr>
+        <tr><td><code>NIDHI_LOAN_V2_CHANNEL_DISABLED</code></td><td>400/403</td><td>Requested UPI/Cash/Cheque/Portal flag is OFF — use matched Bank Transfer or enable flag after review.</td></tr>
+        <tr><td><code>NIDHI_LOAN_V2_ACCRUAL_DISABLED</code> / <code>PENALTIES_DISABLED</code></td><td>400/403</td><td>Tenant Phase 3/4 flag defaults OFF until finance review completes.</td></tr>
+        <tr><td><code>NIDHI_LOAN_RATE_SLAB_OVERLAP</code></td><td>400</td><td>Overlapping tier inside same trigger kind; adjust ranges cleanly.</td></tr>
+        <tr><td><code>NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED</code></td><td>400</td><td>Selected debit/credit ref does not match bank statement line exactly.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section" id="sec-21"><h2><span class="section-num">21</span>Reversal &amp; Correction Procedure</h2>
+      <p>Same-value-date last-receipt return is allowed on open V2 loans using a linked bank debit and distinct correction decision — reversing allocations while keeping original evidence immutable (never freeing consumed bank lines). Later returns, closed loans, intervening activity, and closed periods hold for reviewed adjustment.</p>
+    </section>
+
+    <section class="guide-section" id="sec-22"><h2><span class="section-num">22</span>Frequently Asked Questions</h2>
+      <p><strong>Q: Why were "Secured Loan Quotation" and "Sanction a V2 loan" merged?</strong> A: Under permanent <code>LOAN_V2</code> cutover (<code>NIDHI-53A</code>), <code>LoanV2SanctionModal</code> provides the full quote, LTV/exposure breakdown, repayment schedule, draft save, and binding sanction in one clean workflow.<br/>
+      <strong>Q: Can a borrower receive a top-up without cancelling their loan?</strong> A: Yes, if the scheme enables <code>allowMultiTranche: true</code>, through <code>LoanV2TrancheModal</code> against a matched bank debit within cumulative LTV &amp; exposure caps.<br/>
+      <strong>Q: Does accrual-basis accounting double-count interest when the borrower pays?</strong> A: No — a ₹11,000 receipt (₹10,000 principal + ₹1,000 accrued) credits receivables by ₹11,000 and records <strong>₹0.00</strong> incremental receipt income.</p>
+    </section>
+
+    <section class="guide-section" id="sec-23"><h2><span class="section-num">23</span>Related Features</h2><p>Chapter 10 (Collateral V2) · Chapter 11 (Collections) · Chapter 12 (Teller) · Chapter 13 (Cheques) · Chapter 14 (Accounting) · Chapter 15 (Governance &amp; Overrides) · Worked Examples #10, #11, #14, #18–#22.</p></section>
+    <section class="guide-section" id="sec-24"><h2><span class="section-num">24</span>Next Recommended Activity</h2><p>Proceed to <a href="../collateral/index.html">Chapter 10 — Collateral &amp; Secured Lending</a>.</p></section>
+  
+        <div class="article-pager"><a class="pager-card" href="../../guides/recurring-deposits/index.html"><div class="pager-label">← Previous</div><div class="pager-title">Chapter 8 — Recurring Deposit (RD V2) Management</div></a><a class="pager-card v2-pager-right" href="../../guides/collateral/index.html"><div class="pager-label">Next →</div><div class="pager-title">Chapter 10 — Collateral &amp; Secured Lending</div></a></div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#sec-1">1. Feature Name</a></li><li><a href="#sec-2">2. Overview</a></li><li><a href="#sec-3">3. Business Purpose</a></li><li><a href="#sec-4">4. Who Can Use This Feature</a></li><li><a href="#sec-5">5. Required Permissions</a></li><li><a href="#sec-6">6. Prerequisites</a></li><li><a href="#sec-7">7. Navigation Path</a></li><li><a href="#sec-8">8. Step-by-Step Instructions</a></li><li><a href="#sec-9">9. Actual Application Screenshots</a></li><li><a href="#sec-10">10. Field-by-Field Reference</a></li><li><a href="#sec-11">11. Mandatory &amp; Optional Fields</a></li><li><a href="#sec-12">12. Validation Rules</a></li><li><a href="#sec-13">13. Business Rules &amp; V2 Engine</a></li><li><a href="#sec-14">14. Approval Requirements</a></li><li><a href="#sec-15">15. Financial Impact &amp; GL</a></li><li><a href="#sec-16">16. Expected Outcome</a></li><li><a href="#sec-17">17. Status Changes &amp; Diagrams</a></li><li><a href="#sec-18">18. Generated Documents</a></li><li><a href="#sec-19">19. Common Mistakes</a></li><li><a href="#sec-20">20. Error Handling &amp; Recovery</a></li><li><a href="#sec-21">21. Reversal &amp; Correction</a></li><li><a href="#sec-22">22. Frequently Asked Questions</a></li><li><a href="#sec-23">23. Related Features</a></li><li><a href="#sec-24">24. Next Recommended Activity</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../../search-index/search-index.js"></script>
+  <script src="../../assets/js/portal.js"></script>
+</body>
+</html>

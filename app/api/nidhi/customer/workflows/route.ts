@@ -223,6 +223,9 @@ export async function POST(request: Request) {
       }
     }
   } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'P2028') {
+      return withNoStore(fail('WORKFLOW_OPERATION_FAILED', 503));
+    }
     const code = err instanceof Error ? err.message : 'WORKFLOW_OPERATION_FAILED';
     return withNoStore(fail(code, mapErrorStatus(code)));
   }

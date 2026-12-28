@@ -472,6 +472,18 @@ test('WP29 Statutory Regulatory Engine & S29-01..S29-07 Chromium E2E Suite', asy
 
     const copy = getDictionarySync('en').nidhi;
 
+    // Verify the stored snapshot before opening the drawer so next dev compiles
+    // the API before the browser has transient inspection state to lose.
+    const apiSnapRes = await ctx.request.get(
+      `${origin}${NIDHI_CUSTOMER_REGULATORY_API_PATH}?action=getSnapshotDetail&decisionId=${encodeURIComponent(wp29Dec.id)}`,
+      { headers: { 'x-branch-id': branch.id } },
+    );
+    assert.equal(apiSnapRes.status(), 200);
+    const apiSnapJson = await apiSnapRes.json();
+    assert.equal(apiSnapJson.data.found, true);
+    assert.equal(apiSnapJson.data.isHistoricalLegacy, false);
+    assert.ok(apiSnapJson.data.clauseResults.some((row: { clauseCode: string }) => row.clauseCode === c01Seed.clauseCode));
+
     // 1. S29-05 Calculation Overview (verify Not Calculated wording when statutory CA inputs absent)
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_COMPLIANCE_PATH}?branch=${branch.id}`);
     await page.getByText(copy.wp29NotCalculatedMissingInputs).first().waitFor({ timeout: 20_000 });
@@ -513,13 +525,14 @@ test('WP29 Statutory Regulatory Engine & S29-01..S29-07 Chromium E2E Suite', asy
 
     // 6. S29-06 Transaction Clause Inspection Drawer (Decision Detail & Snapshots + Legacy non-fabrication)
     await page.getByRole('tab', { name: new RegExp(copy.policyReview, 'i') }).click();
+    await page.waitForURL(/tab=policies/);
     const decisionSection = page.locator('section[aria-labelledby="customer-policy-decisions-title"]');
     await decisionSection.getByPlaceholder(copy.decisionSearchPlaceholder).fill('WP29-MEM-001');
     await decisionSection.locator('tbody tr').first().getByRole('button', { name: copy.policyInspectBtn }).click();
     await page.getByRole('button', { name: copy.wp29InspectClausesBtn }).first().click();
     const clauseDrawer = page.getByRole('dialog', { name: copy.wp29ClauseDrawerTitle });
     await clauseDrawer.waitFor();
-    await clauseDrawer.getByText('WP29-CLAUSE-C-01').first().waitFor();
+    await clauseDrawer.getByText(c01Seed.clauseCode).first().waitFor();
     await page.screenshot({ path: join(SCREENSHOT_DIR, 's29-06-clause-drawer.png'), animations: 'disabled' });
     await clauseDrawer.getByRole('button', { name: copy.wp29CloseBtn }).first().click();
     await page.getByRole('button', { name: copy.customerCloseBtn }).click();
@@ -530,17 +543,7 @@ test('WP29 Statutory Regulatory Engine & S29-01..S29-07 Chromium E2E Suite', asy
     await page.getByText(copy.wp29UnknownHistoricalLabel).first().waitFor();
     await page.getByRole('button', { name: copy.customerCloseBtn }).click();
 
-    // 7. Regulatory API integrity check (preview & snapshot query over HTTP)
-    const apiSnapRes = await ctx.request.get(
-      `${origin}${NIDHI_CUSTOMER_REGULATORY_API_PATH}?action=getSnapshotDetail&decisionId=${encodeURIComponent(wp29Dec.id)}`,
-      { headers: { 'x-branch-id': branch.id } },
-    );
-    assert.equal(apiSnapRes.status(), 200);
-    const apiSnapJson = await apiSnapRes.json();
-    assert.equal(apiSnapJson.data.found, true);
-    assert.equal(apiSnapJson.data.isHistoricalLegacy, false);
-
-    // Legacy decision query returns historical legacy flag rather than fabricating PASS
+    // 7. Preview the non-destructive fixture repair over HTTP.
     const legSnapRes = await ctx.request.post(`${origin}${NIDHI_CUSTOMER_REGULATORY_API_PATH}`, {
       headers: { origin, 'content-type': 'application/json', 'x-branch-id': branch.id },
       data: { command: 'previewFixtureRepair' },

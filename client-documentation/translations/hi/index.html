@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="hi" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>निधिकोर फाइनेंस — ग्राहक उपयोगकर्ता मार्गदर्शिका (हिन्दी सारांश) — NidhiCore Finance User Manual</title>
+  <meta name="description" content="निधिकोर फाइनेंस (NidhiCore Finance) निधि कंपनियों के लिए सदस्य प्रबंधन, शेयर पूँजी, बचत खाते, सावधि जमा (FD), आवर्ती जमा (RD), सुरक्षित ऋण, वसूली (Collections), कैशियर संचालन और दोहरी-प्रविष्टि लेखांकन को एक ही सुरक्षित मंच पर संचालित करने की प्रणाली है।" />
+  <link rel="stylesheet" href="../../assets/css/portal.css" />
+</head>
+<body data-base="../../" data-page-id="lang-hi" data-lang="hi">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a><span class="sep">/</span><span>हिन्दी (Hindi)</span></nav>
+        
+    <header class="article-header">
+      <div class="article-eyebrow"><span class="badge badge-primary">हिन्दी (Hindi)</span><span class="badge badge-warning">Quick-Start Summary</span></div>
+      <h1>निधिकोर फाइनेंस — ग्राहक उपयोगकर्ता मार्गदर्शिका (हिन्दी सारांश)</h1>
+      <p class="lead">निधिकोर फाइनेंस (NidhiCore Finance) निधि कंपनियों के लिए सदस्य प्रबंधन, शेयर पूँजी, बचत खाते, सावधि जमा (FD), आवर्ती जमा (RD), सुरक्षित ऋण, वसूली (Collections), कैशियर संचालन और दोहरी-प्रविष्टि लेखांकन को एक ही सुरक्षित मंच पर संचालित करने की प्रणाली है।</p>
+    </header>
+    <div class="callout callout-warning">महत्वपूर्ण सूचना: यह पृष्ठ दैनिक उपयोग और प्रमुख वित्तीय शब्दावली का हिन्दी सारांश प्रदान करता है। किसी भी वैधानिक, लेखांकन या अनुपालन (Compliance) निर्देश के लिए अंग्रेज़ी मूल मार्गदर्शिका ही आधिकारिक मानी जाएगी।</div>
+    <section class="guide-section">
+      <h2>त्वरित शुरुआत (5 मुख्य चरण)</h2>
+      <ol class="step-list"><li>अपने स्टाफ विवरण से लॉगिन पृष्ठ (/nidhi/login) पर लॉग इन करें।</li><li>शीर्ष पट्टी में अपनी सही शाखा (Branch) और पसंदीदा भाषा (English / தமிழ் / हिन्दी) चुनें।</li><li>मेकर-चेकर नियम (Maker-Checker): कोई भी कर्मचारी अपने द्वारा तैयार लेनदेन को स्वयं स्वीकृत नहीं कर सकता। एक अलग चेकर (Checker) द्वारा समीक्षा और स्वीकृति अनिवार्य है।</li><li>दैनिक कार्य शुरू करते समय कैश ड्रॉअर का प्रारंभिक बैलेंस, व्यावसायिक तिथि और लंबित स्वीकृतियाँ अवश्य जांचें।</li><li>यदि कोई लेनदेन लंबित (Pending) या असफल दिखे, तो पहले उसकी वर्तमान स्थिति जांचें — बिना जांचे दोबारा लेनदेन न करें।</li></ol>
+    </section>
+    <section class="guide-section">
+      <h2>प्रमुख वित्तीय शब्दावली (Glossary)</h2>
+      <div class="table-wrap"><table><thead><tr><th>Term</th><th>Explanation</th></tr></thead><tbody><tr><td><strong>Maker (निर्माता / तैयारकर्ता)</strong></td><td>वह कर्मचारी जो सदस्य पंजीकरण, जमा, ऋण या वाउचर प्रविष्टि तैयार कर स्वीकृति के लिए भेजता है।</td></tr><tr><td><strong>Checker (समीक्षक / स्वीकृतकर्ता)</strong></td><td>वह स्वतंत्र अधिकारी जो प्रविष्टि की जांच कर उसे स्वीकृत (Approve) या सुधार हेतु वापस (Return) करता है।</td></tr><tr><td><strong>Fixed Deposit (FD / सावधि जमा)</strong></td><td>निश्चित अवधि और निश्चित ब्याज दर पर जमा की जाने वाली एकमुश्त राशि।</td></tr><tr><td><strong>Recurring Deposit (RD / आवर्ती जमा)</strong></td><td>हर माह नियमित किस्त जमा कर अवधि पूर्ण होने पर ब्याज सहित राशि प्राप्त करने की योजना।</td></tr><tr><td><strong>Net Owned Funds (NOF / शुद्ध स्वामित्व कोष)</strong></td><td>चुक्ता शेयर पूँजी + मुक्त आरक्षित निधि − वैधानिक कटौतियाँ।</td></tr><tr><td><strong>Reversal (उलटी / संशोधन प्रविष्टि)</strong></td><td>गलत प्रविष्टि को मिटाए बिना एक संतुलित विपरीत लेखा प्रविष्टि द्वारा सुधारने की सुरक्षित प्रक्रिया।</td></tr><tr><td><strong>Trial Balance (तलपट)</strong></td><td>यह सत्यापित करने वाली रिपोर्ट कि सभी डेबिट और क्रेडिट योग पूर्णतः बराबर हैं।</td></tr></tbody></table></div>
+    </section>
+    <section class="guide-section" id="v2-hi-summary">
+      <h2>v1.2.0 नए अपग्रेड (FD, RD एवं ऋण V2 सारांश)</h2>
+      <div class="callout callout-info">
+        <ul>
+          <li><strong>FD V2:</strong> नया <code>DEPOSIT_V2</code> इंजन, <strong>Company Policy Manager</strong> (<code>/company-policies</code>), <code>previewInternalFd</code> पूर्वावलोकन, <strong>Rule 13(6)</strong> डिफ़ॉल्ट बनाम 4-अनुमोदित कस्टम स्लैब (CS/CA/Management/Checker), तथा 2-चरणीय बैंक-मैच भुगतान।</li>
+          <li><strong>RD V2:</strong> वास्तविक रसीद-आधारित ब्याज उपार्जन, क्षतिपूरक संशोधन (<code>NIDHI-15</code>), और स्पष्ट <em>Funding pending</em> स्थिति। (<em>नोट: Flexible RD <code>RD-T02</code> अभी उपलब्ध नहीं है।</em>)</li>
+          <li><strong>केवल Loan V2 (<code>NIDHI-53A</code>):</strong> पुराना ऋण सृजन स्थायी रूप से बंद — अब <strong><code>LoanV2SanctionModal</code></strong> एकमात्र प्रक्रिया है। केवल Gold (चाँदी सहित), Property और FD-Lien मान्य; <code>SECURITY_VERIFIED</code> PDF प्रमाण, Multi-Tranche Top-Up, Stepped Slabs और Accrual-Basis लेखांकन।</li>
+        </ul>
+      </div>
+    </section>
+    <p><a class="btn btn-primary" href="../../index.html">पूर्ण अंग्रेज़ी मार्गदर्शिका खोलें (Open Full English Manual)</a></p>
+  
+        
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      
+    </div>
+  </div>
+
+  <script src="../../search-index/search-index.js"></script>
+  <script src="../../assets/js/portal.js"></script>
+  
+</body>
+</html>

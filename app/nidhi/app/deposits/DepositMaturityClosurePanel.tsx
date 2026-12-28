@@ -1,15 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { ActionButton, ModalDialog, PanelCard, StatusBadge } from '@/components/nidhi/ui';
 import { formatMaturityInstruction } from './DepositSchemeEditorModal';
-import { DepositDeathClaims, DepositDeathSettlementModal } from './DepositDeathClaims';
+import { DepositDeathClaims, DepositSettlementModal } from './DepositDeathClaims';
 import {
   formatDepositInr,
   type DepositCommandRunner,
   type DepositCopy,
   type DepositsWorkspaceData,
 } from './depositTypes';
+
+const subscribeToHydration = () => () => {};
 
 function formatSettlementType(copy: DepositCopy, value: string): string {
   switch (value) {
@@ -42,6 +44,7 @@ export default function DepositMaturityClosurePanel({
   busy: boolean;
   runCommand: DepositCommandRunner;
 }) {
+  const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const d = copy.dep;
   const activeOrMaturedAccounts = data.accounts.filter((a) => a.status === 'active' || a.status === 'matured_unpaid');
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
@@ -64,6 +67,11 @@ export default function DepositMaturityClosurePanel({
   const approvedDeathClaims = data.deathClaims.claims.filter(claim => claim.accountId === accountId && claim.status === 'APPROVED' && !claim.postMaturity?.settlementId);
   const verifiedClaim = approvedDeathClaims.find(claim => claim.id === deathClaimId);
   const v2DeathQuote = selectedAccount?.isV2 && settlementType === 'DECEASED_CLAIM';
+  const [reviewId, setReviewId] = useState('');
+  const [payoutLineId, setPayoutLineId] = useState('');
+  const review = data.settlements.find(row => row.id === reviewId && !row.deathClaimId);
+  const payoutLines = debitLines.filter(line => review && line.reference === review.payoutReference &&
+    line.amount === review.netPayable && line.postingDate >= review.businessDate);
   const deathSettlement = data.settlements.find(row => row.id === deathSettlementId);
   const payableClaim = data.deathClaims.claims.find(claim => claim.id === deathSettlement?.deathClaimId);
   const deathLines = debitLines.filter(line => {
@@ -107,6 +115,7 @@ export default function DepositMaturityClosurePanel({
                 variant="primary-pill"
                 size="sm"
                 icon="calculate"
+                disabled={!ready || busy}
                 onClick={() => setQuoteModalOpen(true)}
               >
                 {d.quoteSettlementBtn}
@@ -137,73 +146,82 @@ export default function DepositMaturityClosurePanel({
               </tr>
             </thead>
             <tbody>
-              {data.settlements.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.accountNumber}</td>
-                  <td>{formatSettlementType(copy, s.settlementType)}</td>
-                  <td>{s.requestedDate}</td>
-                  <td className="nidhi-num">{formatDepositInr(language, s.fundedPrincipal)}</td>
-                  <td className="nidhi-num">{formatDepositInr(language, s.grossEarnedInterest)}</td>
-                  <td className="nidhi-num">{formatDepositInr(language, s.netPayable)}</td>
-                  <td><StatusBadge status={s.status === 'PAID' || s.status === 'RENEWED' ? 'APPROVED' : 'PENDING'} label={s.status} /></td>
-                  <td>
-                    {s.deathClaimId && reviewerRole && (s.status === 'QUOTED' || s.status === 'PAYMENT_PENDING' || s.status === 'UNCLAIMED') && (
-                      <ActionButton size="sm" variant="secondary" onClick={() => setDeathSettlementId(s.id)}>
-                        {s.status === 'QUOTED' ? copy.uiV2DeathReview : d.approveSettlementBtn}
-                      </ActionButton>
-                    )}
-                    {!s.deathClaimId && reviewerRole === 'checker' && s.status === 'QUOTED' && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={busy}
-                        onClick={() => void runCommand({
-                          command: 'executeSettlement',
-                          settlementId: s.id,
-                          expectedQuoteHash: s.quoteHash,
-                          businessDate,
-                        }, { successMessage: d.approvalRecordedBadge })}
-                      >
-                        {copy.approveButton}
-                      </button>
-                    )}
-                    {!s.deathClaimId && reviewerRole === 'checker' && s.status === 'PAYMENT_PENDING' && selectedDebitLineId && (
-                      <div className="workspace-row-actions">
+              {data.settlements.map((s) => {
+                const ordinary = !s.deathClaimId && ['MATURITY', 'PREMATURE_CLOSURE'].includes(s.settlementType);
+                return (
+                  <tr key={s.id}>
+                    <td>{s.accountNumber}</td>
+                    <td>{formatSettlementType(copy, s.settlementType)}</td>
+                    <td>{s.requestedDate}</td>
+                    <td className="nidhi-num">{formatDepositInr(language, s.fundedPrincipal)}</td>
+                    <td className="nidhi-num">{formatDepositInr(language, s.grossEarnedInterest)}</td>
+                    <td className="nidhi-num">{formatDepositInr(language, s.netPayable)}</td>
+                    <td><StatusBadge status={s.status === 'PAID' || s.status === 'RENEWED' ? 'APPROVED' : 'PENDING'} label={s.status} /></td>
+                    <td>
+                      {s.deathClaimId && reviewerRole && (s.status === 'QUOTED' || s.status === 'PAYMENT_PENDING' || s.status === 'UNCLAIMED') && (
+                        <ActionButton size="sm" variant="secondary" onClick={() => setDeathSettlementId(s.id)}>
+                          {s.status === 'QUOTED' ? copy.uiV2DeathReview : d.approveSettlementBtn}
+                        </ActionButton>
+                      )}
+                      {ordinary && reviewerRole && ['QUOTED', 'PAYMENT_PENDING'].includes(s.status) && (
+                        <ActionButton size="sm" variant="secondary" disabled={!ready || busy}
+                          onClick={() => { setPayoutLineId(''); setReviewId(s.id); }}>
+                          {s.status === 'QUOTED' ? copy.policyInspectBtn : copy.wp28OpMaturityPayout}
+                        </ActionButton>
+                      )}
+                      {!ordinary && !s.deathClaimId && reviewerRole === 'checker' && s.status === 'QUOTED' && (
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          className="btn btn-secondary btn-sm"
                           disabled={busy}
                           onClick={() => void runCommand({
-                            command: 'settleMaturityPayout',
+                            command: 'executeSettlement',
                             settlementId: s.id,
+                            expectedQuoteHash: s.quoteHash,
                             businessDate,
-                            settlementLineId: selectedDebitLineId,
                           }, { successMessage: d.approvalRecordedBadge })}
                         >
-                          {d.approveSettlementBtn}
+                          {copy.approveButton}
                         </button>
-                        {renewProductCode && (
+                      )}
+                      {!ordinary && !s.deathClaimId && reviewerRole === 'checker' && s.status === 'PAYMENT_PENDING' && selectedDebitLineId && (
+                        <div className="workspace-row-actions">
                           <button
                             type="button"
-                            className="btn btn-secondary btn-sm"
+                            className="btn btn-primary btn-sm"
                             disabled={busy}
                             onClick={() => void runCommand({
-                              command: 'renewDeposit',
+                              command: 'settleMaturityPayout',
                               settlementId: s.id,
-                              expectedQuoteHash: s.quoteHash,
                               businessDate,
-                              newProductCode: renewProductCode,
-                              tenureMonths: renewTenure,
+                              settlementLineId: selectedDebitLineId,
                             }, { successMessage: d.approvalRecordedBadge })}
                           >
-                            {d.renewDepositBtn}
+                            {d.approveSettlementBtn}
                           </button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                          {renewProductCode && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={busy}
+                              onClick={() => void runCommand({
+                                command: 'renewDeposit',
+                                settlementId: s.id,
+                                expectedQuoteHash: s.quoteHash,
+                                businessDate,
+                                newProductCode: renewProductCode,
+                                tenureMonths: renewTenure,
+                              }, { successMessage: d.approvalRecordedBadge })}
+                            >
+                              {d.renewDepositBtn}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -224,8 +242,11 @@ export default function DepositMaturityClosurePanel({
         )}
       </PanelCard>
 
+      {review && reviewerRole && <DepositSettlementModal key={review.id + review.status} {...claimUi}
+        settlement={review} bankLines={payoutLines} bankLine={payoutLines.find(line => line.id === payoutLineId)}
+        selectBankLine={setPayoutLineId} close={() => setReviewId('')} />}
       <DepositDeathClaims {...claimUi} data={data} />
-      {deathSettlement && payableClaim && <DepositDeathSettlementModal key={deathSettlement.id} {...claimUi}
+      {deathSettlement && payableClaim && <DepositSettlementModal key={deathSettlement.id} {...claimUi}
         claim={payableClaim} settlement={deathSettlement} bankLine={deathLine} bankLines={deathLines} selectBankLine={setSelectedDebitLineId} close={() => setDeathSettlementId('')} />}
 
       <ModalDialog

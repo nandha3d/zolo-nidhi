@@ -850,6 +850,13 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
     await v2Editor.getByLabel(copy.uiClosurePolicyModeLabel).selectOption('CLIENT_CUSTOM_SLAB');
     await v2Editor.getByRole('button', { name: copy.uiLoadClientSlabPresetBtn }).click();
     assert.equal(await v2Editor.getByLabel(copy.uiSourceRate).inputValue(), '10.25');
+    await waitForPost(mkPage, 'previewInternalFd', () => v2Editor.getByRole('button', { name: copy.uiInternalSlabs }).click());
+    for (const rate of ['2.550000%', '5.100000%', '7.650000%', '8.250000%']) {
+      await v2Editor.getByText(rate, { exact: true }).waitFor();
+    }
+    await shot(mkPage, 'internal-fd-slabs');
+    await v2Editor.getByRole('textbox', { name: copy.uiPreviewPrincipal, exact: true }).fill('2000');
+    assert.equal(await v2Editor.getByText('2.550000%', { exact: true }).count(), 0);
     assert.equal(await v2Editor.getByLabel(copy.uiRateInterpretation).inputValue(), 'PENDING_CLIENT_CONFIRMATION');
     const references = ['browser-fixture-calendar', 'unverified-closure-reference',
       'unverified-withholding-reference', 'unverified-disclosure-reference'];
@@ -889,7 +896,29 @@ test('FD & RD Deposit Lifecycle End-to-End Chromium Suite (J1-J6, Dual Maker & C
     const fdDraft = await prisma.nidhiDepositProductVersion.findFirstOrThrow({
       where: { ...claimScope, status: 'DRAFT', product: { code: 'v2-browser-fd' } },
     });
-    assert.equal(depositProductTermsV2.parse(fdDraft.terms).payoutFrequency, 'MATURITY');
+    const fdDraftTerms = depositProductTermsV2.parse(fdDraft.terms);
+    assert.equal(fdDraftTerms.payoutFrequency, 'MATURITY');
+
+    const fdCatalogueUrl = `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=catalogue`;
+    await gotoStable(mkPage, fdCatalogueUrl);
+    const fdSchemeRow = mkPage.getByRole('row').filter({ hasText: fdDraft.versionCode, has: mkPage.getByText('V2 browser FD', { exact: true }) });
+    await fdSchemeRow.getByRole('button', { name: copy.uiEdit, exact: true }).click();
+    const fdDraftEditor = mkPage.getByRole('dialog');
+    await fdDraftEditor.getByRole('button', { name: d.stepPreviewSubmit }).click();
+    await waitForPost(mkPage, 'submitSchemeVersion', () => fdDraftEditor.getByRole('button', { name: d.submitForReviewBtn }).click());
+    await fdDraftEditor.waitFor({ state: 'hidden' });
+
+    await gotoStable(mkPage, fdCatalogueUrl);
+    await fdSchemeRow.getByRole('button', { name: d.cloneAsNewVersionBtn }).click();
+    const fdCloneEditor = mkPage.getByRole('dialog', { name: `${d.cloneAsNewVersionBtn} · V2 browser FD` });
+    const cloned = await waitForPost(mkPage, 'saveSchemeDraft', () => fdCloneEditor.getByRole('button', { name: d.saveDraftBtn }).click());
+    assert.equal(cloned.request().postDataJSON().draft.versionId, undefined);
+    const [submittedVersion, clonedDraft] = await Promise.all([
+      prisma.nidhiDepositProductVersion.findUniqueOrThrow({ where: { id: fdDraft.id } }),
+      prisma.nidhiDepositProductVersion.findFirstOrThrow({ where: { ...claimScope, productId: fdDraft.productId, status: 'DRAFT' } }),
+    ]);
+    assert.equal(submittedVersion.status, 'SUBMITTED');
+    assert.deepEqual(depositProductTermsV2.parse(clonedDraft.terms).closureChartDraft, fdDraftTerms.closureChartDraft);
 
     await gotoStable(mkPage, `${origin}${NIDHI_CUSTOMER_DEPOSITS_PATH}?branch=${branch.id}&tab=schemes&sub=builder&kind=RD`);
     const rdEditor = mkPage.getByRole('dialog', { name: copy.uiNewRdScheme });

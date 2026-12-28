@@ -396,7 +396,9 @@ test('FD & RD Deposit Lifecycle Pure Calculation & Governance Rules (DEP-AC)', a
     const setupSrc = readFileSync('app/nidhi/app/deposits/DepositSetupWorkspace.tsx', 'utf8');
     assert.ok(!setupSrc.includes('proposeLoanScheme'));
     const lendingSrc = readFileSync('app/nidhi/app/lending/CustomerLendingClient.tsx', 'utf8');
-    assert.ok(lendingSrc.includes('proposeLoanScheme'));
+    assert.ok(lendingSrc.includes('LoanSchemeV2Modal'));
+    assert.ok(lendingSrc.includes('reviewCanonicalLoanScheme'));
+    assert.ok(!lendingSrc.includes("command: 'proposeLoanScheme'"));
   });
 
   await t.test('RULE_14_RESERVE readiness fails on non-compliant inputs even when approved row exists', () => {

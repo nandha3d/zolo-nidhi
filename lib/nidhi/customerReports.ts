@@ -182,6 +182,11 @@ async function buildNidhiCustomerReportCsvBody(
       };
     }
     case 'FD_RD_DEPOSIT_LEDGER': {
+      const effectiveEventWhere = {
+        ...scope,
+        businessDate: { lte: asOfDay },
+        OR: [{ reversal: { is: null } }, { reversal: { is: { ...scope, businessDate: { gt: asOfDay } } } }],
+      };
       const accounts = await prisma.nidhiDepositAccount.findMany({
         where: { ...scope, openedOn: { lte: asOfDay } },
         orderBy: { openedOn: 'desc' },
@@ -190,10 +195,82 @@ async function buildNidhiCustomerReportCsvBody(
           productVersion: { select: { versionCode: true, product: { select: { code: true } } } },
         },
       });
+      const accountIds = accounts.map((a) => a.id);
+      const [contribs, accruals, revisions, paidEvents, liens, settlements] = accountIds.length > 0
+        ? await Promise.all([
+            prisma.nidhiDepositContribution.groupBy({
+              by: ['accountId'],
+              where: { ...scope, accountId: { in: accountIds }, valueDate: { lte: asOfDay }, event: effectiveEventWhere },
+              _sum: { amount: true },
+            }),
+            prisma.nidhiDepositAccrual.groupBy({
+              by: ['accountId'],
+              where: { ...scope, accountId: { in: accountIds }, through: { lte: asOfDay }, event: effectiveEventWhere },
+              _sum: { amount: true },
+            }),
+            prisma.nidhiDepositAccrualRevision.groupBy({
+              by: ['accountId'],
+              where: { ...scope, accountId: { in: accountIds }, through: { lte: asOfDay }, event: effectiveEventWhere },
+              _sum: { deltaAmount: true },
+            }),
+            prisma.nidhiFinancialEvent.findMany({
+              where: { ...effectiveEventWhere, subjectRef: { in: accountIds }, kind: { in: ['interest_paid', 'interest_capitalized'] } },
+              select: { subjectRef: true, allocation: true },
+            }),
+            prisma.nidhiDepositReservation.groupBy({
+              by: ['accountId'],
+              where: {
+                ...scope,
+                accountId: { in: accountIds },
+                reservationType: 'PLEDGE_LIEN',
+                status: { in: ['RESERVED', 'ACTIVE'] },
+                createdAt: { lte: asOfEnd },
+                OR: [{ releasedAt: null }, { releasedAt: { gt: asOfEnd } }],
+              },
+              _sum: { amount: true },
+            }),
+            prisma.nidhiDepositSettlement.findMany({
+              where: {
+                ...scope,
+                accountId: { in: accountIds },
+                businessDate: { lte: asOfDay },
+                status: { in: ['PAYMENT_PENDING', 'UNCLAIMED'] },
+              },
+              select: { accountId: true, status: true, netPayable: true },
+            }),
+          ])
+        : [[], [], [], [], [], []];
+
+      const contribMap = new Map(contribs.map((r) => [r.accountId, new Prisma.Decimal(r._sum.amount ?? 0)]));
+      const accrualMap = new Map<string, Prisma.Decimal>();
+      for (const r of accruals) accrualMap.set(r.accountId, (accrualMap.get(r.accountId) ?? new Prisma.Decimal(0)).add(r._sum.amount ?? 0));
+      for (const r of revisions) accrualMap.set(r.accountId, (accrualMap.get(r.accountId) ?? new Prisma.Decimal(0)).add(r._sum.deltaAmount ?? 0));
+      const paidMap = new Map<string, Prisma.Decimal>();
+      for (const ev of paidEvents) {
+        const items = Array.isArray(ev.allocation) ? (ev.allocation as Array<{ component?: string; amount?: string }>) : [];
+        let amt = paidMap.get(ev.subjectRef) ?? new Prisma.Decimal(0);
+        for (const item of items) {
+          if (item.amount && (item.component === 'net' || item.component === 'withholding' || item.component === 'interest')) {
+            amt = amt.add(item.amount);
+          }
+        }
+        paidMap.set(ev.subjectRef, amt);
+      }
+      const lienMap = new Map(liens.map((r) => [r.accountId, new Prisma.Decimal(r._sum.amount ?? 0)]));
+      const maturedPayableMap = new Map<string, Prisma.Decimal>();
+      const unclaimedPayableMap = new Map<string, Prisma.Decimal>();
+      for (const s of settlements) {
+        if (s.status === 'UNCLAIMED') {
+          unclaimedPayableMap.set(s.accountId, (unclaimedPayableMap.get(s.accountId) ?? new Prisma.Decimal(0)).add(s.netPayable));
+        } else {
+          maturedPayableMap.set(s.accountId, (maturedPayableMap.get(s.accountId) ?? new Prisma.Decimal(0)).add(s.netPayable));
+        }
+      }
+
       return {
         filename: `nidhi-current-deposit-contracts-${asOf}.csv`,
         csv: formatCsvRows(
-          ['accountNumber', 'kind', 'memberNumber', 'memberName', 'productCode', 'openedOn', 'maturityDate', 'contractedAmount', 'contractAnnualRate', 'currentAccountStatus'],
+          ['accountNumber', 'kind', 'memberNumber', 'memberName', 'productCode', 'openedOn', 'maturityDate', 'contractedAmount', 'fundedPrincipal', 'accruedInterest', 'interestPaid', 'activeLienAmount', 'maturedPayable', 'unclaimedPayable', 'contractAnnualRate', 'currentAccountStatus'],
           accounts.map((a) => [
             a.accountNumber,
             a.kind,
@@ -203,6 +280,12 @@ async function buildNidhiCustomerReportCsvBody(
             a.openedOn.toISOString().slice(0, 10),
             a.maturityDate.toISOString().slice(0, 10),
             a.contractedAmount.toFixed(2),
+            (contribMap.get(a.id) ?? new Prisma.Decimal(0)).toFixed(2),
+            (accrualMap.get(a.id) ?? new Prisma.Decimal(0)).toFixed(2),
+            (paidMap.get(a.id) ?? new Prisma.Decimal(0)).toFixed(2),
+            (lienMap.get(a.id) ?? new Prisma.Decimal(0)).toFixed(2),
+            (maturedPayableMap.get(a.id) ?? new Prisma.Decimal(0)).toFixed(2),
+            (unclaimedPayableMap.get(a.id) ?? new Prisma.Decimal(0)).toFixed(2),
             a.annualRate.toFixed(2),
             a.status,
           ]),
@@ -226,7 +309,12 @@ async function buildNidhiCustomerReportCsvBody(
           allocations: {
             where: {
               contribution: {
-                event: { businessDate: { lte: asOfDay }, reversal: { is: null } },
+                valueDate: { lte: asOfDay },
+                event: {
+                  ...scope,
+                  businessDate: { lte: asOfDay },
+                  OR: [{ reversal: { is: null } }, { reversal: { is: { ...scope, businessDate: { gt: asOfDay } } } }],
+                },
               },
             },
             select: { amount: true },
@@ -273,7 +361,15 @@ async function buildNidhiCustomerReportCsvBody(
         include: {
           memberProfile: { select: { memberNumber: true, customer: { select: { name: true } } } },
           productVersion: { select: { versionCode: true, product: { select: { code: true } } } },
-          reservations: { where: { releasedAt: null }, select: { id: true } },
+          reservations: {
+            where: {
+              reservationType: 'PLEDGE_LIEN',
+              status: { in: ['RESERVED', 'ACTIVE'] },
+              createdAt: { lte: asOfEnd },
+              OR: [{ releasedAt: null }, { releasedAt: { gt: asOfEnd } }],
+            },
+            select: { id: true },
+          },
         },
       });
       return {
@@ -297,25 +393,30 @@ async function buildNidhiCustomerReportCsvBody(
       };
     }
     case 'DEPOSIT_INTEREST_SUMMARY': {
-      const accruals = await prisma.nidhiDepositAccrual.findMany({
-        where: {
-          ...scope,
-          through: { lte: asOfDay },
-          event: { reversal: { is: null } },
-        },
-        include: {
-          account: {
-            select: {
-              accountNumber: true,
-              kind: true,
-              status: true,
-              annualRate: true,
-              memberProfile: { select: { memberNumber: true } },
-            },
-          },
-        },
-        orderBy: { through: 'asc' },
-      });
+      const effectiveEventWhere = {
+        ...scope,
+        businessDate: { lte: asOfDay },
+        OR: [{ reversal: { is: null } }, { reversal: { is: { ...scope, businessDate: { gt: asOfDay } } } }],
+      };
+      const accountSelect = {
+        accountNumber: true,
+        kind: true,
+        status: true,
+        annualRate: true,
+        memberProfile: { select: { memberNumber: true } },
+      } as const;
+      const [accruals, revisions] = await Promise.all([
+        prisma.nidhiDepositAccrual.findMany({
+          where: { ...scope, through: { lte: asOfDay }, event: effectiveEventWhere },
+          include: { account: { select: accountSelect } },
+          orderBy: { through: 'asc' },
+        }),
+        prisma.nidhiDepositAccrualRevision.findMany({
+          where: { ...scope, through: { lte: asOfDay }, event: effectiveEventWhere },
+          include: { account: { select: accountSelect } },
+          orderBy: [{ through: 'asc' }, { revision: 'asc' }],
+        }),
+      ]);
       const byAccount = new Map<string, {
         accountNumber: string;
         kind: string;
@@ -325,21 +426,28 @@ async function buildNidhiCustomerReportCsvBody(
         lastAccruedThrough: string;
         totalAccrued: Prisma.Decimal;
       }>();
-      for (const row of accruals) {
-        const cur = byAccount.get(row.accountId) ?? {
-          accountNumber: row.account.accountNumber,
-          kind: row.account.kind,
-          memberNumber: row.account.memberProfile.memberNumber,
-          annualRate: row.account.annualRate.toFixed(2),
-          status: row.account.status,
-          lastAccruedThrough: row.through.toISOString().slice(0, 10),
+      const applyAccrualRow = (
+        accountId: string,
+        account: { accountNumber: string; kind: string; status: string; annualRate: Prisma.Decimal; memberProfile: { memberNumber: string } },
+        through: Date,
+        delta: Prisma.Decimal,
+      ) => {
+        const dt = through.toISOString().slice(0, 10);
+        const cur = byAccount.get(accountId) ?? {
+          accountNumber: account.accountNumber,
+          kind: account.kind,
+          memberNumber: account.memberProfile.memberNumber,
+          annualRate: account.annualRate.toFixed(2),
+          status: account.status,
+          lastAccruedThrough: dt,
           totalAccrued: new Prisma.Decimal(0),
         };
-        cur.totalAccrued = cur.totalAccrued.add(row.amount);
-        const dt = row.through.toISOString().slice(0, 10);
+        cur.totalAccrued = cur.totalAccrued.add(delta);
         if (dt > cur.lastAccruedThrough) cur.lastAccruedThrough = dt;
-        byAccount.set(row.accountId, cur);
-      }
+        byAccount.set(accountId, cur);
+      };
+      for (const row of accruals) applyAccrualRow(row.accountId, row.account, row.through, row.amount);
+      for (const rev of revisions) applyAccrualRow(rev.accountId, rev.account, rev.through, rev.deltaAmount);
       return {
         filename: `nidhi-deposit-interest-summary-${asOf}.csv`,
         csv: formatCsvRows(
@@ -481,8 +589,8 @@ async function buildNidhiCustomerReportCsvBody(
                 kind: { in: ['loan_funded', 'loan_v2_bank_receipt'] },
                 OR: [{ reversal: { is: null } }, { reversal: { is: { ...tenantScope, businessDate: { gt: asOfDay } } } }],
               },
-              orderBy: [{ sequence: 'asc' }, { id: 'asc' }],
-              select: { id: true, subjectRef: true, kind: true, businessDate: true, allocation: true },
+              orderBy: [{ businessDate: 'asc' }, { sequence: 'asc' }, { id: 'asc' }],
+              select: { id: true, subjectRef: true, kind: true, sourceRef: true, businessDate: true, allocation: true },
             })
           : [];
         const eventsByLoan = new Map<string, typeof v2Events>();
@@ -510,7 +618,25 @@ async function buildNidhiCustomerReportCsvBody(
               const receipts = evs
                 .filter((e) => e.kind === 'loan_v2_bank_receipt')
                 .map((e) => ({ id: e.id, valueDate: e.businessDate.toISOString().slice(0, 10), allocation: e.allocation }));
-              const econ = await readV2LoanEconomics(tx, secured, l.id, secured.quoteHash, signed, asOf, receipts);
+              const additionalTranches = evs
+                .filter((e) => e.kind === 'loan_funded' && e.id !== secured.fundingEventId)
+                .map((e) => {
+                  const allocs = Array.isArray(e.allocation) ? (e.allocation as Array<{ component?: string; amount?: string }>) : [];
+                  const principal = allocs
+                    .filter((item) => item.component === 'principal' && item.amount)
+                    .reduce((sum, item) => sum.add(item.amount!), new Prisma.Decimal(0));
+                  return { reference: e.sourceRef, valueDate: e.businessDate.toISOString().slice(0, 10), amount: principal.toFixed(2) };
+                });
+              const econ = await readV2LoanEconomics(
+                tx,
+                secured,
+                l.id,
+                secured.quoteHash,
+                signed,
+                asOf,
+                receipts,
+                additionalTranches,
+              );
               out = econ.position.outstandingPrincipal;
               daysOverdue = econ.daysPastDue;
               basis = econ.revision ? 'DERIVED_V2_AS_OF_RESTRUCTURE_HOLD' : 'DERIVED_V2_AS_OF';
@@ -519,6 +645,7 @@ async function buildNidhiCustomerReportCsvBody(
           const cls = classifyNidhiLoanNpa({
             outstandingPrincipal: out,
             daysOverdue,
+            monthsInNpa: daysOverdue > 90 ? Math.floor((daysOverdue - 90) / 30) : 0,
             isSecured: true,
           });
           reportRows.push([l.loanCode, l.branchId, out, daysOverdue, cls.bucket, cls.ratePct, cls.provisionAmount, basis]);
@@ -593,13 +720,13 @@ async function buildNidhiCustomerReportCsvBody(
     case 'NDH_3_HALF_YEARLY_WORKPAPER': {
       const [snapshot, tenant] = await Promise.all([
         buildAuthoritativeEntityComplianceSnapshot(actor, asOf),
-        prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true, slug: true } }),
+        prisma.tenant.findUnique({ where: { id: actor.tenantId }, select: { name: true } }),
       ]);
       const workpaper = buildNdh3Workpaper({
         halfYearEndDate: asOf,
         dueDate: null,
         companyName: tenant?.name ?? actor.tenantId,
-        cin: tenant?.slug ?? actor.tenantId,
+        cin: null,
         snapshot,
       });
       return {

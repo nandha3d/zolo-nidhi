@@ -167,6 +167,66 @@ export const ROLE_GUIDES = [
     scenarios: 'Client executive walkthrough or board demo session.',
     escalation: 'Request a named operational role from Organisation Admin if write access is required.',
   },
+  {
+    id: 'management_authority',
+    name: 'Authorized Management (MD / Board)',
+    purpose: 'Proposes company/operational policies, manages approval limits, and records Board-delegated authority approval on statutory overrides.',
+    responsibilities: 'Translate Board resolutions into operational limits and authorize statutory override requests after professional review.',
+    modules: 'Compliance → Statutory Overrides, Operational Policies, Approvals (view), Reports.',
+    actions: 'Create/submit policy & override drafts, record Board resolution/delegation approval with evidence hash, revoke superseded policies.',
+    restricted: 'Cannot act as final Checker on overrides, cannot bypass professional reviews, and cannot treat approval as statutory legality.',
+    approvals: 'Company authority stage of statutory overrides only (distinct from Initiator and Checker).',
+    daily: 'Monitor pending override authority approvals and expiring-soon override alerts.',
+    monthly: 'Review active operational limits, maturity closure policies, and loan foreclosure policies.',
+    reports: 'Compliance Dashboard (Active Overrides, Expiring Within 30d, Non-Compliant Deviations).',
+    scenarios: 'Approving an override with a Board resolution ref; updating Branch Manager approval ceilings.',
+    escalation: 'Escalate legal/statutory disputes to CS, CA, or Legal Reviewer.',
+  },
+  {
+    id: 'ca_reviewer',
+    name: 'Chartered Accountant (CA)',
+    purpose: 'Provides financial, taxation, NOF, and accounting review on relevant policies and statutory overrides without approving routine transactions.',
+    responsibilities: 'Verify audited NOF, TDS basis, interest calculations, deposit-to-NOF ratio, and loan exposure overrides.',
+    modules: 'Compliance → Statutory Overrides, Phase 1 Financials (read-only), Accounting (review).',
+    actions: 'Record CA discipline review with registration number, legality opinion, notes, and evidence hash.',
+    restricted: 'Cannot activate statutory overrides, create routine policy drafts, or bypass Checker approval.',
+    approvals: 'CA discipline slot on statutory overrides and financial inputs only.',
+    daily: 'None required for routine FD/RD/loan transactions.',
+    monthly: 'Review NOF/TDS implications and financially significant override requests.',
+    reports: 'Trial Balance, Statutory Inputs, Compliance Snapshot.',
+    scenarios: 'Reviewing a TAX_AND_TDS_BASIS or DEPOSIT_TO_NOF_RATIO override.',
+    escalation: 'Escalate statutory wording questions to CS or Legal Reviewer.',
+  },
+  {
+    id: 'cs_reviewer',
+    name: 'Company Secretary (CS)',
+    purpose: 'Verifies statutory compliance, Board resolutions, delegation orders, and Nidhi Rules applicability.',
+    responsibilities: 'Review official statutory source documents and CS/Compliance slots on statutory overrides.',
+    modules: 'Compliance → Regulatory Library, Statutory Overrides, Phase 1 Statutory Setup.',
+    actions: 'Record CS/Compliance discipline review with legality opinion, notes, and evidence hash.',
+    restricted: 'Cannot activate overrides directly or mark unsupported company exceptions as legally compliant.',
+    approvals: 'CS/Compliance discipline slot on statutory overrides and statutory source verification.',
+    daily: 'Check pending statutory compliance review requests.',
+    monthly: 'Review regulatory updates, expiring overrides, and non-compliant deviation registers.',
+    reports: 'Statutory Source Library, Override Audit Trail, Compliance Snapshot.',
+    scenarios: 'Reviewing a PREMATURE_CLOSURE_STATUTORY amendment override.',
+    escalation: 'Escalate disputed interpretations to Legal Reviewer and Board.',
+  },
+  {
+    id: 'legal_reviewer',
+    name: 'Legal Reviewer',
+    purpose: 'Reviews statutory interpretation disputes, contractual obligations, exceptional death claims, and legally sensitive overrides.',
+    responsibilities: 'Assess legal risk and record formal opinion on legality for legal-scoped override requests.',
+    modules: 'Compliance → Statutory Overrides, Regulatory Library (read-only).',
+    actions: 'Record Legal discipline review with registration number, legality opinion, notes, and evidence hash.',
+    restricted: 'Cannot activate overrides or modify approved policy records.',
+    approvals: 'Legal discipline slot on statutory overrides only.',
+    daily: 'As-needed review of escalated legal/dispute cases.',
+    monthly: 'Audit active legal interpretation overrides and upcoming expirations.',
+    reports: 'Override Audit Trail, Non-Compliant Deviation Log.',
+    scenarios: 'Reviewing an EXCEPTIONAL_DEATH_CLAIM or LEGAL_INTERPRETATION override.',
+    escalation: 'Escalate material legal exposure to Board of Directors.',
+  },
 ];
 
 export const DAILY_OPS_CHECKLISTS = [
@@ -243,6 +303,9 @@ export const TROUBLESHOOTING_ITEMS = [
   { err: 'Unable to print receipt or manual', mod: 'Receipts / Browser', cause: 'Pop-up blocker enabled, print preview disabled, or printer offline.', check: 'Allow pop-ups for the NidhiCore domain or use Ctrl+P.', fix: 'Download PDF where available and print from your PDF viewer.', avoid: 'Do not re-post the transaction just to get another receipt.', esc: 'Receipt PDF/page fails to load.', info: 'Browser name/version, receipt number.' },
   { err: 'Unable to download export file', mod: 'Reports / Exports', cause: 'Browser download block, expired session, or missing export permission.', check: 'Confirm session is active and browser allows downloads from this site.', fix: 'Refresh, re-authenticate if needed, and retry the export.', avoid: 'Do not share exported spreadsheets containing member PII over unencrypted chat.', esc: 'Download fails across browsers.', info: 'Report type, filter values, browser error.' },
   { err: 'Session expired message', mod: 'Authentication', cause: 'Idle timeout or logout in another tab/window.', check: 'Check whether unsaved form changes exist before refreshing.', fix: 'Sign in again on /nidhi/login and verify whether your draft saved before continuing.', avoid: 'Do not leave shared counter terminals logged in unattended.', esc: 'Logged out immediately within seconds of signing in.', info: 'Browser, approximate time, action before expiry.' },
+  { err: 'Statutory conflict warning in Closure Policy', mod: 'Phase 3 / Compliance', cause: 'Proposed lock-in (< 3m), 0% interest window (< 6m), penalty (< 2%), overlapping slab, or rate exceeds Rule 13(6) / Rule 13(5) defaults.', check: 'Review the exact rule codes listed inside the warning notice.', fix: 'Either adjust values back inside statutory bounds OR click "Initiate Statutory Override" to follow the controlled override workflow.', avoid: 'Never try to bypass the warning through ordinary Checker approval.', esc: 'Statutory amendment awaiting product update.', info: 'Conflicting rule code, original vs proposed value, supporting circular.' },
+  { err: 'NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE', mod: 'Statutory Overrides / Closure', cause: 'Referenced override is a COMPANY_EXCEPTION without legal exemption, unverified, expired, or revoked.', check: 'Open Compliance → Statutory Overrides and inspect Compliance Status and Live Settlement badges.', fix: 'Use the standard statutory rule or obtain a verified statutory exemption/amendment override with full approvals.', avoid: 'Do not assume internal approval confers legal settlement eligibility.', esc: 'Legally recognized order not yet uploaded/verified.', info: 'Override code, compliance status, business date.' },
+  { err: 'NIDHI_GOVERNANCE_PERMISSION_DENIED', mod: 'RBAC / Governance', cause: 'Active user lacks the required granular permission (e.g., System Admin attempting to approve/activate an override, or CA attempting activation).', check: 'Verify your role grants and professional designations in Staff & Authority (/nidhi/app/staff).', fix: 'Hand off the action to the properly designated Maker, CA/CS/Legal Reviewer, Authorized Management, or independent Checker.', avoid: 'Never grant overlapping Maker + Checker roles to the same user.', esc: 'Staff grant missing for an appointed officer.', info: 'Username, attempted command, required permission code.' },
 ];
 
 export const FAQ_ITEMS = [
@@ -265,6 +328,10 @@ export const FAQ_ITEMS = [
   { cat: 'Approvals', q: 'Why can I not approve a request I submitted?', a: 'NidhiCore strictly enforces Maker-Checker segregation of duties on the server so the same user can never prepare and approve the same item.' },
   { cat: 'Reports', q: 'Why is the Company-wide Compliance report unavailable to me?', a: 'Company-level snapshots require an authorized superadmin with active Checker authority. Branch managers and other authorized roles view branch-scoped reports.' },
   { cat: 'Troubleshooting', q: 'Are live bank transfers, SMS, or Tally sync active in this package?', a: 'No. External integrations (payment gateway, banking APIs, SMS/email, Tally, antivirus scanning) operate in sandbox/simulated mode until live credentials and provider certifications are configured.' },
+  { cat: 'Policy Governance', q: 'Can a System Admin (superadmin) approve policies or activate statutory overrides?', a: 'No. System Admin manages users and authority grants only. Policy approval, Board-delegated authority approval, and override activation require separate dedicated role grants.' },
+  { cat: 'Policy Governance', q: 'Do we have to create logins for external CA, CS, or Legal advisors?', a: 'No. In the Statutory Overrides review modal, select EXTERNAL_UPLOADED_EVIDENCE and record the advisor’s name, registration number, document reference, and SHA-256 hash.' },
+  { cat: 'Policy Governance', q: 'What is the difference between Workflow Status and Compliance Status on an override?', a: 'Workflow Status tracks internal approval stages (DRAFT through ACTIVE). Compliance Status tracks legality independently — a COMPANY_EXCEPTION can be internally approved yet remain NON_COMPLIANT_DEVIATION with live settlement blocked.' },
+  { cat: 'Policy Governance', q: 'Where do I configure operational approval limits, maturity closure, and loan foreclosure policies?', a: 'Open Compliance → Operational Policies (/nidhi/app/compliance?tab=operationalPolicies). Each policy is versioned and moves from SUBMITTED to ACTIVE only after independent Checker approval.' },
 ];
 
 export const GLOSSARY_TERMS = [
@@ -302,6 +369,11 @@ export const GLOSSARY_TERMS = [
   ['Subledger', 'Detailed module ledger (Member, Share, Deposit, or Loan) whose total must reconcile with its control account in the General Ledger.'],
   ['Trial Balance', 'A report verifying that the sum of all Debit balances equals the sum of all Credit balances.'],
   ['Unencumbered Term Deposit', 'A term deposit free of any lien, pledge, or claim, eligible to count toward the Rule 14 reserve.'],
+  ['Authorized Management', 'Delegated company authority (MD / Board representative) authorized to configure operational limits and approve the company-authority stage of statutory overrides using Board resolution evidence.'],
+  ['External Professional Evidence', 'Signed CA, CS, or Legal review opinion uploaded with reviewer name, registration number, document reference, and SHA-256 hash when the advisor has no software account.'],
+  ['Non-Compliant Deviation', 'Compliance status applied to an internal company exception that conflicts with an applicable statutory rule without a valid legal basis; blocks live financial settlement.'],
+  ['Operational Policy (Category C)', 'Versioned Maker-Checker company policy covering Operational Approval Limits, Maturity Closure procedures, or Loan Prepayment & Foreclosure rules.'],
+  ['Statutory Override', 'A separately stored, controlled, auditable override of a statutory rule default requiring professional review, Board-delegated authority approval, and independent Checker activation.'],
 ];
 
 export const TRAINING_PATHS = [

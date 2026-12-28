@@ -646,8 +646,8 @@ export async function buildAuthoritativeEntityComplianceSnapshot(
             kind: { in: ['loan_funded', 'loan_repaid', 'loan_v2_bank_receipt', 'mixed_collection'] },
             reversesEventId: null,
           },
-          select: { id: true, branchId: true, kind: true, subjectRef: true, allocation: true, businessDate: true, sequence: true },
-          orderBy: { sequence: 'asc' },
+          select: { id: true, branchId: true, kind: true, sourceRef: true, subjectRef: true, allocation: true, businessDate: true, sequence: true },
+          orderBy: [{ businessDate: 'asc' }, { sequence: 'asc' }, { id: 'asc' }],
         }),
         tx.nidhiFinancialEvent.findMany({
           where: {
@@ -668,10 +668,17 @@ export async function buildAuthoritativeEntityComplianceSnapshot(
     const repaidTotalAsOfByLoan = new Map<string, Prisma.Decimal>();
     const contractsByLoan = new Map(securedV2.map(secured => [secured.loanId, secured]));
     const v2ReceiptsByLoan = new Map<string, Array<{ id: string; valueDate: string; allocation: unknown }>>();
+    const v2TranchesByLoan = new Map<string, Array<{ reference: string; valueDate: string; amount: string }>>();
     for (const ev of effectiveLoanEvents) {
       if (ev.kind === 'loan_funded') {
         const amt = extractEventComponentAmount(ev.allocation, ['principal']);
         fundedAsOfByLoan.set(ev.subjectRef, (fundedAsOfByLoan.get(ev.subjectRef) ?? new Prisma.Decimal(0)).plus(amt));
+        const secured = contractsByLoan.get(ev.subjectRef);
+        if (secured && secured.branchId === ev.branchId && secured.fundingEventId && ev.id !== secured.fundingEventId) {
+          const tranches = v2TranchesByLoan.get(ev.subjectRef) ?? [];
+          tranches.push({ reference: ev.sourceRef, valueDate: ev.businessDate.toISOString().slice(0, 10), amount: amt.toFixed(2) });
+          v2TranchesByLoan.set(ev.subjectRef, tranches);
+        }
       } else {
         const secured = ev.kind === 'loan_v2_bank_receipt' ? contractsByLoan.get(ev.subjectRef) : null;
         if (secured?.branchId === ev.branchId) {
@@ -709,7 +716,16 @@ export async function buildAuthoritativeEntityComplianceSnapshot(
         const secured = contractsByLoan.get(l.id);
         if (secured) {
           const signed = readV2LoanContract(secured, secured);
-          const v2 = await readV2LoanEconomics(tx, secured, l.id, secured.quoteHash, signed, asOfDate, v2ReceiptsByLoan.get(l.id) ?? []);
+          const v2 = await readV2LoanEconomics(
+            tx,
+            secured,
+            l.id,
+            secured.quoteHash,
+            signed,
+            asOfDate,
+            v2ReceiptsByLoan.get(l.id) ?? [],
+            v2TranchesByLoan.get(l.id),
+          );
           if (!histOutstandingDec.eq(v2.position.outstandingPrincipal)) throw new Error('NIDHI_LOAN_V2_RECONCILIATION_REQUIRED');
           histDaysOverdue = v2.daysPastDue;
         } else {
@@ -734,6 +750,7 @@ export async function buildAuthoritativeEntityComplianceSnapshot(
       derivedLoanPrincipalPaise += parsePaise(outStr, 'outstandingPrincipal');
       const cls = classifyNidhiLoanNpa({
         daysOverdue: histDaysOverdue,
+        monthsInNpa: histDaysOverdue > 90 ? Math.floor((histDaysOverdue - 90) / 30) : 0,
         outstandingPrincipal: outStr,
         isSecured: l.isSecured,
       });
@@ -909,7 +926,7 @@ export function buildNdh3Workpaper(input: {
   halfYearEndDate: string;
   dueDate: string | null;
   companyName: string;
-  cin: string;
+  cin: string | null;
   snapshot: ReturnType<typeof buildNidhiComplianceSnapshot>;
 }) {
   return {

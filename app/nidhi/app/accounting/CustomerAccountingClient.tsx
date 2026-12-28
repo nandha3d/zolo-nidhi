@@ -66,8 +66,24 @@ type BankLineRow = {
   bankLabel: string;
 };
 
+type BankStatementSummaryRow = {
+  id: string;
+  bankLabel: string;
+  fileName: string;
+  fileFormat: string;
+  from: string;
+  to: string;
+  openingBalance: string;
+  closingBalance: string;
+  status: string;
+  lineCount: number;
+  matchedCount: number;
+  unmatchedCount: number;
+};
+
 type FinanceData = {
   statementAccounts: Awaited<ReturnType<typeof listNidhiSyntheticStatements>>;
+  bankStatements: BankStatementSummaryRow[];
   asOf: string | null;
   tallyConfig?: { companyName: string | null };
   summary: {
@@ -598,27 +614,6 @@ export default function CustomerAccountingClient({
 
       {activeTab === 'bank' && (
         <div className="workspace-stack">
-          <CustomerBankGovernancePanel
-            copy={copy}
-            reviewerRole={reviewerRole}
-            ready={ready}
-            businessDate={businessDate}
-            bankAccounts={data.bankGovernance.bankAccounts}
-            reconciliations={data.bankGovernance.reconciliations}
-            runFinanceCommand={async (payload, successMsg) => {
-              await sendFinanceCommand(payload, successMsg);
-            }}
-          />
-
-          <CustomerBankStatements
-            key={activeBranchId}
-            copy={copy}
-            accounts={data.statementAccounts}
-            reviewer={reviewerRole}
-            busy={busy || !ready}
-            send={sendFinanceCommand}
-          />
-
           <section className="card workspace-panel" aria-labelledby="customer-unmatched-bank-lines-title">
             <div className="card-header">
               <h2 id="customer-unmatched-bank-lines-title">{copy.unmatchedBankLinesTitle}</h2>
@@ -655,6 +650,75 @@ export default function CustomerAccountingClient({
               ]}
             />
           </section>
+
+          <section className="card workspace-panel" aria-labelledby="customer-imported-bank-statements-title">
+            <div className="card-header">
+              <h2 id="customer-imported-bank-statements-title">{copy.customerStatementImported}</h2>
+            </div>
+            <DataTable
+              copy={copy}
+              rows={data.bankStatements}
+              rowKey={(s) => s.id}
+              caption={copy.customerStatementImported}
+              emptyTitle={copy.uiNoRecords}
+              columns={[
+                { key: 'bank', label: copy.customerBankAccountLabel, sortValue: (s) => s.bankLabel, render: (s) => s.bankLabel },
+                {
+                  key: 'file',
+                  label: copy.customerStatementFile,
+                  sortValue: (s) => s.fileName,
+                  render: (s) => (
+                    <div>
+                      <div className="workspace-cell-primary">{s.fileName}</div>
+                      <div className="workspace-cell-secondary">{s.from} – {s.to} · {s.fileFormat}</div>
+                    </div>
+                  ),
+                },
+                { key: 'open', label: copy.customerStatementOpening, align: 'right', render: (s) => s.openingBalance },
+                { key: 'close', label: copy.customerStatementClosing, align: 'right', render: (s) => s.closingBalance },
+                {
+                  key: 'lines',
+                  label: copy.itemCount,
+                  align: 'right',
+                  sortValue: (s) => s.lineCount,
+                  render: (s) => `${s.matchedCount}/${s.lineCount}`,
+                },
+                {
+                  key: 'status',
+                  label: copy.statusLabel,
+                  sortValue: (s) => s.status,
+                  render: (s) => (
+                    <StatusBadge
+                      status={s.status === 'staged' ? 'PENDING' : 'APPROVED'}
+                      label={s.status === 'staged' ? copy.customerReviewPending : copy.customerStatementImported}
+                      size="sm"
+                    />
+                  ),
+                },
+              ]}
+            />
+          </section>
+
+          <CustomerBankGovernancePanel
+            copy={copy}
+            reviewerRole={reviewerRole}
+            ready={ready}
+            businessDate={businessDate}
+            bankAccounts={data.bankGovernance.bankAccounts}
+            reconciliations={data.bankGovernance.reconciliations}
+            runFinanceCommand={async (payload, successMsg) => {
+              await sendFinanceCommand(payload, successMsg);
+            }}
+          />
+
+          <CustomerBankStatements
+            key={activeBranchId}
+            copy={copy}
+            accounts={data.statementAccounts}
+            reviewer={reviewerRole}
+            busy={busy || !ready}
+            send={sendFinanceCommand}
+          />
 
           {(isMaker || isChecker) && (
             <section className="card workspace-panel" aria-labelledby="customer-bank-split-title">

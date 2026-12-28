@@ -1,3 +1,9 @@
+import { z } from 'zod';
+import { bankSession, requireLiveInstruments } from '@/lib/nidhi/execution/manualBank';
+import { INTERNAL_PRODUCT_MODE, localProductScope } from '../internalProducts';
+import { resolveLoanRateSlabOverrideInTx } from '../loanRateGovernance';
+import { loanRateSlabChartSchema } from '../loanRateSlabs';
+import { readLoanSecurity } from '../loanSecurity';
 import { createHash } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { formatBusinessDate } from '@/lib/businessTime';
@@ -193,7 +199,7 @@ export async function evaluateStatutoryComplianceInTx(
     recentLedgerDays,
     uploadedEvidence,
   ] = await Promise.all([
-    resolveEffectivePolicyContextInTx(db, scope, { valueDate, knowledgeAt: now }),
+    resolveEffectivePolicyContextInTx(db, scope, { valueDate, knowledgeAt: now, ...(bankSession() ? {mode:'PROFESSIONAL' as const} : {}) }),
     db.nidhiStatutoryInput.findMany({
       where: {
         ...scope,
@@ -400,6 +406,10 @@ export async function evaluateStatutoryComplianceInTx(
 
   const collateralClass = inferCollateralClass(targetPayload, securedLoanRow?.collateralClass);
   const collateralId = asString(targetPayload.collateralId) ?? securedLoanRow?.collateralId ?? null;
+  const packet = memberRow && collateralId && (collateralClass === 'GOLD' || collateralClass === 'PROPERTY') &&
+    (input.command === 'sanctionSecuredLoan' || input.command === 'fundSecuredLoan')
+    ? await readLoanSecurity(db, branchScope, { collateralId, collateralClass, customerId: memberRow.customerId },
+      valDateObj, input.command === 'fundSecuredLoan' ? loanRow?.id : undefined) : null;
 
   const [
     memberPaidShares,
@@ -441,7 +451,7 @@ export async function evaluateStatutoryComplianceInTx(
           ...branchScope,
           customerId: memberRow.customerId,
           deletedAt: null,
-          OR: [{ status: { in: ['overdue', 'npa'] } }, { npaDaysOverdue: { gt: 0 } }],
+          OR: [{ status: { in: ['overdue', 'npa', 'written_off'] } }, { npaDaysOverdue: { gt: 0 } }],
         },
       })
       : Promise.resolve(0),
@@ -453,7 +463,7 @@ export async function evaluateStatutoryComplianceInTx(
       : Promise.resolve(null),
     collateralId
       ? db.appSetting.findFirst({
-        where: { tenantId: actor.tenantId, group: 'nidhi_collateral_custody', key: { contains: collateralId } },
+        where: { tenantId: actor.tenantId, group: 'nidhi_collateral_custody', key: 'nidhi_custody:' + (packet?.record.barcode ?? collateralId) },
         select: { value: true },
       })
       : Promise.resolve(null),
@@ -628,6 +638,7 @@ export async function evaluateStatutoryComplianceInTx(
     (loanRow ? asMoneyString(loanRow.principal) : null);
 
   const collateralValStr =
+    packet?.valuation.grossMarketValue.toFixed(2) ??
     asMoneyString(goldRow?.assessedValue) ??
     asMoneyString(propRow?.marketValue) ??
     asMoneyString(fdCollateralRow?.contractedAmount) ??
@@ -835,6 +846,65 @@ export async function evaluateStatutoryComplianceInTx(
       )
       : false;
 
+  const manual=bankSession();
+  const premature=manual && settlementRow?.settlementType==='PREMATURE_CLOSURE' ? settlementRow : null;
+  let verifiedClosureOverrides:string[]|undefined;
+  if (manual && premature && input.command==='closeDeposit') {
+    const snapshot=await db.auditLog.findFirstOrThrow({where:{tenantId:actor.tenantId,
+      action:'nidhi_closure_quote_snapshot',entityType:'nidhi_deposit_settlement',entityId:premature.id},select:{newValue:true}});
+    const quote=z.object({appType:z.literal(actor.appType),branchId:z.literal(actor.branchId),
+      manualReleaseId:z.literal(manual.releaseId),quoteHash:z.literal(premature.quoteHash),
+      overrides:z.array(z.object({id:z.string(),liveTransactionEligible:z.literal(true)}))})
+      .parse(JSON.parse(snapshot.newValue??'null'));
+    if (quote.overrides.length) {
+      verifiedClosureOverrides=quote.overrides.map(row=>row.id);
+      await requireLiveInstruments(db,verifiedClosureOverrides);
+    }
+  }
+  let verifiedLoanRateSlabOverrideId: string | null | undefined;
+  if (input.command === 'sanctionSecuredLoan') {
+    const v2Payload = targetPayload.v2 as { schemeVersionId?: string } | undefined;
+    const schemeId = typeof v2Payload?.schemeVersionId === 'string' ? v2Payload.schemeVersionId : null;
+    if (schemeId) {
+      const schemeRow = await db.nidhiLoanSchemeVersion.findFirst({
+        where: { ...branchScope, id: schemeId },
+        select: { id: true, calculationTermsJson: true },
+      });
+      const calcTerms = schemeRow?.calculationTermsJson && typeof schemeRow.calculationTermsJson === 'object'
+        ? (schemeRow.calculationTermsJson as { rateSlabs?: unknown })
+        : null;
+      const parsedSlabs = calcTerms?.rateSlabs ? loanRateSlabChartSchema.safeParse(calcTerms.rateSlabs) : null;
+      if (parsedSlabs?.success && parsedSlabs.data.policyMode === 'CLIENT_CUSTOM_SLAB') {
+        const isInternalSynthetic = Boolean(
+          applicabilityProfile?.isSyntheticTraining &&
+            applicabilityProfile.approvedAt &&
+            applicabilityProfile.checkerId &&
+            applicabilityProfile.checkerId !== applicabilityProfile.makerId &&
+            localProductScope(actor),
+        );
+        if (isInternalSynthetic) {
+          verifiedLoanRateSlabOverrideId = INTERNAL_PRODUCT_MODE;
+        } else {
+          const res = await resolveLoanRateSlabOverrideInTx(
+            db,
+            {
+              tenantId: actor.tenantId,
+              appType: actor.appType,
+              branchId: actor.branchId,
+              productCategory: 'LOAN',
+              productId: schemeRow!.id,
+              policyVersionId: activePolicy?.id ?? null,
+            },
+            valueDate,
+            parsedSlabs.data,
+          );
+          if (res.eligible && res.overrideId) {
+            verifiedLoanRateSlabOverrideId = res.overrideId;
+          }
+        }
+      }
+    }
+  }
   const baseSubjectFacts: WP29EvaluationFacts['subject'] = {
     dividendInput,
     dividendSettlementVerified,
@@ -882,7 +952,9 @@ export async function evaluateStatutoryComplianceInTx(
     mortgageLinkedRdExceptionVerified: Boolean(targetPayload.mortgageLinkedRdExceptionVerified),
     savingsBalance: asString(targetPayload.savingsBalance),
     interestEligibleBasisClaimed: asString(targetPayload.interestEligibleBasisClaimed),
-    closureMonthsElapsed: settlementRow?.deathClaimId ? settlementRow.elapsedMonths : asNumber(targetPayload.closureMonthsElapsed),
+    ...(verifiedClosureOverrides ? {verifiedClosureOverrides} : {}),
+    ...(verifiedLoanRateSlabOverrideId ? { verifiedLoanRateSlabOverrideId } : {}),
+    closureMonthsElapsed: premature ? premature.elapsedMonths : settlementRow?.deathClaimId ? settlementRow.elapsedMonths : asNumber(targetPayload.closureMonthsElapsed),
     earlyClosurePenaltyAppliedPct: asString(targetPayload.earlyClosurePenaltyAppliedPct),
     isDeathClaim: settlementRow?.deathClaimId ? settlementRow.settlementType === 'DECEASED_CLAIM' : Boolean(targetPayload.isDeathClaim),
     deathProofAndBeneficiaryVerified: settlementRow?.deathClaim
@@ -895,12 +967,12 @@ export async function evaluateStatutoryComplianceInTx(
     companyMaxTenureMonths: lendingTermsRow?.maxTenureMonths ?? securedLoanRow?.lendingTerms?.maxTenureMonths ?? null,
     custodyVerified:
       collateralClass === 'GOLD'
-        ? Boolean(goldRow && goldRow.releaseStatus === 'pledged' && (collateralParsed ? Boolean(collateralParsed.custodyVerified) : true))
+        ? Boolean(packet || (goldRow && goldRow.releaseStatus === 'pledged' && (collateralParsed ? Boolean(collateralParsed.custodyVerified) : true)))
         : Boolean(collateralParsed?.custodyVerified),
     custodyDiscrepancy: Boolean(collateralParsed?.discrepancyFlagged),
     propertyTitleVerified:
       collateralClass === 'PROPERTY'
-        ? Boolean(propRow && propRow.mortgageStatus === 'mortgaged' && (propRow.registrationNo || propRow.titleDeedPath || collateralParsed?.custodyVerified))
+        ? Boolean(packet?.record.titleNumber || (propRow && propRow.mortgageStatus === 'mortgaged' && (propRow.registrationNo || propRow.titleDeedPath || collateralParsed?.custodyVerified)))
         : false,
     fdCollateralActiveUnencumbered:
       collateralClass === 'FD_LIEN'
@@ -926,6 +998,7 @@ export async function evaluateStatutoryComplianceInTx(
           : Boolean(depositAccount || productVersionRow || activePolicy),
   };
 
+  if (input.factOverrides?.subject?.verifiedClosureOverrides || input.factOverrides?.subject?.verifiedLoanRateSlabOverrideId) throw Error('NIDHI_SCOPE_DENIED');
   const facts: WP29EvaluationFacts = {
     command: input.command,
     stage: input.stage ?? 'PREVIEW',
@@ -933,7 +1006,7 @@ export async function evaluateStatutoryComplianceInTx(
     valueDate,
     existingObligation,
     company: { ...baseCompanyFacts, ...(input.factOverrides?.company ?? {}) },
-    subject: { ...baseSubjectFacts, ...(input.factOverrides?.subject ?? {}) },
+    subject: { ...baseSubjectFacts, ...(manual ? {} : input.factOverrides?.subject ?? {}) },
   };
 
   // Load published bundle clause revisions OR fall back to starter catalogue metadata
@@ -1145,8 +1218,18 @@ export async function evaluateStatutoryComplianceInTx(
   }
 
   // P0-03: Enforce regulatory operational eligibility failures (fail closed).
-  const eligibility = effectiveContext.operationalEligibility;
+  // Keep source provenance visible. Only the training execution decision uses simulation eligibility.
+  const internal = effectiveContext.operationalEligibility === 'SOURCE_UNVERIFIED' &&
+    applicabilityProfile?.isSyntheticTraining && applicabilityProfile.approvedAt && applicabilityProfile.checkerId &&
+    applicabilityProfile.checkerId !== applicabilityProfile.makerId && localProductScope(actor) &&
+    (['publishDepositProduct', 'openDeposit', 'acceptDeposit', 'closeDeposit', 'payInterest', 'renewDeposit',
+      'sanctionSecuredLoan', 'fundSecuredLoan', 'repayLoan', 'recoverLoan'].includes(input.command) ||
+      (input.command === 'correctFinancialEvent' && input.targetKind === 'loanV2BankReturn'));
+  const eligibility = internal ? 'ELIGIBLE_SANDBOX_SIMULATION' : effectiveContext.operationalEligibility;
   const isRestrictedServicingViolation = eligibility === 'RESTRICTED_SERVICING_ONLY' && !existingObligation;
+  if (bankSession() && (eligibility !== 'ELIGIBLE_PROFESSIONAL' || effectiveContext.policy?.id !== bankSession()?.policyId)) {
+    throw Error('NIDHI_LEDGER_POLICY_REQUIRED');
+  }
   const eligibilityBlocks =
     eligibility === 'BLOCKED' ||
     eligibility === 'STALE' ||
@@ -1225,8 +1308,8 @@ export async function evaluateStatutoryComplianceInTx(
     legalRegime: activePolicy?.legalRegime ?? null,
     policyAppliesUntil: activePolicy?.appliesUntil ?? null,
     effectiveStatus: effectiveContext.effectiveStatus,
-    operationalEligibility: effectiveContext.operationalEligibility,
-    eligibilityReasons: effectiveContext.reasonCodes,
+    operationalEligibility: eligibility,
+    eligibilityReasons: internal ? [...effectiveContext.reasonCodes, INTERNAL_PRODUCT_MODE] : effectiveContext.reasonCodes,
     bundleId: activeBundle?.id ?? null,
     bundleCode: activeBundle?.bundleCode ?? null,
     bundleDigest: effectiveContext.bundleDigest,

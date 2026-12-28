@@ -237,9 +237,50 @@ export async function getNidhiCustomerFinanceData(actor: FinanceScopeActor, asOf
     };
   });
 
-  const bankGovernance = await listBankGovernanceData(actor.tenantId, actor.branchId);
+  const [bankGovernance, rawBankStatements] = await Promise.all([
+    listBankGovernanceData(actor.tenantId, actor.branchId),
+    authority.branch ? prisma.bankStatement.findMany({
+      where: {
+        bankAccount: {
+          tenantId: actor.tenantId,
+          appType: NIDHI_APP_TYPE,
+          branchId: actor.branchId,
+          isActive: true,
+        },
+      },
+      orderBy: [{ statementTo: 'desc' }, { importedAt: 'desc' }],
+      take: 30,
+      select: {
+        id: true,
+        fileName: true,
+        fileFormat: true,
+        statementFrom: true,
+        statementTo: true,
+        openingBalance: true,
+        closingBalance: true,
+        status: true,
+        bankAccount: { select: { name: true, bankName: true, accountNo: true } },
+        lines: { select: { status: true } },
+      },
+    }) : Promise.resolve([]),
+  ]);
+  const bankStatements = rawBankStatements.map((s) => ({
+    id: s.id,
+    bankLabel: `${s.bankAccount.name} (${s.bankAccount.accountNo})`,
+    fileName: s.fileName,
+    fileFormat: s.fileFormat,
+    from: s.statementFrom.toISOString().slice(0, 10),
+    to: s.statementTo.toISOString().slice(0, 10),
+    openingBalance: s.openingBalance.toFixed(2),
+    closingBalance: s.closingBalance.toFixed(2),
+    status: s.status,
+    lineCount: s.lines.length,
+    matchedCount: s.lines.filter((l) => l.status === 'matched').length,
+    unmatchedCount: s.lines.filter((l) => l.status === 'unmatched').length,
+  }));
   return {
     bankGovernance,
+    bankStatements,
     tallyConfig: {
       companyName: accountingSettings?.tallyCompanyName ?? null,
     },

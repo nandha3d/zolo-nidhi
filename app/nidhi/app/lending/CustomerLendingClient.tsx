@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import CustomerCollateralCustodyPanel from '@/components/nidhi/CustomerCollateralCustodyPanel';
@@ -13,20 +13,24 @@ import {
   InlineNotice,
   MetricStrip,
   PageHeader,
+  PanelCard,
   SectionTabs,
+  StatusBadge,
   type MetricItem,
 } from '@/components/nidhi/ui';
 import type { en } from '@/i18n/en';
 import { NIDHI_CUSTOMER_LENDING_API_PATH, NIDHI_CUSTOMER_MEMBERS_PATH } from '@/lib/nidhi/edition';
 import LoanTimelineModal from './LoanTimelineModal';
-import LoanSchemeV2Modal from './LoanSchemeV2Modal';
-import { LoanV2PaymentModal, LoanV2SanctionModal } from './LoanV2LifecycleModal';
+import LoanSchemeV2Modal, { type LoanSchemeV2ModalMode } from './LoanSchemeV2Modal';
+import { securityLabel, securityOptions } from './loanSecurityOptions';
+import { LoanV2PaymentModal, LoanV2SanctionModal, LoanV2TrancheModal, type LoanV2DraftSeed } from './LoanV2LifecycleModal';
 import { LoanEconomicApprovals, LoanEconomicProposal } from './LoanEconomicRestructure';
 
 const subscribeToHydration = () => () => {};
 
 export type LendingData = {
   v2OriginationEnabled: boolean;
+  v2OnlyOriginationEnabled?: boolean;
   v2RescheduleEnabled: boolean;
   v2RestructureEnabled: boolean;
   v2RepeatRestructureEnabled: boolean;
@@ -54,6 +58,8 @@ export type LendingData = {
     collateralReleaseStatus: string;
     funded: boolean;
     schemeVersionId: string | null;
+    allowMultiTranche?: boolean;
+    hasRateSlabs?: boolean;
     hasEconomicRevision: boolean;
     lastEconomicCutoff: string | null;
     signedStartDate: string | null;
@@ -61,6 +67,8 @@ export type LendingData = {
   }[];
   terms: {
     id: string;
+    policyVersionId: string;
+    companyRateCap: string | null;
     collateralClass: string;
     maxLtvPct: string;
     maxTenureMonths: number;
@@ -116,6 +124,8 @@ export type LendingData = {
     tenureMonths: number;
     annualRatePct: number;
     purpose?: string;
+    schemeVersionId?: string;
+    generation?: 'LOAN_V2' | 'LEGACY';
     status: 'DRAFT_ENTRY' | 'COLLATERAL_LINKED' | 'SANCTIONED';
     createdAt: string;
     updatedAt: string;
@@ -142,6 +152,8 @@ export type LendingData = {
     retiredAt: string | null;
   }[];
   canonicalLoanSchemes?: {
+    companyRateCap: string | null;
+    exceedsCompanyRate: boolean | null;
     id: string;
     schemeCode: string;
     name: string;
@@ -159,6 +171,7 @@ export type LendingData = {
     maxTenureMonths: number;
     pricingMethod: string;
     repaymentFrequency: string;
+    allocationOrder?: string[];
     calculationTerms?: import('@/lib/nidhi/lendingCalculationV2').NidhiLoanCalculationV2Terms | null;
   }[];
   collateralValuations?: {
@@ -193,8 +206,6 @@ export type LendingData = {
   }[];
 };
 
-type LendingDecisionKind = 'sanctionLoan' | 'fundLoanApproval' | 'fundLoanLedger' | 'settleLoan';
-
 type LendingTab = 'portfolio' | 'pipeline' | 'custody' | 'terms';
 
 function normalizeLendingTab(raw?: string): LendingTab {
@@ -206,6 +217,69 @@ function normalizeLendingTab(raw?: string): LendingTab {
       return raw;
     default:
       return 'portfolio';
+  }
+}
+
+function resolveLendingErrorMessage(code: string | undefined, copy: typeof en.nidhi): string {
+  if (code?.startsWith('NIDHI_RULE_16_RATE_EXCEEDS_CAP')) return copy.securityRateConflict;
+  switch (code) {
+    case 'NIDHI_PRIOR_LOAN_DEFAULT': return copy.securityDefault;
+    case 'NIDHI_STALE_COLLATERAL_VALUATION': return copy.securityStale;
+    case 'NIDHI_COLLATERAL_ALREADY_ENCUMBERED': return copy.securedNoEligibleCollateral;
+    case 'NIDHI_FD_EVIDENCE_REQUIRED':
+      return copy.securedDepositMissing;
+    case 'NIDHI_APPROVED_MEMBER_REQUIRED':
+    case 'NIDHI_MEMBER_KYC_REQUIRED':
+      return copy.securedMemberMissing;
+    case 'NIDHI_LENDING_TERMS_AND_COLLATERAL_APPROVAL_REQUIRED':
+    case 'NIDHI_LENDING_TERMS_REQUIRED':
+      return copy.securedApprovalRequired;
+    case 'NIDHI_COLLATERAL_RECORD_REQUIRED':
+    case 'NIDHI_COLLATERAL_REQUIRED':
+      return copy.securedCollateralRequired;
+    case 'NIDHI_GOLD_COLLATERAL_NOT_FOUND':
+    case 'NIDHI_PROPERTY_COLLATERAL_NOT_FOUND':
+      return copy.wp28CheckCollateralMissing;
+    case 'NIDHI_LENDING_TERMS_ALREADY_EXIST':
+      return copy.lendingTermsAlreadyExist;
+    case 'NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED':
+      return copy.lv2ErrOnlyOrigination;
+    case 'NIDHI_V2_ONLY_FLAG_OFF':
+    case 'NIDHI_V2_SCHEME_MISSING':
+    case 'NIDHI_V2_TERMS_UNAPPROVED':
+    case 'NIDHI_V2_POLICY_MISSING':
+    case 'NIDHI_V2_APPLICABILITY_MISSING':
+    case 'NIDHI_V2_POSTING_MAPPING_MISSING':
+    case 'NIDHI_V2_AUTHORIZED_ROLES_MISSING':
+      return copy.lv2ErrReadinessBlocked;
+    case 'NIDHI_PAYMENT_INTENT_IDEMPOTENCY_CONFLICT':
+    case 'NIDHI_PAYMENT_INTENT_STATE_CONFLICT':
+      return copy.lv2ErrIntentConflict;
+    case 'NIDHI_PAYMENT_EVIDENCE_CONFLICT':
+    case 'NIDHI_PAYMENT_EVIDENCE_ALREADY_CONSUMED':
+      return copy.lv2ErrEvidenceConflict;
+    case 'NIDHI_PAYMENT_INTENT_EXPIRED':
+    case 'NIDHI_PAYMENT_INTENT_QUOTE_STALE':
+      return copy.lv2ErrQuoteExpired;
+    case 'NIDHI_LOAN_V2_CHANNEL_DISABLED':
+      return copy.lv2ErrChannelDisabled;
+    case 'NIDHI_LOAN_V2_ACCRUAL_DISABLED':
+      return copy.lv2ErrAccrualDisabled;
+    case 'NIDHI_LOAN_V2_PENALTIES_DISABLED':
+      return copy.lv2ErrPenaltyDisabled;
+    case 'NIDHI_LOAN_CHARGE_UNALLOCATED_EXCESS':
+    case 'NIDHI_LOAN_CHARGE_EXCESS_REJECTED':
+      return copy.lv2ErrUnallocatedExcess;
+    case 'NIDHI_CASH_POLICY_BLOCKED':
+      return copy.lv2ErrCashPolicyBlocked;
+    case 'NIDHI_MEMBER_V2_PAYMENT_CHANNEL_DISABLED':
+      return copy.lv2ErrPortalDisabled;
+    case 'NIDHI_LOAN_UNSETTLED_CHEQUES_REMAIN':
+      return copy.lv2PendingInstrumentNote;
+    case 'NIDHI_LOAN_UNPAID_PENALTIES_REMAIN':
+      return copy.lv2PendingPenaltyNote;
+    default:
+      return code || copy.readError;
   }
 }
 
@@ -236,42 +310,50 @@ export default function CustomerLendingClient({
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<LendingTab>(normalizeLendingTab(initialTab));
   const [timelineLoanId, setTimelineLoanId] = useState<string | null>(initialLoanId ?? null);
-  const [schemeV2Open, setSchemeV2Open] = useState(false);
-  const [v2SanctionOpen, setV2SanctionOpen] = useState(false);
+  const [termsModalOpen, setTermsModalOpen] = useState(false);
+  const [schemeModalState, setSchemeModalState] = useState<{
+    mode: LoanSchemeV2ModalMode;
+    seed: NonNullable<LendingData['canonicalLoanSchemes']>[number] | null;
+  } | null>(null);
+  const [retireSchemeModal, setRetireSchemeModal] = useState<{ id: string; label: string } | null>(null);
+  const executableSchemes = useMemo(
+    () => (data.canonicalLoanSchemes ?? []).filter(row => row.status === 'ACTIVE' && row.calculationTerms?.servicing),
+    [data.canonicalLoanSchemes],
+  );
+  const [v2SanctionOpen, setV2SanctionOpen] = useState(Boolean(initialMember) && executableSchemes.length > 0);
+  const [activeV2Draft, setActiveV2Draft] = useState<LoanV2DraftSeed | null>(null);
   const [v2PaymentLoan, setV2PaymentLoan] = useState<LendingData['loans'][number] | null>(null);
+  const [v2TrancheLoan, setV2TrancheLoan] = useState<LendingData['loans'][number] | null>(null);
+  const [exposureModalOpen, setExposureModalOpen] = useState(false);
+  const [exposureReport, setExposureReport] = useState<import('@/lib/nidhi/loanV2ExposureReport').LoanV2ExposureReport | null>(null);
+  const [readinessResult, setReadinessResult] = useState<import('@/lib/nidhi/loanV2Readiness').LoanV2ReadinessResult | null>(null);
+  const [returnSchemeModal, setReturnSchemeModal] = useState<{ id: string; label: string } | null>(null);
+  const [returnSchemeReason, setReturnSchemeReason] = useState('');
   const [economicOpen, setEconomicOpen] = useState(false);
-  const [schemeV2Preview, setSchemeV2Preview] = useState<NonNullable<LendingData['canonicalLoanSchemes']>[number] | null>(null);
-  const [quoteDrawerOpen, setQuoteDrawerOpen] = useState(Boolean(initialMember));
-  const [selectedCustomerId, setSelectedCustomerId] = useState(initialMember ?? data.approvedMembers[0]?.customerId ?? '');
-  const [selectedClass, setSelectedClass] = useState<'FD_LIEN' | 'GOLD' | 'PROPERTY'>('FD_LIEN');
   const [busy, setBusy] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ error: boolean; message: string }>();
-  const [quoteOutput, setQuoteOutput] = useState<Record<string, unknown> | null>(null);
 
-  const [sLoanCode, setSLoanCode] = useState('');
-  const [sCustomerId, setSCustomerId] = useState(initialMember ?? data.approvedMembers[0]?.customerId ?? '');
-  const [sCollateralId, setSCollateralId] = useState(data.unencumberedFds[0]?.id ?? '');
-  const [sPrincipal, setSPrincipal] = useState('');
-  const [sTenure, setSTenure] = useState('');
-  const [sRate, setSRate] = useState('');
-  const [sStartDate, setSStartDate] = useState(businessDate);
-  const [sTermsId, setSTermsId] = useState(data.terms[0]?.id ?? '');
-  const [dLoanId, setDLoanId] = useState(data.loans[0]?.loanId ?? '');
+  const [dLoanId, setDLoanId] = useState(
+    data.loans.find((l) => l.status === 'sanctioned' && !l.funded)?.loanId ?? '',
+  );
+  const [checkerFundLoanId, setCheckerFundLoanId] = useState(
+    data.loans.find((l) => l.status === 'sanctioned' && !l.funded)?.loanId ?? '',
+  );
   const [dSettlementLineId, setDSettlementLineId] = useState(
     data.bankLines.find((l) => l.direction === 'DEBIT')?.id ?? '',
   );
-  const [dSourceRef, setDSourceRef] = useState('');
+  const [dSourceRef, setDSourceRef] = useState(
+    data.bankLines.find((l) => l.direction === 'DEBIT')?.reference ?? '',
+  );
+  const [checkerSettlementLineId, setCheckerSettlementLineId] = useState('');
+  const [checkerSourceRef, setCheckerSourceRef] = useState('');
   const [dReleasedById, setDReleasedById] = useState(data.checkerUsers[0]?.id ?? '');
   const [settleLoanId, setSettleLoanId] = useState(
-    data.loans.find((l) => l.v2ReadyForRelease || (!l.schemeVersionId && ['active', 'overdue'].includes(l.status)))?.loanId ?? '',
+    data.loans.find((l) => l.v2ReadyForRelease)?.loanId ?? '',
   );
 
   const numbers = new Intl.NumberFormat('en-IN');
-
-  const memberFds = useMemo(
-    () => data.unencumberedFds.filter((fd) => !selectedCustomerId || fd.customerId === selectedCustomerId),
-    [data.unencumberedFds, selectedCustomerId],
-  );
 
   const filteredLoans = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -291,9 +373,18 @@ export default function CustomerLendingClient({
     [data.bankLines],
   );
 
-  async function postLending(payload: Record<string, unknown>, onQuote = false): Promise<Record<string, unknown> | null> {
+  async function postLending(
+    payload: Record<string, unknown>,
+    targetNotice: 'page' | 'modal' = 'page',
+  ): Promise<Record<string, unknown> | null> {
+    const showNotice = targetNotice === 'modal'
+      ? (n: { error: boolean; message: string } | undefined) => {
+          setModalError(n?.error ? n.message : null);
+          if (!n?.error && n) setNotice(n);
+        }
+      : setNotice;
     setBusy(true);
-    setNotice(undefined);
+    showNotice(undefined);
     try {
       const res = await fetch(NIDHI_CUSTOMER_LENDING_API_PATH, {
         method: 'POST',
@@ -304,40 +395,25 @@ export default function CustomerLendingClient({
         body: JSON.stringify(payload),
       });
       const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error || copy.readError);
-      if (payload.command === 'previewCanonicalLoanScheme' || payload.command === 'quoteV2LoanPayment' ||
-          (payload.command === 'quoteLoan' && !onQuote)) return (json?.data as Record<string, unknown>) ?? null;
-      if (onQuote) {
-        setQuoteOutput((json?.data as Record<string, unknown>) ?? null);
-      } else {
-        setNotice({ error: false, message: copy.dividendSaved });
-        router.refresh();
+      if (res.status === 409 && json?.error === 'NIDHI_LENDING_TERMS_ALREADY_EXIST') {
+        throw new Error(copy.lendingTermsAlreadyExist);
       }
+      if (!res.ok) throw new Error(resolveLendingErrorMessage(json?.error, copy));
+      if (
+        payload.command === 'previewCanonicalLoanScheme' ||
+        payload.command === 'quoteV2LoanPayment' ||
+        payload.command === 'quoteV2LoanTranche' ||
+        payload.command === 'quoteLoan'
+      ) return (json?.data as Record<string, unknown>) ?? null;
+      showNotice({ error: false, message: copy.dividendSaved });
+      router.refresh();
       return (json?.data as Record<string, unknown>) ?? null;
     } catch (err) {
-      setNotice({ error: true, message: err instanceof Error ? err.message : copy.readError });
+      showNotice({ error: true, message: err instanceof Error ? err.message : copy.readError });
       return null;
     } finally {
       setBusy(false);
     }
-  }
-
-  function handleQuote(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fd = new FormData(event.currentTarget);
-    const collateralId = String(fd.get('collateralId') ?? '').trim();
-    void postLending(
-      {
-        command: 'quoteLoan',
-        customerId: String(fd.get('customerId') ?? ''),
-        collateralClass: String(fd.get('collateralClass') ?? 'FD_LIEN'),
-        ...(collateralId ? { collateralId } : {}),
-        requestedPrincipal: String(fd.get('requestedPrincipal') ?? '').trim(),
-        tenureMonths: Number(fd.get('tenureMonths') ?? 6),
-        annualRatePct: Number(fd.get('annualRatePct') ?? 12),
-      },
-      true,
-    );
   }
 
   const [historyLoanId, setHistoryLoanId] = useState(data.loans[0]?.loanId ?? '');
@@ -351,7 +427,7 @@ export default function CustomerLendingClient({
   }[]>([]);
   const activeLoans = useMemo(
     () => data.loans.filter(loan => (loan.status === 'active' || loan.status === 'overdue') &&
-      (!loan.schemeVersionId || (data.v2RescheduleEnabled && !loan.hasEconomicRevision))),
+      Boolean(loan.schemeVersionId) && data.v2RescheduleEnabled && !loan.hasEconomicRevision),
     [data.loans, data.v2RescheduleEnabled],
   );
   const eligibleEconomicLoans = data.loans.filter(loan => loan.schemeVersionId && loan.funded &&
@@ -396,10 +472,21 @@ export default function CustomerLendingClient({
   }
 
   const pendingLoans = data.loans.filter((l) => l.status === 'sanctioned' && !l.funded);
-  const releasableLoans = data.loans.filter((l) => l.v2ReadyForRelease || (!l.schemeVersionId && ['active', 'overdue'].includes(l.status)));
-  const executableSchemes = (data.canonicalLoanSchemes ?? []).filter(row => row.status === 'ACTIVE' && row.calculationTerms?.servicing);
+  const releasableLoans = data.loans.filter((l) => l.v2ReadyForRelease);
   const fundingDate = pendingLoans.find(loan => loan.loanId === dLoanId)?.signedStartDate ?? businessDate;
-  const lifecycleProps = { copy, language, activeBranchId, businessDate, busy, run: postLending };
+  const activeCheckerFundLoanId = pendingLoans.some(loan => loan.loanId === checkerFundLoanId)
+    ? checkerFundLoanId
+    : (pendingLoans[0]?.loanId ?? '');
+  const checkerFundingDate = pendingLoans.find(loan => loan.loanId === activeCheckerFundLoanId)?.signedStartDate ?? businessDate;
+  const lifecycleProps = {
+    copy,
+    language,
+    activeBranchId,
+    businessDate,
+    busy,
+    errorMessage: modalError,
+    run: (payload: Record<string, unknown>) => postLending(payload, 'modal'),
+  };
   const metrics: MetricItem[] = [
     { id: 'total-loans', label: copy.securedLoansWorkbench, value: numbers.format(data.summary.totalLoans), icon: 'account_balance_wallet', tone: 'primary', onClick: () => setActiveTab('portfolio') },
     { id: 'pending-funding', label: copy.customerPendingFunding, value: numbers.format(data.summary.pendingFunding), icon: 'hourglass_top', tone: 'warning', onClick: () => setActiveTab('pipeline') },
@@ -418,11 +505,36 @@ export default function CustomerLendingClient({
         leading={<DashboardIllustration variant="growth-coins" size="sm" />}
         actions={reviewerRole ? (
           <>
-          <ActionButton variant="primary-pill" size="md" icon="calculate" disabled={!ready} onClick={() => setQuoteDrawerOpen(true)}>
-            {copy.customerLoanQuoteTitle}
+          <ActionButton
+            variant="primary-pill"
+            size="md"
+            icon="calculate"
+            disabled={!ready || executableSchemes.length === 0}
+            onClick={() => {
+              setModalError(null);
+              setActiveV2Draft(null);
+              setV2SanctionOpen(true);
+            }}
+          >
+            {copy.uiV2SanctionLoan}
           </ActionButton>
-          {data.v2OriginationEnabled && executableSchemes.length > 0 && <ActionButton size="sm" icon="assignment"
-            disabled={!ready} onClick={() => setV2SanctionOpen(true)}>{copy.uiV2SanctionLoan}</ActionButton>}
+          <ActionButton
+            size="sm"
+            icon="assessment"
+            disabled={!ready || busy}
+            onClick={() => {
+              setExposureModalOpen(true);
+              void Promise.all([
+                postLending({ command: 'exposureReport', asOfDate: businessDate }),
+                postLending({ command: 'originationReadiness', businessDate }),
+              ]).then(([rep, rdy]) => {
+                if (rep) setExposureReport(rep as unknown as import('@/lib/nidhi/loanV2ExposureReport').LoanV2ExposureReport);
+                if (rdy) setReadinessResult(rdy as unknown as import('@/lib/nidhi/loanV2Readiness').LoanV2ReadinessResult);
+              });
+            }}
+          >
+            {copy.lv2ExposureReportBtn}
+          </ActionButton>
           </>
         ) : undefined}
       />
@@ -443,181 +555,299 @@ export default function CustomerLendingClient({
         ]}
       />
 
-      {schemeV2Open && <LoanSchemeV2Modal copy={copy} businessDate={businessDate} terms={data.terms} busy={busy} seed={schemeV2Preview} onClose={() => { setSchemeV2Open(false); setSchemeV2Preview(null); }} run={postLending} />}
-      {reviewerRole && v2SanctionOpen && <LoanV2SanctionModal {...lifecycleProps} reviewerRole={reviewerRole}
-        data={data} schemes={executableSchemes} onClose={() => setV2SanctionOpen(false)} />}
-      {reviewerRole && v2PaymentLoan && <LoanV2PaymentModal {...lifecycleProps} reviewerRole={reviewerRole}
-        loan={v2PaymentLoan} bankLines={data.bankLines} onClose={() => setV2PaymentLoan(null)} />}
-      {economicOpen && <LoanEconomicProposal {...lifecycleProps} run={postLending} close={() => setEconomicOpen(false)}
-        schemes={data.canonicalLoanSchemes ?? []} loans={eligibleEconomicLoans} />}
-      <ModalDialog
-        open={quoteDrawerOpen}
-        onClose={() => setQuoteDrawerOpen(false)}
-        title={copy.customerLoanQuoteTitle}
-        subtitle={copy.customerLoanQuoteNote}
-        icon="calculate"
-        size="lg"
-        closeLabel={copy.uiClose}
-      >
-        <section className="card workspace-panel" aria-labelledby="customer-loan-quote-title">
-          <div className="card-header">
-            <h2 id="customer-loan-quote-title">{copy.customerLoanQuoteTitle}</h2>
+      {schemeModalState && (
+        <LoanSchemeV2Modal
+          copy={copy}
+          businessDate={businessDate}
+          terms={data.terms}
+          busy={busy}
+          mode={schemeModalState.mode}
+          seed={schemeModalState.seed}
+          onClose={() => setSchemeModalState(null)}
+          run={postLending}
+        />
+      )}
+      {retireSchemeModal && (
+        <ModalDialog
+          open
+          onClose={() => setRetireSchemeModal(null)}
+          title={copy.uiLoanSchemeRetireTitle}
+          subtitle={retireSchemeModal.label}
+          icon="block"
+          size="sm"
+          closeLabel={copy.uiClose}
+        >
+          <div className="workspace-stack">
+            <InlineNotice tone="warning" message={copy.uiLoanSchemeRetireConfirm} />
+            <div className="workspace-form-actions">
+              <ActionButton type="button" variant="secondary" size="sm" onClick={() => setRetireSchemeModal(null)}>
+                {copy.uiCancelBtn}
+              </ActionButton>
+              <ActionButton
+                type="button"
+                variant="primary-pill"
+                size="sm"
+                disabled={busy || !ready}
+                onClick={() => {
+                  void postLending({
+                    command: 'reviewCanonicalLoanScheme',
+                    schemeVersionId: retireSchemeModal.id,
+                    decision: 'RETIRE',
+                  }).then((res) => {
+                    if (res) setRetireSchemeModal(null);
+                  });
+                }}
+              >
+                {copy.uiLoanSchemeRetireBtn}
+              </ActionButton>
+            </div>
           </div>
-          <p className="workspace-muted">{copy.customerLoanQuoteNote}</p>
-          {reviewerRole ? (
-            data.approvedMembers.length === 0 ? (
-              <p className="workspace-muted">{copy.noMembers}</p>
+        </ModalDialog>
+      )}
+      {termsModalOpen && (() => {
+        const configuredClasses = new Set([
+          ...data.terms.map((t) => t.collateralClass),
+          ...data.pendingTerms.map((t) => t.collateralClass),
+        ]);
+        const unconfiguredClasses = (['FD_LIEN', 'GOLD', 'PROPERTY'] as const).filter(
+          (cls) => !configuredClasses.has(cls),
+        );
+        return (
+          <ModalDialog
+            open
+            onClose={() => setTermsModalOpen(false)}
+            title={copy.customerProposeTermsBtn}
+            subtitle={copy.lendingTermsTitle}
+            icon="verified_user"
+            size="md"
+            closeLabel={copy.uiClose}
+          >
+            {unconfiguredClasses.length === 0 ? (
+              <div className="workspace-stack">
+                <InlineNotice tone="info" message={copy.uiLoanTermsAllConfigured} />
+                <div className="workspace-form-actions">
+                  <ActionButton type="button" variant="secondary" size="sm" onClick={() => setTermsModalOpen(false)}>
+                    {copy.uiClose}
+                  </ActionButton>
+                </div>
+              </div>
             ) : (
-              <form className="workspace-form-grid" onSubmit={handleQuote}>
+              <form
+                className="workspace-form-grid"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.currentTarget);
+                  const rescheduleDays = String(fd.get('maxRescheduleShiftDays') ?? '').trim();
+                  void postLending({
+                    command: 'proposeTerms',
+                    policyVersionId: data.activePolicyVersionId,
+                    collateralClass: String(fd.get('collateralClass') ?? ''),
+                    maxLtvPct: String(fd.get('maxLtvPct') ?? '').trim(),
+                    maxTenureMonths: Number(fd.get('maxTenureMonths')),
+                    maxRateSpreadPct: String(fd.get('maxRateSpreadPct') ?? '').trim(),
+                    memberExposureCap: String(fd.get('memberExposureCap') ?? '').trim(),
+                    maxValuationAgeDays: Number(fd.get('maxValuationAgeDays')),
+                    ...(rescheduleDays ? { maxRescheduleShiftDays: Number(rescheduleDays) } : {}),
+                  }).then((res) => {
+                    if (res) setTermsModalOpen(false);
+                  });
+                }}
+              >
                 <label className="workspace-field">
-                  <span>{copy.members}</span>
-                  <select
-                    name="customerId"
-                    className="form-control"
-                    value={selectedCustomerId}
-                    onChange={(e) => setSelectedCustomerId(e.target.value)}
-                    required
-                  >
-                    {data.approvedMembers.map((m) => (
-                      <option key={m.id} value={m.customerId}>{m.memberNumber} &middot; {m.name}</option>
+                  <span>{copy.collateralClass}</span>
+                  <select name="collateralClass" className="form-control" defaultValue={unconfiguredClasses[0]} required>
+                    {unconfiguredClasses.map((cls) => (
+                      <option key={cls} value={cls}>{securityLabel(copy, cls)}</option>
                     ))}
                   </select>
                 </label>
                 <label className="workspace-field">
-                  <span>{copy.collateralClass}</span>
-                  <select
-                    name="collateralClass"
-                    className="form-control"
-                    value={selectedClass}
-                    onChange={(e) => setSelectedClass(e.target.value as 'FD_LIEN' | 'GOLD' | 'PROPERTY')}
-                  >
-                    <option value="FD_LIEN">FD_LIEN</option>
-                    <option value="GOLD">GOLD</option>
-                    <option value="PROPERTY">PROPERTY</option>
-                  </select>
-                </label>
-                {selectedClass === 'FD_LIEN' ? (
-                  <label className="workspace-field workspace-field--full">
-                    <span>{copy.securedFdOptional}</span>
-                    <select name="collateralId" className="form-control" defaultValue="">
-                      <option value="">-</option>
-                      {memberFds.map((fd) => (
-                        <option key={fd.id} value={fd.id}>
-                          {fd.accountNumber} &middot; {fd.amount} ({fd.maturityDate})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <label className="workspace-field workspace-field--full">
-                    <span>{copy.packetBarcodeLabel}</span>
-                    <select name="collateralId" className="form-control" defaultValue="">
-                      <option value="">-</option>
-                      {data.collateralCustody
-                        .filter((c) => c.collateralClass === selectedClass && c.customerId === selectedCustomerId && c.status !== 'RELEASED' && c.status !== 'DISPOSED')
-                        .map((c) => (
-                          <option key={c.collateralRecordId} value={c.collateralRecordId}>
-                            {c.barcode} &middot; {c.marketValue} (Max {c.maxLoanable})
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
-                <label className="workspace-field">
-                  <span>{copy.requestedPrincipal}</span>
-                  <input name="requestedPrincipal" className="form-control" defaultValue="25000.00" required />
+                  <span>{copy.maxLtvPct}</span>
+                  <input name="maxLtvPct" className="form-control" inputMode="decimal" required />
                 </label>
                 <label className="workspace-field">
-                  <span>{copy.tenureMonths}</span>
-                  <input name="tenureMonths" type="number" min={1} max={120} className="form-control" defaultValue={6} required />
+                  <span>{copy.maxTenureMonths}</span>
+                  <input name="maxTenureMonths" type="number" min={1} max={120} className="form-control" required />
                 </label>
                 <label className="workspace-field">
-                  <span>{copy.annualRatePct}</span>
-                  <input name="annualRatePct" type="number" min={0} max={50} step="0.01" className="form-control" defaultValue={12} required />
+                  <span>{copy.maxRateSpreadPct}</span>
+                  <input name="maxRateSpreadPct" className="form-control" inputMode="decimal" required />
                 </label>
-                <div className="workspace-form-actions">
+                <label className="workspace-field">
+                  <span>{copy.memberExposureCap}</span>
+                  <input name="memberExposureCap" className="form-control" inputMode="decimal" required />
+                </label>
+                <label className="workspace-field">
+                  <span>{copy.maxValuationAgeDays}</span>
+                  <input name="maxValuationAgeDays" type="number" min={1} max={365} className="form-control" required />
+                </label>
+                <label className="workspace-field">
+                  <span>{copy.nidhiMaxRescheduleShift}</span>
+                  <input name="maxRescheduleShiftDays" type="number" min={1} className="form-control" />
+                </label>
+                <div className="workspace-form-actions workspace-field--full">
+                  <ActionButton type="button" variant="secondary" size="sm" onClick={() => setTermsModalOpen(false)}>
+                    {copy.uiCancelBtn}
+                  </ActionButton>
                   <button type="submit" className="btn btn-primary" disabled={busy || !ready}>
-                    {copy.quoteLoanBtn}
+                    {copy.customerProposeTermsBtn}
                   </button>
-                  {reviewerRole === 'maker' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={busy || !ready || !selectedCustomerId}
-                      onClick={(e) => {
-                        const form = e.currentTarget.form;
-                        if (!form) return;
-                        const fd = new FormData(form);
-                        void postLending({
-                          command: 'saveLoanApplicationDraft',
-                          loanCode: `SLN-${Date.now().toString().slice(-6)}`,
-                          customerId: String(fd.get('customerId') ?? selectedCustomerId),
-                          collateralClass: String(fd.get('collateralClass') ?? 'FD_LIEN'),
-                          requestedPrincipal: String(fd.get('requestedPrincipal') ?? '25000.00').trim(),
-                          tenureMonths: Number(fd.get('tenureMonths') ?? 6),
-                          annualRatePct: Number(fd.get('annualRatePct') ?? 12),
-                        });
-                      }}
-                    >
-                      {copy.memberOnboarding.initiateLoanApplicationBtn}
-                    </button>
-                  )}
                 </div>
               </form>
-            )
-          ) : (
-            <p className="workspace-muted">{copy.customerMakerRequiredNote}</p>
-          )}
-
-          {quoteOutput && (
-            <div className="workspace-subtable">
-              <dl className="workspace-kv-list">
-                <div><dt>{copy.memberNumber}</dt><dd>{String(quoteOutput.memberNumber ?? '-')}</dd></div>
-                <div><dt>{copy.quoteMaxEligible}</dt><dd>{String(quoteOutput.maxEligibleAmount ?? '-')}</dd></div>
-                <div><dt>{copy.quoteLtvPct}</dt><dd>{String(quoteOutput.ltvPct ?? '-')}%</dd></div>
-                <div><dt>{copy.quoteMaxAllowedRate}</dt><dd>{String(quoteOutput.maxAllowedRatePct ?? '-')}%</dd></div>
-                <div><dt>{copy.quoteTotalPayable}</dt><dd>{String(quoteOutput.totalPayable ?? '-')}</dd></div>
-                <div><dt>{copy.approvalHash}</dt><dd><code>{String(quoteOutput.quoteHash ?? '-').slice(0, 16)}...</code></dd></div>
-              </dl>
-              {Array.isArray(quoteOutput.schedule) && quoteOutput.schedule.length > 0 && (
-                <div className="table-container workspace-subtable">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>#</th>
-                        <th>{copy.opsValueDate}</th>
-                        <th>{copy.quoteOpeningPrincipal}</th>
-                        <th>{copy.quotePrincipalDue}</th>
-                        <th>{copy.quoteInterestDue}</th>
-                        <th>{copy.quoteTotalDue}</th>
+            )}
+          </ModalDialog>
+        );
+      })()}
+      {reviewerRole && v2SanctionOpen && (
+        <LoanV2SanctionModal
+          key={activeV2Draft?.draftId ?? initialMember ?? 'new-v2-loan'}
+          {...lifecycleProps}
+          reviewerRole={reviewerRole}
+          data={data}
+          schemes={executableSchemes}
+          initialCustomerId={initialMember}
+          initialDraft={activeV2Draft}
+          onClose={() => {
+            setModalError(null);
+            setActiveV2Draft(null);
+            setV2SanctionOpen(false);
+          }}
+        />
+      )}
+      {reviewerRole && v2PaymentLoan && <LoanV2PaymentModal {...lifecycleProps} reviewerRole={reviewerRole}
+        loan={v2PaymentLoan} bankLines={data.bankLines} onClose={() => { setModalError(null); setV2PaymentLoan(null); }} />}
+      {reviewerRole && v2TrancheLoan && <LoanV2TrancheModal {...lifecycleProps} reviewerRole={reviewerRole}
+        loan={v2TrancheLoan} bankLines={data.bankLines} onClose={() => { setModalError(null); setV2TrancheLoan(null); }} />}
+      {exposureModalOpen && (
+        <ModalDialog
+          open
+          onClose={() => setExposureModalOpen(false)}
+          title={copy.lv2ExposureReportTitle}
+          subtitle={businessDate}
+          icon="assessment"
+          size="lg"
+          closeLabel={copy.uiClose}
+        >
+          <div className="workspace-stack">
+            <InlineNotice tone="info" message={copy.lv2ExposureReadOnlyHint} />
+            {readinessResult && (
+              <div className="workspace-stack">
+                <StatusBadge
+                  status={readinessResult.ready ? 'ACTIVE' : 'PENDING'}
+                  tone={readinessResult.ready ? 'success' : 'warning'}
+                  label={`${copy.lv2ReadinessTitle}: ${readinessResult.ready ? copy.lv2ReadinessReady : copy.lv2ReadinessBlocked}`}
+                />
+                {!readinessResult.ready && readinessResult.reasons.length > 0 && (
+                  <InlineNotice
+                    tone="warning"
+                    message={readinessResult.reasons.map((code) => resolveLendingErrorMessage(code, copy)).join(' · ')}
+                  />
+                )}
+              </div>
+            )}
+            {exposureReport?.portfolioStatus === 'EMPTY_SANDBOX_NO_EXPOSURE_INFERENCE' && (
+              <InlineNotice tone="warning" message={copy.lv2EmptySandboxNote} />
+            )}
+            {exposureReport && exposureReport.buckets.length > 0 && (
+              <div className="table-scroll">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{copy.lv2ExposureGeneration}</th>
+                      <th>{copy.lv2ExposurePending}</th>
+                      <th>{copy.lv2ExposureActive}</th>
+                      <th>{copy.lv2ExposureOverdue}</th>
+                      <th>{copy.lv2ExposureClosed}</th>
+                      <th>{copy.lv2ExposureMalformed}</th>
+                      <th>{copy.lv2ExposureVariance}</th>
+                      <th>{copy.lv2ExposureCalcInterest}</th>
+                      <th>{copy.lv2ExposureGlReceivable}</th>
+                      <th>{copy.lv2ExposureRecognizedIncome}</th>
+                      <th>{copy.lv2ExposureSuspendedInterest}</th>
+                      <th>{copy.lv2ExposureUnapplied}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {exposureReport.buckets.map((b) => (
+                      <tr key={`${b.branchId}:${b.generation}`}>
+                        <td>{b.generation}</td>
+                        <td>{b.pendingSanctions}</td>
+                        <td>{b.active}</td>
+                        <td>{b.overdue}</td>
+                        <td>{b.closed}</td>
+                        <td>{b.malformedContracts}</td>
+                        <td>{b.reconciliationVariance}</td>
+                        <td>{b.calculatedInterest}</td>
+                        <td>{b.glReceivable}</td>
+                        <td>{b.recognizedIncome}</td>
+                        <td>{b.suspendedInterest}</td>
+                        <td>{b.unappliedAmounts}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {(quoteOutput.schedule as Array<{
-                        instalmentNo: number;
-                        dueDate: string;
-                        openingPrincipal: string;
-                        principalComponent: string;
-                        interestComponent: string;
-                        totalDue: string;
-                      }>).map((row) => (
-                        <tr key={row.instalmentNo}>
-                          <td>{row.instalmentNo}</td>
-                          <td>{row.dueDate}</td>
-                          <td>{row.openingPrincipal}</td>
-                          <td>{row.principalComponent}</td>
-                          <td>{row.interestComponent}</td>
-                          <td>{row.totalDue}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {exposureReport && (
+              <small className="workspace-muted">
+                {copy.lv2ExposureUnmatchedBank}: {exposureReport.unmatchedBankLines}
+              </small>
+            )}
+          </div>
+        </ModalDialog>
+      )}
+      {returnSchemeModal && (
+        <ModalDialog
+          open
+          onClose={() => { setReturnSchemeModal(null); setReturnSchemeReason(''); }}
+          title={copy.uiLoanReturnSchemeTitle}
+          subtitle={returnSchemeModal.label}
+          icon="undo"
+          size="sm"
+          closeLabel={copy.uiClose}
+        >
+          <form
+            className="workspace-stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const reason = returnSchemeReason.trim();
+              if (!reason) return;
+              void postLending({
+                command: 'reviewCanonicalLoanScheme',
+                schemeVersionId: returnSchemeModal.id,
+                decision: 'RETURN',
+                reason,
+              }).then((res) => {
+                if (res) {
+                  setReturnSchemeModal(null);
+                  setReturnSchemeReason('');
+                }
+              });
+            }}
+          >
+            <label className="workspace-field">
+              <span>{copy.uiLoanReturnReasonLabel}</span>
+              <textarea
+                className="form-control"
+                required
+                minLength={3}
+                value={returnSchemeReason}
+                onChange={(e) => setReturnSchemeReason(e.target.value)}
+              />
+            </label>
+            <div className="workspace-form-actions">
+              <ActionButton type="button" variant="secondary" size="sm" onClick={() => { setReturnSchemeModal(null); setReturnSchemeReason(''); }}>
+                {copy.uiCancelBtn}
+              </ActionButton>
+              <ActionButton type="submit" variant="primary-pill" size="sm" disabled={busy || !ready || !returnSchemeReason.trim()}>
+                {copy.ph4ReturnBtn}
+              </ActionButton>
             </div>
-          )}
-        </section>
-      </ModalDialog>
+          </form>
+        </ModalDialog>
+      )}
+      {economicOpen && <LoanEconomicProposal {...lifecycleProps} run={postLending} close={() => setEconomicOpen(false)}
+        schemes={data.canonicalLoanSchemes ?? []} loans={eligibleEconomicLoans} />}
 
         {activeTab === 'pipeline' && (
           <section className="card workspace-panel" aria-labelledby="customer-sanction-loan-title">
@@ -629,11 +859,7 @@ export default function CustomerLendingClient({
                 <h3>{copy.memberOnboarding.initiatedLoanDraftsHeading}</h3>
                 <ul className="member-records">
                   {(data.loanDrafts ?? []).map((draft) => {
-                    const eligibleFds = data.unencumberedFds.filter((f) => f.customerId === draft.customerId);
-                    const eligibleCustody = data.collateralCustody.filter(
-                      (c) => c.collateralClass === draft.collateralClass && c.customerId === draft.customerId && c.status !== 'RELEASED' && c.status !== 'DISPOSED',
-                    );
-                    const canAttachCount = draft.collateralClass === 'FD_LIEN' ? eligibleFds.length : eligibleCustody.length;
+                    const options = securityOptions(data, draft.customerId, draft.collateralClass);
                     return (
                       <li key={draft.draftId}>
                         <div>
@@ -648,27 +874,22 @@ export default function CustomerLendingClient({
                           <span className={draft.collateralId ? 'badge badge-approved' : 'badge badge-pending'}>
                             {draft.status}
                           </span>
-                          {reviewerRole === 'maker' && canAttachCount > 0 && !draft.collateralId && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              disabled={busy || !ready}
-                              onClick={() => {
-                                const cid = draft.collateralClass === 'FD_LIEN'
-                                  ? eligibleFds[0]!.id
-                                  : eligibleCustody[0]!.collateralRecordId;
-                                void postLending({
-                                  command: 'attachCollateralToLoanDraft',
-                                  draftId: draft.draftId,
-                                  collateralClass: draft.collateralClass,
-                                  collateralId: cid,
-                                });
-                              }}
-                            >
-                              {copy.memberOnboarding.attachCollateralBtn}
-                            </button>
+                          {reviewerRole === 'maker' && options.length > 0 && !draft.collateralId && (
+                            <form className="workspace-form-actions" onSubmit={e => {
+                              e.preventDefault();
+                              void postLending({ command: 'attachCollateralToLoanDraft', draftId: draft.draftId,
+                                collateralClass: draft.collateralClass, collateralId: new FormData(e.currentTarget).get('collateralId') });
+                            }}>
+                              <select name="collateralId" className="form-control" aria-label={copy.collateralClass} defaultValue="" required>
+                                <option value="">{copy.customerNone}</option>
+                                {options.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                              </select>
+                              <button type="submit" className="btn btn-secondary btn-sm" disabled={busy || !ready}>
+                                {copy.memberOnboarding.attachCollateralBtn}
+                              </button>
+                            </form>
                           )}
-                          {reviewerRole === 'maker' && !draft.collateralId && canAttachCount === 0 && (
+                          {reviewerRole === 'maker' && !draft.collateralId && options.length === 0 && (
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
@@ -677,17 +898,14 @@ export default function CustomerLendingClient({
                               {copy.collateralCustodyTab}
                             </button>
                           )}
-                          {draft.collateralId && (
+                          {draft.collateralId && reviewerRole && (
                             <button
                               type="button"
                               className="btn btn-primary btn-sm"
                               onClick={() => {
-                                setSLoanCode(draft.loanCode);
-                                setSCustomerId(draft.customerId);
-                                setSCollateralId(draft.collateralId!);
-                                setSPrincipal(draft.requestedPrincipal);
-                                setSTenure(String(draft.tenureMonths));
-                                setSRate(String(draft.annualRatePct));
+                                setModalError(null);
+                                setActiveV2Draft(draft);
+                                setV2SanctionOpen(true);
                               }}
                             >
                               {copy.memberOnboarding.prepareSanctionBtn}
@@ -700,154 +918,29 @@ export default function CustomerLendingClient({
                 </ul>
               </div>
             )}
-            {reviewerRole === 'maker' && data.activePolicyVersionId && data.terms.length > 0 && (
-              <div className="workspace-stack">
-                <div className="workspace-form-grid">
-                  <label className="workspace-field">
-                    <span>{copy.loanCode}</span>
-                    <input name="sLoanCode" className="form-control" value={sLoanCode} onChange={(e) => setSLoanCode(e.target.value)} />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.members}</span>
-                    <select name="sCustomerId" className="form-control" value={sCustomerId} onChange={(e) => setSCustomerId(e.target.value)}>
-                      {data.approvedMembers.map((m) => (
-                        <option key={m.id} value={m.customerId}>{m.memberNumber} &middot; {m.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.securedFdOptional}</span>
-                    <select name="sCollateralId" className="form-control" value={sCollateralId} onChange={(e) => setSCollateralId(e.target.value)}>
-                      <option value="">{copy.customerNone}</option>
-                      {data.unencumberedFds.map((fd) => (
-                        <option key={fd.id} value={fd.id}>{fd.accountNumber} ({fd.amount})</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.lendingTermsTitle}</span>
-                    <select name="sTermsId" className="form-control" value={sTermsId} onChange={(e) => setSTermsId(e.target.value)}>
-                      {data.terms.map((t) => (
-                        <option key={t.id} value={t.id}>{t.collateralClass} ({t.maxLtvPct}%)</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.requestedPrincipal}</span>
-                    <input name="sPrincipal" className="form-control" value={sPrincipal} onChange={(e) => setSPrincipal(e.target.value)} />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.tenureMonths}</span>
-                    <input name="sTenure" type="number" className="form-control" value={sTenure} onChange={(e) => setSTenure(e.target.value)} />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.annualRatePct}</span>
-                    <input name="sRate" type="number" step="0.01" className="form-control" value={sRate} onChange={(e) => setSRate(e.target.value)} />
-                  </label>
-                  <label className="workspace-field">
-                    <span>{copy.opsValueDate}</span>
-                    <input name="sStartDate" type="date" className="form-control" value={sStartDate} onChange={(e) => setSStartDate(e.target.value)} />
-                  </label>
-                </div>
-                {sLoanCode.trim() && sCustomerId && sCollateralId && sTermsId && sPrincipal.trim() && sTenure.trim() && sRate.trim() && (
-                  <EmbeddedComplianceSubmitter
-                    copy={copy}
-                    language={language}
-                    activeBranchId={activeBranchId}
-                    reviewerRole={reviewerRole}
-                    targetKind="sanctionLoan"
-                    businessRef={sLoanCode.trim()}
-                    amount={sPrincipal.trim()}
-                    title={copy.customerSanctionLoanBtn}
-                    target={{
-                      loanCode: sLoanCode.trim(),
-                      customerId: sCustomerId,
-                      collateralClass: 'FD_LIEN',
-                      collateralId: sCollateralId,
-                      requestedPrincipal: sPrincipal.trim(),
-                      tenureMonths: Number(sTenure),
-                      annualRatePct: Number(sRate),
-                      startDate: sStartDate,
-                      lendingTermsId: sTermsId,
-                      policyVersionId: data.activePolicyVersionId,
-                    }}
-                    onRecorded={() => router.refresh()}
-                  />
-                )}
-              </div>
-            )}
-            {reviewerRole === 'checker' && data.activePolicyVersionId && data.terms.length > 0 && (
-              <form
-                className="workspace-form-grid"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const fd = new FormData(e.currentTarget);
-                  void postLending({
-                    command: 'sanctionLoan',
-                    loanCode: String(fd.get('loanCode') ?? '').trim(),
-                    customerId: String(fd.get('customerId') ?? ''),
-                    collateralClass: 'FD_LIEN',
-                    collateralId: String(fd.get('collateralId') ?? ''),
-                    requestedPrincipal: String(fd.get('requestedPrincipal') ?? '').trim(),
-                    tenureMonths: Number(fd.get('tenureMonths') ?? 6),
-                    annualRatePct: Number(fd.get('annualRatePct') ?? 12),
-                    startDate: String(fd.get('startDate') ?? businessDate),
-                    lendingTermsId: String(fd.get('lendingTermsId') ?? ''),
-                    policyVersionId: data.activePolicyVersionId,
-                  });
-                }}
-              >
-                <label className="workspace-field">
-                  <span>{copy.loanCode}</span>
-                  <input name="loanCode" className="form-control" defaultValue="ln-nidhi-01" required />
-                </label>
-                <label className="workspace-field">
-                  <span>{copy.members}</span>
-                  <select name="customerId" className="form-control" required defaultValue={data.approvedMembers[0]?.customerId ?? ''}>
-                    {data.approvedMembers.map((m) => (
-                      <option key={m.id} value={m.customerId}>{m.memberNumber} &middot; {m.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="workspace-field">
-                  <span>{copy.securedFdOptional}</span>
-                  <select name="collateralId" className="form-control" required defaultValue={data.unencumberedFds[0]?.id ?? ''}>
-                    {data.unencumberedFds.map((fd) => (
-                      <option key={fd.id} value={fd.id}>{fd.accountNumber} ({fd.amount})</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="workspace-field">
-                  <span>{copy.lendingTermsTitle}</span>
-                  <select name="lendingTermsId" className="form-control" required defaultValue={data.terms[0]?.id ?? ''}>
-                    {data.terms.map((t) => (
-                      <option key={t.id} value={t.id}>{t.collateralClass} ({t.maxLtvPct}%)</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="workspace-field">
-                  <span>{copy.requestedPrincipal}</span>
-                  <input name="requestedPrincipal" className="form-control" defaultValue="25000.00" required />
-                </label>
-                <label className="workspace-field">
-                  <span>{copy.tenureMonths}</span>
-                  <input name="tenureMonths" type="number" min={1} max={120} className="form-control" defaultValue={6} required />
-                </label>
-                <label className="workspace-field">
-                  <span>{copy.annualRatePct}</span>
-                  <input name="annualRatePct" type="number" min={0} max={50} step="0.01" className="form-control" defaultValue={12} required />
-                </label>
-                <label className="workspace-field">
-                  <span>{copy.opsValueDate}</span>
-                  <input name="startDate" type="date" className="form-control" defaultValue={businessDate} required />
-                </label>
+            <div className="workspace-stack">
+              <InlineNotice
+                tone={executableSchemes.length > 0 ? 'info' : 'warning'}
+                message={executableSchemes.length > 0 ? copy.lv2OnlyOriginationActive : copy.uiLoanNoSchemesYet}
+              />
+              {reviewerRole && (
                 <div className="workspace-form-actions">
-                  <button type="submit" className="btn btn-primary" disabled={busy || !ready}>
-                    {copy.customerSanctionLoanBtn}
-                  </button>
+                  <ActionButton
+                    variant="primary-pill"
+                    size="sm"
+                    icon="calculate"
+                    disabled={!ready || executableSchemes.length === 0}
+                    onClick={() => {
+                      setModalError(null);
+                      setActiveV2Draft(null);
+                      setV2SanctionOpen(true);
+                    }}
+                  >
+                    {copy.uiV2SanctionLoan}
+                  </ActionButton>
                 </div>
-              </form>
-            )}
+              )}
+            </div>
           </section>
         )}
 
@@ -877,7 +970,13 @@ export default function CustomerLendingClient({
             >
               <label className="workspace-field workspace-field--full">
                 <span>{copy.loanCode}</span>
-                <select name="loanId" className="form-control" required defaultValue={pendingLoans[0]?.loanId}>
+                <select
+                  name="loanId"
+                  className="form-control"
+                  required
+                  value={activeCheckerFundLoanId}
+                  onChange={(e) => setCheckerFundLoanId(e.target.value)}
+                >
                   {pendingLoans.map((l) => (
                     <option key={l.id} value={l.loanId}>{l.loanCode} &middot; {l.memberName} &middot; {l.principal}</option>
                   ))}
@@ -885,7 +984,14 @@ export default function CustomerLendingClient({
               </label>
               <label className="workspace-field">
                 <span>{copy.opsRequestRef}</span>
-                <input name="sourceRef" className="form-control" defaultValue="loan-fund-01" required minLength={4} />
+                <input
+                  name="sourceRef"
+                  className="form-control"
+                  value={checkerSourceRef}
+                  onChange={(e) => setCheckerSourceRef(e.target.value)}
+                  required
+                  minLength={4}
+                />
               </label>
               <label className="workspace-field">
                 <span>{copy.sequenceLabel}</span>
@@ -893,11 +999,22 @@ export default function CustomerLendingClient({
               </label>
               <label className="workspace-field">
                 <span>{copy.opsValueDate}</span>
-                <input name="businessDate" type="date" defaultValue={businessDate} className="form-control" required />
+                <input key={activeCheckerFundLoanId} name="businessDate" type="date" defaultValue={checkerFundingDate} className="form-control" required />
               </label>
               <label className="workspace-field">
                 <span>{copy.settlementLineId}</span>
-                <select name="settlementLineId" className="form-control" required defaultValue="">
+                <select
+                  name="settlementLineId"
+                  className="form-control"
+                  required
+                  value={checkerSettlementLineId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setCheckerSettlementLineId(nextId);
+                    const matched = debitBankLines.find((l) => l.id === nextId);
+                    if (matched?.reference) setCheckerSourceRef(matched.reference);
+                  }}
+                >
                   <option value="" disabled>{copy.customerBankLineLabel}</option>
                   {debitBankLines.map((l) => (
                     <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({l.amount})</option>
@@ -927,7 +1044,17 @@ export default function CustomerLendingClient({
               </label>
               <label className="workspace-field">
                 <span>{copy.settlementLineId}</span>
-                <select name="dSettlementLineId" className="form-control" value={dSettlementLineId} onChange={(e) => setDSettlementLineId(e.target.value)}>
+                <select
+                  name="dSettlementLineId"
+                  className="form-control"
+                  value={dSettlementLineId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setDSettlementLineId(nextId);
+                    const matched = debitBankLines.find((l) => l.id === nextId);
+                    if (matched?.reference) setDSourceRef(matched.reference);
+                  }}
+                >
                   <option value="">{copy.customerNone}</option>
                   {debitBankLines.map((l) => (
                     <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({l.amount})</option>
@@ -1107,7 +1234,10 @@ export default function CustomerLendingClient({
                           {l.schemeVersionId && ['active', 'overdue', 'npa'].includes(l.status) && <ActionButton
                             variant="outline-pill" size="sm" disabled={busy || !ready}
                             onClick={() => setV2PaymentLoan(l)}>{copy.manualMatchLoanRepayment}</ActionButton>}
-                          {reviewerRole === 'checker' && (l.v2ReadyForRelease || (!l.schemeVersionId && ['active', 'overdue'].includes(l.status))) ? (
+                          {l.schemeVersionId && l.allowMultiTranche && ['active', 'overdue'].includes(l.status) && <ActionButton
+                            variant="outline-pill" size="sm" disabled={busy || !ready}
+                            onClick={() => setV2TrancheLoan(l)}>{copy.uiLoanDisburseTranche}</ActionButton>}
+                          {reviewerRole === 'checker' && l.v2ReadyForRelease ? (
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
@@ -1264,66 +1394,66 @@ export default function CustomerLendingClient({
       )}
 
       {activeTab === 'terms' && (
-      <section className="card workspace-panel" aria-labelledby="customer-lending-terms-title">
-        <div className="card-header">
-          <h2 id="customer-lending-terms-title">{copy.lendingTermsTitle}</h2>
-        </div>
-        {reviewerRole === 'maker' && data.activePolicyVersionId && (
-          <form
-            className="workspace-form-grid"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const fd = new FormData(e.currentTarget);
-              const rescheduleDays = fd.get('maxRescheduleShiftDays');
-              void postLending({
-                command: 'proposeTerms',
-                policyVersionId: data.activePolicyVersionId,
-                collateralClass: String(fd.get('collateralClass') ?? 'FD_LIEN'),
-                maxLtvPct: String(fd.get('maxLtvPct') ?? '75.00').trim(),
-                maxTenureMonths: Number(fd.get('maxTenureMonths') ?? 36),
-                maxRateSpreadPct: String(fd.get('maxRateSpreadPct') ?? '5.00').trim(),
-                memberExposureCap: String(fd.get('memberExposureCap') ?? '500000.00').trim(),
-                maxValuationAgeDays: Number(fd.get('maxValuationAgeDays') ?? 30),
-                ...(rescheduleDays ? { maxRescheduleShiftDays: Number(rescheduleDays) } : {}),
-              });
-            }}
-          >
-            <label className="workspace-field">
-              <span>{copy.collateralClass}</span>
-              <select name="collateralClass" className="form-control" defaultValue="FD_LIEN">
-                <option value="FD_LIEN">FD_LIEN</option>
-                <option value="GOLD">GOLD</option>
-                <option value="PROPERTY">PROPERTY</option>
-              </select>
-            </label>
-            <label className="workspace-field">
-              <span>{copy.maxLtvPct}</span>
-              <input name="maxLtvPct" className="form-control" defaultValue="75.00" required />
-            </label>
-            <label className="workspace-field">
-              <span>{copy.maxTenureMonths}</span>
-              <input name="maxTenureMonths" type="number" min={1} max={120} className="form-control" defaultValue={36} required />
-            </label>
-            <label className="workspace-field">
-              <span>{copy.maxRateSpreadPct}</span>
-              <input name="maxRateSpreadPct" className="form-control" defaultValue="5.00" required />
-            </label>
-            <label className="workspace-field">
-              <span>{copy.memberExposureCap}</span>
-              <input name="memberExposureCap" className="form-control" defaultValue="500000.00" required />
-            </label>
-            <label className="workspace-field">
-              <span>{copy.nidhiMaxRescheduleShift}</span>
-              <input name="maxRescheduleShiftDays" type="number" min={1} className="form-control" />
-            </label>
-            <div className="workspace-form-actions">
-              <button type="submit" className="btn btn-secondary" disabled={busy || !ready}>
-                {copy.customerProposeTermsBtn}
-              </button>
+        <PanelCard
+          id="customer-lending-terms-title"
+          variant="elevated"
+          icon="verified_user"
+          title={copy.lendingTermsTitle}
+          headerAction={reviewerRole === 'maker' && data.activePolicyVersionId ? (
+            <ActionButton
+              variant="primary-pill"
+              size="sm"
+              icon="add"
+              disabled={busy || !ready}
+              onClick={() => setTermsModalOpen(true)}
+            >
+              {copy.customerProposeTermsBtn}
+            </ActionButton>
+          ) : undefined}
+        >
+          {data.pendingTerms.length > 0 && (
+            <div className="table-container workspace-subtable">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{copy.collateralClass}</th>
+                    <th>{copy.maxLtvPct}</th>
+                    <th>{copy.maxTenureMonths}</th>
+                    <th>{copy.maxRateSpreadPct}</th>
+                    <th>{copy.memberExposureCap}</th>
+                    <th>{copy.nidhiMaxRescheduleShift}</th>
+                    <th>{copy.statusLabel}</th>
+                    {reviewerRole === 'checker' && <th>{copy.customerActionsLabel}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.pendingTerms.map((pt) => (
+                    <tr key={pt.id}>
+                      <td>{securityLabel(copy, pt.collateralClass)}</td>
+                      <td>{pt.maxLtvPct}%</td>
+                      <td>{pt.maxTenureMonths}</td>
+                      <td>{pt.maxRateSpreadPct}%</td>
+                      <td>{pt.memberExposureCap}</td>
+                      <td>{pt.maxRescheduleShiftDays ?? copy.customerNone}</td>
+                      <td><StatusBadge status="PENDING" size="sm" /></td>
+                      {reviewerRole === 'checker' && (
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={busy || !ready}
+                            onClick={() => void postLending({ command: 'approveTerms', termsId: pt.id, evidenceHash: pt.evidenceHash })}
+                          >
+                            {copy.approveButton}
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </form>
-        )}
-        {reviewerRole === 'checker' && data.pendingTerms.length > 0 && (
+          )}
           <div className="table-container workspace-subtable">
             <table className="table">
               <thead>
@@ -1331,222 +1461,189 @@ export default function CustomerLendingClient({
                   <th>{copy.collateralClass}</th>
                   <th>{copy.maxLtvPct}</th>
                   <th>{copy.maxTenureMonths}</th>
+                  <th>{copy.maxRateSpreadPct}</th>
+                  <th>{copy.securityRateCap}</th>
+                  <th>{copy.memberExposureCap}</th>
+                  <th>{copy.maxValuationAgeDays}</th>
                   <th>{copy.nidhiMaxRescheduleShift}</th>
-                  <th>{copy.customerActionsLabel}</th>
                 </tr>
               </thead>
               <tbody>
-                {data.pendingTerms.map((pt) => (
-                  <tr key={pt.id}>
-                    <td>{pt.collateralClass}</td>
-                    <td>{pt.maxLtvPct}%</td>
-                    <td>{pt.maxTenureMonths}</td>
-                    <td>{pt.maxRescheduleShiftDays ?? copy.customerNone}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={busy || !ready}
-                        onClick={() => void postLending({ command: 'approveTerms', termsId: pt.id, evidenceHash: pt.evidenceHash })}
-                      >
-                        {copy.approveButton}
-                      </button>
-                    </td>
+                {data.terms.length === 0 ? (
+                  <tr><td colSpan={8}>{copy.securedApprovalRequired}</td></tr>
+                ) : data.terms.map((t) => (
+                  <tr key={t.id}>
+                    <td>{securityLabel(copy, t.collateralClass)}</td>
+                    <td>{t.maxLtvPct}%</td>
+                    <td>{t.maxTenureMonths}</td>
+                    <td>{t.maxRateSpreadPct}%</td>
+                    <td>{t.companyRateCap ? `${Number(t.companyRateCap).toFixed(2)}%` : copy.customerNone}</td>
+                    <td>{t.memberExposureCap}</td>
+                    <td>{t.maxValuationAgeDays}</td>
+                    <td>{t.maxRescheduleShiftDays ?? copy.customerNone}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )}
-        <div className="table-container workspace-subtable">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{copy.collateralClass}</th>
-                <th>{copy.maxLtvPct}</th>
-                <th>{copy.maxTenureMonths}</th>
-                <th>{copy.maxRateSpreadPct}</th>
-                <th>{copy.memberExposureCap}</th>
-                <th>{copy.nidhiMaxRescheduleShift}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.terms.length === 0 ? (
-                <tr><td colSpan={6}>{copy.securedApprovalRequired}</td></tr>
-              ) : data.terms.map((t) => (
-                <tr key={t.id}>
-                  <td>{t.collateralClass}</td>
-                  <td>{t.maxLtvPct}%</td>
-                  <td>{t.maxTenureMonths}</td>
-                  <td>{t.maxRateSpreadPct}%</td>
-                  <td>{t.memberExposureCap}</td>
-                  <td>{t.maxRescheduleShiftDays ?? copy.customerNone}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        </PanelCard>
       )}
 
       {activeTab === 'terms' && (
-        <section className="card workspace-panel" aria-labelledby="customer-lending-schemes-title">
-          <div className="card-header">
-            <h2 id="customer-lending-schemes-title">{copy.customerLoanSchemesTitle} ({data.loanSchemes?.length ?? 0})</h2>
-            {reviewerRole === 'maker' && <button type="button" className="btn btn-primary btn-sm" disabled={busy || !ready || !data.terms.length} onClick={() => { setSchemeV2Preview(null); setSchemeV2Open(true); }}>{copy.uiLoanSchemeV2}</button>}
-          </div>
-          {reviewerRole === 'maker' && (
-            <form
-              className="workspace-form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const fd = new FormData(event.currentTarget);
-                void postLending({
-                  command: 'proposeLoanScheme',
-                  scheme: {
-                    code: String(fd.get('code') ?? '').trim(),
-                    versionCode: String(fd.get('versionCode') ?? 'v1').trim(),
-                    securityType: String(fd.get('securityType') ?? 'GOLD_ORNAMENTS'),
-                    calculationRule: 'REDUCING_BALANCE',
-                    annualRatePct: String(fd.get('annualRatePct') ?? '14.50').trim(),
-                    maxLtvPct: String(fd.get('maxLtvPct') ?? '75.00').trim(),
-                    minTenureMonths: Number(fd.get('minTenureMonths') ?? 3),
-                    maxTenureMonths: Number(fd.get('maxTenureMonths') ?? 12),
-                    effectiveFrom: String(fd.get('effectiveFrom') ?? ''),
-                    effectiveTo: String(fd.get('effectiveTo') ?? ''),
-                  },
-                });
-              }}
+        <PanelCard
+          id="customer-lending-schemes-title"
+          variant="elevated"
+          icon="tune"
+          title={`${copy.customerLoanSchemesTitle} (${data.canonicalLoanSchemes?.length ?? 0})`}
+          headerAction={reviewerRole === 'maker' ? (
+            <ActionButton
+              variant="primary-pill"
+              size="sm"
+              icon="add"
+              disabled={busy || !ready || !data.terms.length}
+              onClick={() => setSchemeModalState({ mode: 'create', seed: null })}
             >
-              <label className="workspace-field"><span>{copy.customerDepositProductLabel}</span>
-                <input name="code" className="form-control" required /></label>
-              <label className="workspace-field"><span>{copy.customerWithholdingPolicyCode}</span>
-                <input name="versionCode" className="form-control" defaultValue="v1" required /></label>
-              <label className="workspace-field"><span>{copy.collateralClass}</span>
-                <select name="securityType" className="form-control" defaultValue="GOLD_ORNAMENTS">
-                  <option value="GOLD_ORNAMENTS">GOLD_ORNAMENTS</option>
-                  <option value="PROPERTY_MORTGAGE">PROPERTY_MORTGAGE</option>
-                  <option value="FD_LIEN">FD_LIEN</option>
-                  <option value="GOVT_SECURITIES">GOVT_SECURITIES</option>
-                </select></label>
-              <label className="workspace-field"><span>{copy.customerDepositBandRate}</span>
-                <input name="annualRatePct" className="form-control" defaultValue="14.50" required /></label>
-              <label className="workspace-field"><span>{copy.maxLtvPct}</span>
-                <input name="maxLtvPct" className="form-control" defaultValue="75.00" required /></label>
-              <label className="workspace-field"><span>{copy.tenureMonths} (Min)</span>
-                <input name="minTenureMonths" type="number" min={1} defaultValue={3} className="form-control" required /></label>
-              <label className="workspace-field"><span>{copy.tenureMonths} (Max)</span>
-                <input name="maxTenureMonths" type="number" min={1} defaultValue={12} className="form-control" required /></label>
-              <label className="workspace-field"><span>{copy.customerPeriodFromLabel}</span>
-                <input name="effectiveFrom" type="date" className="form-control" required /></label>
-              <label className="workspace-field"><span>{copy.customerPeriodToLabel}</span>
-                <input name="effectiveTo" type="date" className="form-control" required /></label>
-              <div className="workspace-form-actions">
-                <button type="submit" className="btn btn-secondary" disabled={busy || !ready}>{copy.customerProposeLoanSchemeBtn}</button>
-              </div>
-            </form>
-          )}
-          {reviewerRole === 'checker' && (data.pendingLoanSchemes?.length ?? 0) > 0 && (
-            <form
-              className="workspace-inline-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const fd = new FormData(event.currentTarget);
-                void postLending({ command: 'approveLoanScheme', approvalId: String(fd.get('approvalId') ?? '') });
-              }}
-            >
-              <select name="approvalId" className="form-control" required>
-                {(data.pendingLoanSchemes ?? []).map((p) => (
-                  <option key={p.approvalId} value={p.approvalId}>{p.schemeId}</option>
-                ))}
-              </select>
-              <button type="submit" className="btn btn-primary" disabled={busy || !ready}>{copy.approveButton}</button>
-            </form>
-          )}
-          {(data.loanSchemes?.length ?? 0) > 0 && (
-            <div className="table-container workspace-subtable">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{copy.customerDepositProductLabel}</th>
-                    <th>{copy.collateralClass}</th>
-                    <th>{copy.customerDepositBandRate}</th>
-                    <th>{copy.maxLtvPct}</th>
-                    <th>{copy.statusLabel}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(data.loanSchemes ?? []).map((s) => (
-                    <tr key={s.id}>
-                      <td>{s.code} · {s.versionCode}</td>
-                      <td>{s.securityType}</td>
-                      <td>{s.annualRatePct}%</td>
-                      <td>{s.maxLtvPct}%</td>
-                      <td>{s.retiredAt ? copy.dep.retiredBadge : copy.policyApproved}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {(data.canonicalLoanSchemes?.length ?? 0) > 0 && (
-            <div className="table-container workspace-subtable">
-              <h3>{copy.ph4CanonicalLoanSchemesTitle}</h3>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{copy.ph4SchemeCodeLabel}</th>
-                    <th>{copy.collateralClass}</th>
-                    <th>{copy.customerDepositBandRate}</th>
-                    <th>{copy.maxLtvPct}</th>
-                    <th>{copy.statusLabel}</th>
-                    <th>{copy.customerActionsLabel}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(data.canonicalLoanSchemes ?? []).map((cs) => (
+              {copy.uiLoanSchemeV2}
+            </ActionButton>
+          ) : undefined}
+        >
+          {!data.terms.length && <InlineNotice tone="info" message={copy.securedApprovalRequired} />}
+          <div className="table-container workspace-subtable">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{copy.ph4SchemeCodeLabel}</th>
+                  <th>{copy.collateralClass}</th>
+                  <th>{copy.customerPeriodFromLabel} / {copy.customerPeriodToLabel}</th>
+                  <th>{copy.uiLoanLimitsCol}</th>
+                  <th>{copy.uiLoanPricingCol}</th>
+                  <th>{copy.statusLabel}</th>
+                  <th>{copy.customerActionsLabel}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.canonicalLoanSchemes?.length ?? 0) === 0 ? (
+                  <tr><td colSpan={7}>{copy.uiLoanNoSchemesYet}</td></tr>
+                ) : (data.canonicalLoanSchemes ?? []).map((cs) => {
+                  const hasSlabs = cs.calculationTerms?.rateSlabs?.policyMode === 'CLIENT_CUSTOM_SLAB';
+                  const hasMultiTranche = Boolean(cs.calculationTerms?.allowMultiTranche);
+                  const repaymentTag = cs.calculationTerms?.interestAccrualBasis === 'CALENDAR_MONTH'
+                    ? copy.uiCalendarLoan
+                    : cs.calculationTerms?.repaymentMethod === 'INTEREST_ONLY'
+                      ? copy.uiLoanInterestOnly
+                      : cs.calculationTerms?.repaymentMethod === 'EMI'
+                        ? 'EMI'
+                        : cs.calculationTerms?.repaymentMethod === 'EQUAL_PRINCIPAL'
+                          ? copy.uiLoanEqualPrincipal
+                          : cs.pricingMethod;
+                  return (
                     <tr key={cs.id}>
-                      <td>{cs.schemeCode} v{cs.revisionNumber}</td>
-                      <td>{cs.collateralClass}</td>
-                      <td>{cs.annualRatePct}%</td>
-                      <td>{cs.maxLtvPct}%</td>
-                      <td>{cs.status}{cs.calculationTerms && <span className="workspace-muted"> · {copy.uiV2IllustrationNotice}</span>}</td>
+                      <td>
+                        <div className="workspace-cell-primary">{cs.name}</div>
+                        <div className="workspace-cell-secondary">{cs.schemeCode} · v{cs.revisionNumber}</div>
+                      </td>
+                      <td>{securityLabel(copy, cs.collateralClass)}</td>
+                      <td>{cs.effectiveFrom} – {cs.effectiveTo}</td>
+                      <td>
+                        <div className="workspace-cell-primary">{cs.minPrincipal} – {cs.maxPrincipal}</div>
+                        <div className="workspace-cell-secondary">{cs.minTenureMonths}–{cs.maxTenureMonths}m · LTV {cs.maxLtvPct}%</div>
+                      </td>
+                      <td>
+                        <div className="workspace-cell-primary">{cs.annualRatePct}%</div>
+                        {cs.companyRateCap && <div className="workspace-cell-secondary">{copy.securityRateCap} {cs.companyRateCap}%</div>}
+                        <div className="workspace-row-actions">
+                          <StatusBadge status="INFO" tone="neutral" size="sm" label={repaymentTag} />
+                          {hasSlabs && <StatusBadge status="PENDING" tone="warning" size="sm" label={copy.uiLoanSlabsBadge} />}
+                          {hasMultiTranche && <StatusBadge status="INFO" tone="primary" size="sm" label={copy.uiLoanMultiTrancheBadge} />}
+                        </div>
+                        {cs.exceedsCompanyRate && <InlineNotice tone="warning" message={copy.securityRateConflict} />}
+                      </td>
+                      <td><StatusBadge status={cs.status} label={cs.status} size="sm" /></td>
                       <td>
                         <div className="workspace-row-actions">
-                          {reviewerRole && cs.calculationTerms && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSchemeV2Preview(cs); setSchemeV2Open(true); }}>{copy.uiRefreshIllustration}</button>}
-                          {reviewerRole === 'maker' && cs.status === 'DRAFT' && (
+                          {reviewerRole && cs.calculationTerms && (
                             <button
                               type="button"
-                              className="btn btn-primary btn-sm"
-                              disabled={busy || !ready}
-                              onClick={() => void postLending({ command: 'reviewCanonicalLoanScheme', schemeVersionId: cs.id, decision: 'SUBMIT' })}
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => setSchemeModalState({ mode: 'preview', seed: cs })}
                             >
-                              {copy.ph4SubmitBtn}
+                              {copy.uiRefreshIllustration}
                             </button>
                           )}
-                          {reviewerRole === 'checker' && cs.status === 'SUBMITTED' && !cs.calculationTerms && (
+                          {reviewerRole === 'maker' && (cs.status === 'DRAFT' || cs.status === 'RETURNED') && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                disabled={busy || !ready}
+                                onClick={() => setSchemeModalState({ mode: 'edit', seed: cs })}
+                              >
+                                {copy.uiEdit}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={busy || !ready}
+                                onClick={() => void postLending({ command: 'reviewCanonicalLoanScheme', schemeVersionId: cs.id, decision: 'SUBMIT' })}
+                              >
+                                {copy.ph4SubmitBtn}
+                              </button>
+                            </>
+                          )}
+                          {reviewerRole === 'maker' && ['ACTIVE', 'RETIRED', 'REJECTED'].includes(cs.status) && (
                             <button
                               type="button"
-                              className="btn btn-primary btn-sm"
+                              className="btn btn-secondary btn-sm"
                               disabled={busy || !ready}
-                              onClick={() => void postLending({ command: 'reviewCanonicalLoanScheme', schemeVersionId: cs.id, decision: 'APPROVE' })}
+                              onClick={() => setSchemeModalState({ mode: 'revise', seed: cs })}
                             >
-                              {copy.ph4ApproveBtn}
+                              {copy.uiRevise}
+                            </button>
+                          )}
+                          {reviewerRole === 'checker' && cs.status === 'SUBMITTED' && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={busy || !ready}
+                                onClick={() => void postLending({ command: 'reviewCanonicalLoanScheme', schemeVersionId: cs.id, decision: 'APPROVE' })}
+                              >
+                                {copy.ph4ApproveBtn}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                disabled={busy || !ready}
+                                onClick={() => { setReturnSchemeReason(''); setReturnSchemeModal({ id: cs.id, label: `${cs.schemeCode} v${cs.revisionNumber}` }); }}
+                              >
+                                {copy.ph4ReturnBtn}
+                              </button>
+                            </>
+                          )}
+                          {reviewerRole === 'checker' && cs.status === 'ACTIVE' && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={busy || !ready}
+                              onClick={() => setRetireSchemeModal({ id: cs.id, label: `${cs.schemeCode} v${cs.revisionNumber}` })}
+                            >
+                              {copy.uiLoanSchemeRetireBtn}
                             </button>
                           )}
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </PanelCard>
       )}
 
       {activeTab === 'custody' && (
         <CustomerCollateralCustodyPanel
+          activeBranchId={activeBranchId}
           copy={copy}
           reviewerRole={reviewerRole}
           ready={ready}

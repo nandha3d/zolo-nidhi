@@ -1,6 +1,7 @@
 import { buildSyntheticPolicySourceRegister } from './helpers/policyFixtures';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Prisma } from '@prisma/client';
 import prisma from '../../lib/db';
 import { startOfBusinessDayUtc } from '../../lib/businessTime';
 import { getNidhiEdition, NIDHI_APP_TYPE } from '../../lib/nidhi/edition';
@@ -26,6 +27,7 @@ import {
   buildNidhiLoanClosureIntent,
   buildNidhiLoanFundingApprovalIntent,
   buildNidhiLoanSanctionIntent,
+  buildNidhiReducingBalanceSchedule,
   fundNidhiSecuredLoanInTx,
   postNidhiLoanFundingInTx,
   proposeNidhiLendingPolicyTerms,
@@ -34,6 +36,7 @@ import {
   sanctionNidhiSecuredLoanInTx,
   settleNidhiSecuredLoanInTx,
 } from '../../lib/nidhi/lending';
+import { reserveNidhiDepositInTx } from '../../lib/nidhi/deposits/accountLocks';
 import {
   deriveLoanRepaymentAllocationInTx,
   postNidhiLoanRepaymentInTx,
@@ -196,7 +199,7 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
     },
   });
 
-  // 1. Scope isolation: South branch cannot quote North customer
+  // 1. Legacy origination without schemeVersionId is permanently rejected under NIDHI-53A
   await assert.rejects(
     () =>
       quoteNidhiSecuredLoanFromServer(
@@ -210,14 +213,14 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
           annualRatePct: 14.75,
         },
       ),
-    /NIDHI_APPROVED_MEMBER_REQUIRED/,
+    /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/,
   );
 
-  // A source register and KYC are not membership or signed lending facts.
+  // Legacy quote without V2 scheme stays rejected even in the owning branch.
   await assert.rejects(quoteNidhiSecuredLoanFromServer(checkerActor, {
     customerId: member.id, collateralClass: 'GOLD', collateralId: gold.id,
     requestedPrincipal: '80000.00', tenureMonths: 10, annualRatePct: 14.75,
-  }), /NIDHI_APPROVED_MEMBER_REQUIRED/);
+  }), /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/);
 
   // 3. Collection quote: unverified UPI rejected; verified BankStatementLine accepted; cheque -> pendingClearingAmount
   await assert.rejects(
@@ -756,7 +759,7 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
     ]),
   );
 
-  // 2nd-named joint holder rejected; 1st-named joint holder quoted
+  // Legacy FD-lien quote/sanction without a V2 scheme are permanently rejected under NIDHI-53A.
   await assert.rejects(
     () =>
       quoteNidhiSecuredLoanFromServer(checkerActor, {
@@ -768,20 +771,8 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
         annualRatePct: 14.0,
         startDate: date,
       }),
-    /NIDHI_FIRST_NAMED_JOINT_HOLDER_REQUIRED/,
+    /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/,
   );
-
-  const serverQuote = await quoteNidhiSecuredLoanFromServer(checkerActor, {
-    customerId: member.id,
-    collateralClass: 'FD_LIEN',
-    collateralId: fdAccount.id,
-    requestedPrincipal: '50000.00',
-    tenureMonths: 6,
-    annualRatePct: 14.0,
-    startDate: date,
-  });
-  assert.equal(serverQuote.maxEligibleAmount, '90000.00');
-  assert.equal(serverQuote.maxAllowedRatePct, 15.5);
 
   const sanctionIntent = buildNidhiLoanSanctionIntent(checkerActor, {
     loanCode: 'NL-FD-001',
@@ -796,74 +787,6 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
     policyVersionId: version.id,
   });
   const sanctionDec = await makeDecision('NL-FD-001', 'sanctionSecuredLoan', sanctionIntent);
-  const sanctionedLoan = await runNidhiLedgerTransaction((tx) =>
-    sanctionNidhiSecuredLoanInTx(tx, checkerActor, {
-      loanCode: 'NL-FD-001',
-      customerId: member.id,
-      collateralClass: 'FD_LIEN',
-      collateralId: fdAccount.id,
-      requestedPrincipal: '50000.00',
-      tenureMonths: 6,
-      annualRatePct: 14.0,
-      startDate: date,
-      lendingTermsId: fdTerms.id,
-      policyVersionId: version.id,
-      decisionId: sanctionDec.id,
-    }),
-  );
-
-  // Exact sanction replay succeeds; tampered contractual intent is rejected
-  const replayedSanction = await runNidhiLedgerTransaction((tx) =>
-    sanctionNidhiSecuredLoanInTx(tx, checkerActor, {
-      loanCode: 'NL-FD-001',
-      customerId: member.id,
-      collateralClass: 'FD_LIEN',
-      collateralId: fdAccount.id,
-      requestedPrincipal: '50000.00',
-      tenureMonths: 6,
-      annualRatePct: 14.0,
-      startDate: date,
-      lendingTermsId: fdTerms.id,
-      policyVersionId: version.id,
-      decisionId: sanctionDec.id,
-    }),
-  );
-  assert.equal(replayedSanction.id, sanctionedLoan.id);
-  // Concurrent identical sanction requests resolve cleanly without duplicate loan rows (while still sanctioned)
-  const concurrentSanctions = await Promise.all([
-    runNidhiLedgerTransaction((tx) =>
-      sanctionNidhiSecuredLoanInTx(tx, checkerActor, {
-        loanCode: 'NL-FD-001',
-        customerId: member.id,
-        collateralClass: 'FD_LIEN',
-        collateralId: fdAccount.id,
-        requestedPrincipal: '50000.00',
-        tenureMonths: 6,
-        annualRatePct: 14.0,
-        startDate: date,
-        lendingTermsId: fdTerms.id,
-        policyVersionId: version.id,
-        decisionId: sanctionDec.id,
-      }),
-    ),
-    runNidhiLedgerTransaction((tx) =>
-      sanctionNidhiSecuredLoanInTx(tx, checkerActor, {
-        loanCode: 'NL-FD-001',
-        customerId: member.id,
-        collateralClass: 'FD_LIEN',
-        collateralId: fdAccount.id,
-        requestedPrincipal: '50000.00',
-        tenureMonths: 6,
-        annualRatePct: 14.0,
-        startDate: date,
-        lendingTermsId: fdTerms.id,
-        policyVersionId: version.id,
-        decisionId: sanctionDec.id,
-      }),
-    ),
-  ]);
-  assert.equal(concurrentSanctions[0].id, sanctionedLoan.id);
-  assert.equal(concurrentSanctions[1].id, sanctionedLoan.id);
   await assert.rejects(
     () =>
       runNidhiLedgerTransaction((tx) =>
@@ -873,25 +796,6 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
           collateralClass: 'FD_LIEN',
           collateralId: fdAccount.id,
           requestedPrincipal: '50000.00',
-          tenureMonths: 12,
-          annualRatePct: 14.0,
-          startDate: date,
-          lendingTermsId: fdTerms.id,
-          policyVersionId: version.id,
-          decisionId: sanctionDec.id,
-        }),
-      ),
-    /NIDHI_LOAN_SANCTION_CONFLICT/,
-  );
-  await assert.rejects(
-    () =>
-      runNidhiLedgerTransaction((tx) =>
-        sanctionNidhiSecuredLoanInTx(tx, checkerActor, {
-          loanCode: 'NL-FD-001',
-          customerId: member.id,
-          collateralClass: 'FD_LIEN',
-          collateralId: 'tampered-fd-id',
-          requestedPrincipal: '50000.00',
           tenureMonths: 6,
           annualRatePct: 14.0,
           startDate: date,
@@ -900,8 +804,84 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
           decisionId: sanctionDec.id,
         }),
       ),
-    /NIDHI_LOAN_SANCTION_CONFLICT/,
+    /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/,
   );
+
+  // Seed pre-cutover sanctioned FD-lien loan + reservation directly to test funding, repayment, lien & settlement.
+  const nlFdSchedule = buildNidhiReducingBalanceSchedule({
+    principal: '50000.00',
+    annualRatePct: 14.0,
+    tenureMonths: 6,
+    startDate: date,
+  });
+  const nlFdTotalPayable = nlFdSchedule.reduce((s, r) => s.plus(r.totalDue), new Prisma.Decimal(0)).toFixed(2);
+  const sanctionedLoan = await prisma.$transaction(async (tx) => {
+    const createdLoan = await tx.loan.create({
+      data: {
+        ...scope,
+        customerId: member.id,
+        loanCode: 'NL-FD-001',
+        loanType: 'fd_lien',
+        isSecured: true,
+        principal: '50000.00',
+        outstandingPrincipal: '50000.00',
+        interestRate: '14.00',
+        deduction: '0.00',
+        disbursed: '50000.00',
+        totalPayable: nlFdTotalPayable,
+        perInstalment: nlFdSchedule[0].totalDue,
+        frequency: 'monthly',
+        tenure: 6,
+        totalInstalments: 6,
+        penaltyRate: '0.00',
+        startDate: date,
+        endDate: new Date(`${nlFdSchedule[nlFdSchedule.length - 1].dueDate}T00:00:00.000Z`),
+        status: 'sanctioned',
+        instalments: {
+          create: nlFdSchedule.map((row) => ({
+            instalmentNo: row.instalmentNo,
+            dueDate: new Date(`${row.dueDate}T00:00:00.000Z`),
+            dueAmount: row.totalDue,
+            principalComponent: row.principalComponent,
+            interestComponent: row.interestComponent,
+            chargesComponent: '0.00',
+          })),
+        },
+      },
+    });
+    const reservation = await reserveNidhiDepositInTx(tx, checkerActor, {
+      accountId: fdAccount.id,
+      reservationType: 'PLEDGE_LIEN',
+      referenceId: createdLoan.id,
+      amount: '50000.00',
+      status: 'RESERVED',
+    });
+    await tx.nidhiSecuredLoan.create({
+      data: {
+        ...scope,
+        loanId: createdLoan.id,
+        memberProfileId: memberProfile.id,
+        lendingTermsId: fdTerms.id,
+        collateralClass: 'FD_LIEN',
+        collateralId: fdAccount.id,
+        depositAccountId: fdAccount.id,
+        sanctionDecisionId: sanctionDec.id,
+        quoteHash: '9'.repeat(64),
+        reservationId: reservation.id,
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        tenantId,
+        userId: checker.id,
+        action: 'nidhi_secured_loan_sanctioned',
+        entityType: 'loan',
+        entityId: createdLoan.id,
+        newValue: JSON.stringify({ loanCode: createdLoan.loanCode, seededPreCutover: true }),
+      },
+    });
+    return createdLoan;
+  });
 
   const fdLoanBankLine = await prisma.bankStatementLine.create({
     data: {
@@ -969,7 +949,7 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
     /NIDHI_LOAN_OUTSTANDING_PRINCIPAL_REMAINS/,
   );
 
-  // Duplicate FD pledge for another loan code is rejected while reservation is active
+  // Duplicate legacy FD pledge without V2 is rejected under NIDHI-53A
   const dupFdIntent = buildNidhiLoanSanctionIntent(checkerActor, {
     loanCode: 'NL-FD-DUP',
     customerId: member.id,
@@ -1000,7 +980,7 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
           decisionId: dupFdDec.id,
         }),
       ),
-    /NIDHI_(DEPOSIT_ENCUMBERED|FD_ALREADY_LIENED_CONCURRENT_PLEDGE)/,
+    /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/,
   );
 
   // Pay off full loan obligations via actual repayment transaction; secured loan stays active until collateral release
@@ -1875,21 +1855,76 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
     policyVersionId: version.id,
   });
   const goldSanctDec = await makeDecision('NL-GOLD-RET', 'sanctionSecuredLoan', goldLoanIntent);
-  const goldLoan = await runNidhiLedgerTransaction((tx) =>
-    sanctionNidhiSecuredLoanInTx(tx, checkerActor, {
-      loanCode: 'NL-GOLD-RET',
-      customerId: member.id,
-      collateralClass: 'GOLD',
-      collateralId: goldCollat.id,
-      requestedPrincipal: '10000.00',
-      tenureMonths: 1,
-      annualRatePct: 12.0,
-      startDate: date,
-      lendingTermsId: goldTerms.id,
-      policyVersionId: version.id,
-      decisionId: goldSanctDec.id,
-    }),
-  );
+  const goldSched = buildNidhiReducingBalanceSchedule({
+    principal: '10000.00',
+    annualRatePct: 12.0,
+    tenureMonths: 1,
+    startDate: date,
+  });
+  const goldTotalPayable = goldSched.reduce((s, r) => s.plus(r.totalDue), new Prisma.Decimal(0)).toFixed(2);
+  const goldLoan = await prisma.$transaction(async (tx) => {
+    const createdLoan = await tx.loan.create({
+      data: {
+        ...scope,
+        customerId: member.id,
+        loanCode: 'NL-GOLD-RET',
+        loanType: 'gold',
+        isSecured: true,
+        principal: '10000.00',
+        outstandingPrincipal: '10000.00',
+        interestRate: '12.00',
+        deduction: '0.00',
+        disbursed: '10000.00',
+        totalPayable: goldTotalPayable,
+        perInstalment: goldSched[0].totalDue,
+        frequency: 'monthly',
+        tenure: 1,
+        totalInstalments: 1,
+        penaltyRate: '0.00',
+        startDate: date,
+        endDate: new Date(`${goldSched[0].dueDate}T00:00:00.000Z`),
+        status: 'sanctioned',
+        instalments: {
+          create: goldSched.map((row) => ({
+            instalmentNo: row.instalmentNo,
+            dueDate: new Date(`${row.dueDate}T00:00:00.000Z`),
+            dueAmount: row.totalDue,
+            principalComponent: row.principalComponent,
+            interestComponent: row.interestComponent,
+            chargesComponent: '0.00',
+          })),
+        },
+      },
+    });
+    await tx.goldLoanCollateral.update({
+      where: { id: goldCollat.id },
+      data: { releaseStatus: 'pledged' },
+    });
+    await tx.nidhiSecuredLoan.create({
+      data: {
+        ...scope,
+        loanId: createdLoan.id,
+        memberProfileId: memberProfile.id,
+        lendingTermsId: goldTerms.id,
+        collateralClass: 'GOLD',
+        collateralId: goldCollat.id,
+        goldCollateralId: goldCollat.id,
+        sanctionDecisionId: goldSanctDec.id,
+        quoteHash: '8'.repeat(64),
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        tenantId,
+        userId: checker.id,
+        action: 'nidhi_secured_loan_sanctioned',
+        entityType: 'loan',
+        entityId: createdLoan.id,
+        newValue: JSON.stringify({ loanCode: createdLoan.loanCode, seededPreCutover: true }),
+      },
+    });
+    return createdLoan;
+  });
   const goldFundLine = await prisma.bankStatementLine.create({
     data: {
       statementId: stmt.id,
@@ -2506,7 +2541,7 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
       tenantId,
       appType,
       branchId: north.id,
-      customerId: member.id,
+      customerId: secondCust.id,
       loanCode: 'NL-PROP-VAL',
       principal: '0.00',
       outstandingPrincipal: '0.00',
@@ -2526,7 +2561,7 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
       tenantId,
       branchId: north.id,
       loanId: propIntakeLoan.id,
-      customerId: member.id,
+      customerId: secondCust.id,
       propertyType: 'RESIDENTIAL',
       marketValue: '200000.00',
       valuationDate: date,
@@ -2538,7 +2573,7 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
     'sanctionSecuredLoan',
     buildNidhiLoanSanctionIntent(checkerActor, {
       loanCode: 'NL-PROP-001',
-      customerId: member.id,
+      customerId: secondCust.id,
       collateralClass: 'PROPERTY',
       collateralId: propCollat.id,
       requestedPrincipal: '50000.00',
@@ -2549,21 +2584,72 @@ test('Developer 2 Gates E, F, H against MySQL sandbox: scope, auth, ledger, dupl
       policyVersionId: version.id,
     }),
   );
-  const propLoan = await runNidhiLedgerTransaction((tx) =>
-    sanctionNidhiSecuredLoanInTx(tx, checkerActor, {
-      loanCode: 'NL-PROP-001',
-      customerId: member.id,
-      collateralClass: 'PROPERTY',
-      collateralId: propCollat.id,
-      requestedPrincipal: '50000.00',
-      tenureMonths: 1,
-      annualRatePct: 12.0,
-      startDate: date,
-      lendingTermsId: propTerms.id,
-      policyVersionId: version.id,
-      decisionId: propSanctDec.id,
-    }),
-  );
+  const propSched = buildNidhiReducingBalanceSchedule({
+    principal: '50000.00',
+    annualRatePct: 12.0,
+    tenureMonths: 1,
+    startDate: date,
+  });
+  const propTotalPayable = propSched.reduce((s, r) => s.plus(r.totalDue), new Prisma.Decimal(0)).toFixed(2);
+  const propLoan = await prisma.$transaction(async (tx) => {
+    const createdLoan = await tx.loan.create({
+      data: {
+        ...scope,
+        customerId: secondCust.id,
+        loanCode: 'NL-PROP-001',
+        loanType: 'property',
+        isSecured: true,
+        principal: '50000.00',
+        outstandingPrincipal: '50000.00',
+        interestRate: '12.00',
+        deduction: '0.00',
+        disbursed: '50000.00',
+        totalPayable: propTotalPayable,
+        perInstalment: propSched[0].totalDue,
+        frequency: 'monthly',
+        tenure: 1,
+        totalInstalments: 1,
+        penaltyRate: '0.00',
+        startDate: date,
+        endDate: new Date(`${propSched[0].dueDate}T00:00:00.000Z`),
+        status: 'sanctioned',
+        instalments: {
+          create: propSched.map((row) => ({
+            instalmentNo: row.instalmentNo,
+            dueDate: new Date(`${row.dueDate}T00:00:00.000Z`),
+            dueAmount: row.totalDue,
+            principalComponent: row.principalComponent,
+            interestComponent: row.interestComponent,
+            chargesComponent: '0.00',
+          })),
+        },
+      },
+    });
+    await tx.nidhiSecuredLoan.create({
+      data: {
+        ...scope,
+        loanId: createdLoan.id,
+        memberProfileId: secondProfile.id,
+        lendingTermsId: propTerms.id,
+        collateralClass: 'PROPERTY',
+        collateralId: propCollat.id,
+        propertyCollateralId: propCollat.id,
+        sanctionDecisionId: propSanctDec.id,
+        quoteHash: '7'.repeat(64),
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        tenantId,
+        userId: checker.id,
+        action: 'nidhi_secured_loan_sanctioned',
+        entityType: 'loan',
+        entityId: createdLoan.id,
+        newValue: JSON.stringify({ loanCode: createdLoan.loanCode, seededPreCutover: true }),
+      },
+    });
+    return createdLoan;
+  });
   const propFundLine = await prisma.bankStatementLine.create({
     data: {
       statementId: stmt.id,

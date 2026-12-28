@@ -3,8 +3,8 @@ import type { en } from '@/i18n/en';
 import {
   NIDHI_ACTIVATION_PATH,
   NIDHI_COLLECTIONS_PATH,
+  NIDHI_CUSTOMER_LENDING_PATH,
   NIDHI_DIVIDEND_PATH,
-  NIDHI_LOANS_PATH,
   NIDHI_OPERATIONS_PATH,
   NIDHI_POLICY_PATH,
   NIDHI_STAFF_PATH,
@@ -36,8 +36,8 @@ export default function NidhiNav({ currentPath, reviewer, role, copy, branchId }
       </Link>
       <Link
         className="btn btn-secondary"
-        href={NIDHI_LOANS_PATH}
-        aria-current={currentPath === NIDHI_LOANS_PATH ? 'page' : undefined}
+        href={branchId ? `${NIDHI_CUSTOMER_LENDING_PATH}?branch=${encodeURIComponent(branchId)}` : NIDHI_CUSTOMER_LENDING_PATH}
+        aria-current={currentPath === NIDHI_CUSTOMER_LENDING_PATH ? 'page' : undefined}
       >
         {copy.securedLoansWorkbench}
       </Link>

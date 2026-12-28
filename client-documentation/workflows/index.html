@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive Walkthroughs &amp; Business Process Diagrams — NidhiCore Finance User Manual</title>
+  <meta name="description" content="19 interactive step-by-step training walkthroughs and 17 offline SVG business process diagrams including FD V2, RD V2, and Loan V2." />
+  <link rel="stylesheet" href="../assets/css/portal.css" />
+</head>
+<body data-base="../" data-page-id="workflows" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link active" data-id="workflows" data-roles="all" href="../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a><span class="sep">/</span><span>Walkthroughs &amp; Diagrams (19/17)</span></nav>
+        
+      <header class="article-header">
+        <div class="article-eyebrow"><span class="badge badge-warning">Training Simulations</span><span class="badge badge-primary">19 Walkthroughs</span><span class="badge badge-info">17 Diagrams</span></div>
+        <h1>Interactive Guided Walkthroughs &amp; Business Process Diagrams</h1>
+        <p class="lead">Step safely through all 16 critical business journeys using annotated screenshots and inspect 13 end-to-end lifecycle &amp; swimlane diagrams. Walkthroughs are training simulations only and never execute live transactions.</p>
+      </header>
+      <h2 id="walkthroughs-list">19 Interactive Guided Walkthroughs</h2>
+      
+    <div class="walkthrough-card" id="wt-org-setup" data-wt-id="wt-org-setup" data-steps="[{&quot;title&quot;:&quot;Open Company Setup Hub&quot;,&quot;highlight&quot;:&quot;Sidebar → Company Setup → Phase 1&quot;,&quot;instruction&quot;:&quot;Navigate to Company Setup and select Phase 1 to view sections 01 through 04.&quot;,&quot;outcome&quot;:&quot;Overview shows current legal entity, regulatory source, financial NOF, and reserve status.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/09-company-setup-phase1.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/09-company-setup-phase1.png&quot;},{&quot;title&quot;:&quot;Draft Legal Entity Profile&quot;,&quot;highlight&quot;:&quot;Section 01 → Legal Entity Wizard&quot;,&quot;instruction&quot;:&quot;Enter registered name, CIN/identifier, incorporation date, registered office address, fiscal year, and attach supporting documents.&quot;,&quot;outcome&quot;:&quot;Draft is saved safely without changing any previously approved snapshot.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/10-p1-legal-wizard.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/10-p1-legal-wizard.png&quot;},{&quot;title&quot;:&quot;Review NOF &amp; Deposit Ceiling&quot;,&quot;highlight&quot;:&quot;Section 03 → Financial &amp; NOF Inputs&quot;,&quot;instruction&quot;:&quot;Record paid-up equity, free reserves, and regulatory deductions as audited by your CA.&quot;,&quot;outcome&quot;:&quot;System calculates Net Owned Funds (NOF), 20× deposit ceiling, and headroom automatically.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/11-p1-financials-nof.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/11-p1-financials-nof.png&quot;},{&quot;title&quot;:&quot;Checker Approval &amp; Readiness&quot;,&quot;highlight&quot;:&quot;Approve / Return Controls&quot;,&quot;instruction&quot;:&quot;An independent Checker opens the submitted revision, inspects differences and evidence, records notes, and approves.&quot;,&quot;outcome&quot;:&quot;Approved snapshot becomes read-only and Phase 1 readiness status updates.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/12-p1-checker-review.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/12-p1-checker-review.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>1. Organisation Setup (Phase 1 Legal Entity &amp; Statutory Baseline)</h3>
+          <small style="color:var(--text-muted)">Roles: Organisation Admin, Maker, Checker, Compliance Officer</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:25%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/09-company-setup-phase1.png" data-orig="../screenshots/original/09-company-setup-phase1.png" data-annot="../screenshots/annotated/09-company-setup-phase1.png" data-zoomable data-title="1. Organisation Setup (Phase 1 Legal Entity &amp; Statutory Baseline)" data-caption="Navigate to Company Setup and select Phase 1 to view sections 01 through 04." alt="1. Organisation Setup (Phase 1 Legal Entity &amp; Statutory Baseline)" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 4</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Company Setup Hub</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Company Setup → Phase 1</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Navigate to Company Setup and select Phase 1 to view sections 01 through 04.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Overview shows current legal entity, regulatory source, financial NOF, and reserve status.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-branch-setup" data-wt-id="wt-branch-setup" data-steps="[{&quot;title&quot;:&quot;Open Phase 2 Setup&quot;,&quot;highlight&quot;:&quot;Sidebar → Company Setup → Phase 2&quot;,&quot;instruction&quot;:&quot;Open Phase 2 to manage branches, staff authorities, house banks, and share policy.&quot;,&quot;outcome&quot;:&quot;Section 05–07 cards display live completion status.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/13-company-setup-phase2.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/13-company-setup-phase2.png&quot;},{&quot;title&quot;:&quot;Register New Branch&quot;,&quot;highlight&quot;:&quot;Section 05 → Branch Register&quot;,&quot;instruction&quot;:&quot;Add branch code, name, address, eligibility evidence, and opening status in the modal dialog.&quot;,&quot;outcome&quot;:&quot;Branch is saved in Draft/Pending state awaiting verification.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/14-p2-branch-register.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/14-p2-branch-register.png&quot;},{&quot;title&quot;:&quot;Configure Branch Limits&quot;,&quot;highlight&quot;:&quot;Branch Approval Limits Modal&quot;,&quot;instruction&quot;:&quot;Set maker/checker approval thresholds and cash handling limits per branch.&quot;,&quot;outcome&quot;:&quot;Server enforces limits on every deposit, loan, and cash transaction.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/15-p2-branch-limits.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/15-p2-branch-limits.png&quot;},{&quot;title&quot;:&quot;Independent Approval&quot;,&quot;highlight&quot;:&quot;Checker Review Panel&quot;,&quot;instruction&quot;:&quot;Checker reviews branch eligibility and limits memorandum and approves.&quot;,&quot;outcome&quot;:&quot;Branch becomes eligible for operational assignment.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/19-p2-checker-limits.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/19-p2-checker-limits.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>2. Branch Setup &amp; Operating Limits (Phase 2)</h3>
+          <small style="color:var(--text-muted)">Roles: Organisation Admin, Branch Manager, Checker</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:25%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/13-company-setup-phase2.png" data-orig="../screenshots/original/13-company-setup-phase2.png" data-annot="../screenshots/annotated/13-company-setup-phase2.png" data-zoomable data-title="2. Branch Setup &amp; Operating Limits (Phase 2)" data-caption="Open Phase 2 to manage branches, staff authorities, house banks, and share policy." alt="2. Branch Setup &amp; Operating Limits (Phase 2)" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 4</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Phase 2 Setup</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Company Setup → Phase 2</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Open Phase 2 to manage branches, staff authorities, house banks, and share policy.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Section 05–07 cards display live completion status.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-user-setup" data-wt-id="wt-user-setup" data-steps="[{&quot;title&quot;:&quot;Open Staff Directory&quot;,&quot;highlight&quot;:&quot;Sidebar → Management → Staff&quot;,&quot;instruction&quot;:&quot;Navigate to Staff management to view active employees and their assigned roles.&quot;,&quot;outcome&quot;:&quot;Human-readable usernames, branches, and current authority badges are listed.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/08-staff-directory.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/08-staff-directory.png&quot;},{&quot;title&quot;:&quot;Create / Invite Staff User&quot;,&quot;highlight&quot;:&quot;Add Staff Modal&quot;,&quot;instruction&quot;:&quot;Provide name, email/username, base role (admin/agent), and assigned branch.&quot;,&quot;outcome&quot;:&quot;Staff account is provisioned with least-privilege default access.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/16-p2-staff-invite.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/16-p2-staff-invite.png&quot;},{&quot;title&quot;:&quot;Grant Maker / Checker / Teller Authority&quot;,&quot;highlight&quot;:&quot;Financial Authority Assignment&quot;,&quot;instruction&quot;:&quot;Assign explicit authority role, branch scope, and mandatory justification reason.&quot;,&quot;outcome&quot;:&quot;Only authorized users can prepare, review, or operate cash drawers.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/17-p2-authority-handover.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/17-p2-authority-handover.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>3. Staff User Provisioning &amp; Authority Grants</h3>
+          <small style="color:var(--text-muted)">Roles: Organisation Admin, Checker</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/08-staff-directory.png" data-orig="../screenshots/original/08-staff-directory.png" data-annot="../screenshots/annotated/08-staff-directory.png" data-zoomable data-title="3. Staff User Provisioning &amp; Authority Grants" data-caption="Navigate to Staff management to view active employees and their assigned roles." alt="3. Staff User Provisioning &amp; Authority Grants" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Staff Directory</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Management → Staff</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Navigate to Staff management to view active employees and their assigned roles.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Human-readable usernames, branches, and current authority badges are listed.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-member-onboarding" data-wt-id="wt-member-onboarding" data-steps="[{&quot;title&quot;:&quot;Open Members Directory&quot;,&quot;highlight&quot;:&quot;Sidebar → Main → Members&quot;,&quot;instruction&quot;:&quot;Search first to prevent duplicate records before starting a new member application.&quot;,&quot;outcome&quot;:&quot;Existing member list is displayed with current status.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/26-members-directory.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/26-members-directory.png&quot;},{&quot;title&quot;:&quot;Enter Personal &amp; Nominee Details&quot;,&quot;highlight&quot;:&quot;Onboarding Wizard → Personal Info&quot;,&quot;instruction&quot;:&quot;Capture full legal name, date of birth, address, contact, bank details, and nominee details.&quot;,&quot;outcome&quot;:&quot;Mandatory fields and minimum age rules are validated immediately.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/27-member-onboarding-personal.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/27-member-onboarding-personal.png&quot;},{&quot;title&quot;:&quot;Upload KYC Documents&quot;,&quot;highlight&quot;:&quot;Documents Step&quot;,&quot;instruction&quot;:&quot;Attach valid identity and address proof files in supported formats.&quot;,&quot;outcome&quot;:&quot;Documents link to the pending member record for Checker inspection.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/28-member-kyc-document.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/28-member-kyc-document.png&quot;},{&quot;title&quot;:&quot;Submit for Screening &amp; Review&quot;,&quot;highlight&quot;:&quot;Submit Application Button&quot;,&quot;instruction&quot;:&quot;Confirm duplicate screening check passes and submit to the Checker queue.&quot;,&quot;outcome&quot;:&quot;Application moves to Pending Approval; Maker cannot self-approve.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/29a-member-submit-part1.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/29a-member-submit-part1.png&quot;},{&quot;title&quot;:&quot;Checker Evidence Inspection &amp; Admission&quot;,&quot;highlight&quot;:&quot;Checker Review → Approve&quot;,&quot;instruction&quot;:&quot;Checker verifies documents and identity details, enters review notes, and approves admission.&quot;,&quot;outcome&quot;:&quot;Member becomes Active and receives an official member code.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/30a-member-checker-admission-part1.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/30a-member-checker-admission-part1.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>4. Member Registration, KYC &amp; Approval</h3>
+          <small style="color:var(--text-muted)">Roles: Maker, Checker, Compliance Officer</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:20%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/26-members-directory.png" data-orig="../screenshots/original/26-members-directory.png" data-annot="../screenshots/annotated/26-members-directory.png" data-zoomable data-title="4. Member Registration, KYC &amp; Approval" data-caption="Search first to prevent duplicate records before starting a new member application." alt="4. Member Registration, KYC &amp; Approval" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 5</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Members Directory</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Main → Members</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Search first to prevent duplicate records before starting a new member application.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Existing member list is displayed with current status.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-share-allocation" data-wt-id="wt-share-allocation" data-steps="[{&quot;title&quot;:&quot;Open Share Capital Module&quot;,&quot;highlight&quot;:&quot;Sidebar → Main → Share Capital&quot;,&quot;instruction&quot;:&quot;Select Share Capital to view member share holdings, policy rules, and certificates.&quot;,&quot;outcome&quot;:&quot;Active share class face value and minimum holding rules are visible.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/31-share-capital.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/31-share-capital.png&quot;},{&quot;title&quot;:&quot;Prepare Share Purchase Request&quot;,&quot;highlight&quot;:&quot;New Share Allotment Form&quot;,&quot;instruction&quot;:&quot;Select the approved member, enter quantity of shares (whole numbers), and payment mode.&quot;,&quot;outcome&quot;:&quot;System calculates total subscription amount (quantity × face value).&quot;,&quot;img&quot;:&quot;../screenshots/annotated/20-p2-share-holdings.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/20-p2-share-holdings.png&quot;},{&quot;title&quot;:&quot;Approve Allotment &amp; Issue Certificate&quot;,&quot;highlight&quot;:&quot;Approvals Queue → Approve&quot;,&quot;instruction&quot;:&quot;Checker approves the share allotment after verifying receipt of funds.&quot;,&quot;outcome&quot;:&quot;Share certificate is generated and Equity Share Capital ledger updates.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/54-approvals-checker.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/54-approvals-checker.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>5. Share Purchase &amp; Allotment</h3>
+          <small style="color:var(--text-muted)">Roles: Maker, Checker, Accountant</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/31-share-capital.png" data-orig="../screenshots/original/31-share-capital.png" data-annot="../screenshots/annotated/31-share-capital.png" data-zoomable data-title="5. Share Purchase &amp; Allotment" data-caption="Select Share Capital to view member share holdings, policy rules, and certificates." alt="5. Share Purchase &amp; Allotment" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Share Capital Module</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Main → Share Capital</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Select Share Capital to view member share holdings, policy rules, and certificates.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Active share class face value and minimum holding rules are visible.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-savings-opening" data-wt-id="wt-savings-opening" data-steps="[{&quot;title&quot;:&quot;Open Deposits Module&quot;,&quot;highlight&quot;:&quot;Sidebar → Main → Deposits&quot;,&quot;instruction&quot;:&quot;Choose the Savings tab inside Deposits to manage member savings accounts.&quot;,&quot;outcome&quot;:&quot;Existing savings accounts and scheme summaries appear.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/32-deposits-workspace.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/32-deposits-workspace.png&quot;},{&quot;title&quot;:&quot;Check Member Eligibility&quot;,&quot;highlight&quot;:&quot;Member Eligibility Panel&quot;,&quot;instruction&quot;:&quot;Select the active member and confirm KYC and minimum share requirements are satisfied.&quot;,&quot;outcome&quot;:&quot;System displays Eligible badge or lists blocking reasons.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/34a-member-360-eligibility-part1.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/34a-member-360-eligibility-part1.png&quot;},{&quot;title&quot;:&quot;Open Account &amp; Post Initial Deposit&quot;,&quot;highlight&quot;:&quot;Open Savings Account Modal&quot;,&quot;instruction&quot;:&quot;Pick the approved savings scheme, enter opening deposit meeting the minimum balance, and submit.&quot;,&quot;outcome&quot;:&quot;Account opens upon verification and generates a deposit receipt.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/33a-savings-workspace-part1.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/33a-savings-workspace-part1.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>6. Savings Account Opening &amp; First Deposit</h3>
+          <small style="color:var(--text-muted)">Roles: Maker, Checker, Teller</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/32-deposits-workspace.png" data-orig="../screenshots/original/32-deposits-workspace.png" data-annot="../screenshots/annotated/32-deposits-workspace.png" data-zoomable data-title="6. Savings Account Opening &amp; First Deposit" data-caption="Choose the Savings tab inside Deposits to manage member savings accounts." alt="6. Savings Account Opening &amp; First Deposit" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Deposits Module</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Main → Deposits</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Choose the Savings tab inside Deposits to manage member savings accounts.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Existing savings accounts and scheme summaries appear.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-fd-opening" data-wt-id="wt-fd-opening" data-steps="[{&quot;title&quot;:&quot;Open FD Scheme Catalogue&quot;,&quot;highlight&quot;:&quot;Deposits → Schemes Catalogue&quot;,&quot;instruction&quot;:&quot;Confirm the active approved Fixed Deposit scheme, tenure range, and interest rate.&quot;,&quot;outcome&quot;:&quot;Only Checker-approved scheme versions appear for new openings.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/35-deposit-scheme-catalogue.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/35-deposit-scheme-catalogue.png&quot;},{&quot;title&quot;:&quot;Enter FD Amount &amp; Nominee&quot;,&quot;highlight&quot;:&quot;Open Deposit Wizard&quot;,&quot;instruction&quot;:&quot;Select member, principal amount, tenure, payout frequency (monthly or cumulative), and nominee.&quot;,&quot;outcome&quot;:&quot;Server displays calculated expected maturity amount (DEMO figures in sandbox).&quot;,&quot;img&quot;:&quot;../screenshots/annotated/36-fd-opening-wizard.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/36-fd-opening-wizard.png&quot;},{&quot;title&quot;:&quot;Checker Review &amp; Funding&quot;,&quot;highlight&quot;:&quot;Approvals / Checker Review&quot;,&quot;instruction&quot;:&quot;Checker inspects the submitted FD parameters and approves once funds are confirmed.&quot;,&quot;outcome&quot;:&quot;FD moves from Submitted to Active and posts liability ledger entry.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/37-fd-submitted.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/37-fd-submitted.png&quot;},{&quot;title&quot;:&quot;Issue Fixed Deposit Certificate&quot;,&quot;highlight&quot;:&quot;Deposit Certificate View&quot;,&quot;instruction&quot;:&quot;Open the Active FD account to inspect or print the official deposit certificate.&quot;,&quot;outcome&quot;:&quot;Certificate shows principal, rate, maturity date, and demo watermark if in sandbox.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/38a-fd-active-overview-part1.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/38a-fd-active-overview-part1.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>7. Fixed Deposit (FD) Account Opening</h3>
+          <small style="color:var(--text-muted)">Roles: Maker, Checker, Teller</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:25%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/35-deposit-scheme-catalogue.png" data-orig="../screenshots/original/35-deposit-scheme-catalogue.png" data-annot="../screenshots/annotated/35-deposit-scheme-catalogue.png" data-zoomable data-title="7. Fixed Deposit (FD) Account Opening" data-caption="Confirm the active approved Fixed Deposit scheme, tenure range, and interest rate." alt="7. Fixed Deposit (FD) Account Opening" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 4</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open FD Scheme Catalogue</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Deposits → Schemes Catalogue</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Confirm the active approved Fixed Deposit scheme, tenure range, and interest rate.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Only Checker-approved scheme versions appear for new openings.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-rd-opening" data-wt-id="wt-rd-opening" data-steps="[{&quot;title&quot;:&quot;Open RD Account Workspace&quot;,&quot;highlight&quot;:&quot;Deposits → Recurring Deposit&quot;,&quot;instruction&quot;:&quot;Select an active RD account (or open a new RD using the deposit wizard).&quot;,&quot;outcome&quot;:&quot;Schedule displays paid, due, upcoming, and overdue instalments.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/39a-rd-account-360-part1.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/39a-rd-account-360-part1.png&quot;},{&quot;title&quot;:&quot;Collect &amp; Post Monthly Instalment&quot;,&quot;highlight&quot;:&quot;Post Instalment / Collection&quot;,&quot;instruction&quot;:&quot;Record instalment amount, payment mode, and receipt reference.&quot;,&quot;outcome&quot;:&quot;Arrears update and a numbered payment receipt is generated.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/44-collections-workspace.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/44-collections-workspace.png&quot;},{&quot;title&quot;:&quot;Review Maturity &amp; Closure&quot;,&quot;highlight&quot;:&quot;Maturity / Closure Panel&quot;,&quot;instruction&quot;:&quot;At maturity or premature request, review server-computed interest and applicable deductions.&quot;,&quot;outcome&quot;:&quot;Closure request routes through Checker approval before payout.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/40-deposit-maturity-closure.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/40-deposit-maturity-closure.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>8. Recurring Deposit (RD) Opening &amp; Instalment Posting</h3>
+          <small style="color:var(--text-muted)">Roles: Maker, Checker, Collection Agent, Teller</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/39a-rd-account-360-part1.png" data-orig="../screenshots/original/39a-rd-account-360-part1.png" data-annot="../screenshots/annotated/39a-rd-account-360-part1.png" data-zoomable data-title="8. Recurring Deposit (RD) Opening &amp; Instalment Posting" data-caption="Select an active RD account (or open a new RD using the deposit wizard)." alt="8. Recurring Deposit (RD) Opening &amp; Instalment Posting" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open RD Account Workspace</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Deposits → Recurring Deposit</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Select an active RD account (or open a new RD using the deposit wizard).</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Schedule displays paid, due, upcoming, and overdue instalments.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-loan-disbursement" data-wt-id="wt-loan-disbursement" data-steps="[{&quot;title&quot;:&quot;Open Lending Workspace&quot;,&quot;highlight&quot;:&quot;Sidebar → Main → Lending&quot;,&quot;instruction&quot;:&quot;Navigate to Lending to view loan products, applications, and active loan books.&quot;,&quot;outcome&quot;:&quot;Available approved secured loan schemes are displayed.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/41-lending-workspace.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/41-lending-workspace.png&quot;},{&quot;title&quot;:&quot;Prepare Application &amp; Quotation&quot;,&quot;highlight&quot;:&quot;New Loan Application&quot;,&quot;instruction&quot;:&quot;Select eligible member, loan scheme, requested amount, tenure, and linked collateral.&quot;,&quot;outcome&quot;:&quot;System generates an independent repayment schedule quote.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/23-p4-lending-scheme.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/23-p4-lending-scheme.png&quot;},{&quot;title&quot;:&quot;Checker Approval &amp; Sanction&quot;,&quot;highlight&quot;:&quot;Approvals Queue → Review&quot;,&quot;instruction&quot;:&quot;Checker verifies member eligibility, LTV ratio, and documentation, then approves sanction.&quot;,&quot;outcome&quot;:&quot;Loan moves to Sanctioned state with immutable approval reference.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/54-approvals-checker.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/54-approvals-checker.png&quot;},{&quot;title&quot;:&quot;Disbursement Posting&quot;,&quot;highlight&quot;:&quot;Disburse Loan Action&quot;,&quot;instruction&quot;:&quot;Confirm disbursement mode (bank/cash in sandbox) and execute once sanctioned.&quot;,&quot;outcome&quot;:&quot;Loan activates, schedule locks, and double-entry disbursement posts to ledger.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/24-p4-checker-approved.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/24-p4-checker-approved.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>9. Loan Application, Sanction &amp; Disbursement</h3>
+          <small style="color:var(--text-muted)">Roles: Maker, Checker, Branch Manager</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:25%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/41-lending-workspace.png" data-orig="../screenshots/original/41-lending-workspace.png" data-annot="../screenshots/annotated/41-lending-workspace.png" data-zoomable data-title="9. Loan Application, Sanction &amp; Disbursement" data-caption="Navigate to Lending to view loan products, applications, and active loan books." alt="9. Loan Application, Sanction &amp; Disbursement" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 4</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Lending Workspace</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Main → Lending</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Navigate to Lending to view loan products, applications, and active loan books.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Available approved secured loan schemes are displayed.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-loan-repayment" data-wt-id="wt-loan-repayment" data-steps="[{&quot;title&quot;:&quot;Identify Outstanding Dues&quot;,&quot;highlight&quot;:&quot;Collections → Loan Lookup&quot;,&quot;instruction&quot;:&quot;Search the borrower by name or loan code to see penalties, interest, and principal due.&quot;,&quot;outcome&quot;:&quot;Clear breakdown prevents under- or over-posting.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/44-collections-workspace.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/44-collections-workspace.png&quot;},{&quot;title&quot;:&quot;Post Repayment&quot;,&quot;highlight&quot;:&quot;Post Repayment Form&quot;,&quot;instruction&quot;:&quot;Enter amount received and payment mode; review allocation order (Penalty → Interest → Principal).&quot;,&quot;outcome&quot;:&quot;Balanced ledger entries post and receipt reference is assigned.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/41-lending-workspace.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/41-lending-workspace.png&quot;},{&quot;title&quot;:&quot;Verify Zero Balance &amp; Close Loan&quot;,&quot;highlight&quot;:&quot;Loan Closure &amp; Statement&quot;,&quot;instruction&quot;:&quot;When total dues equal ₹0.00, initiate closure and verify final loan statement.&quot;,&quot;outcome&quot;:&quot;Loan status becomes Closed; collateral becomes eligible for release.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/52-accounting-ledger.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/52-accounting-ledger.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>10. Loan Repayment to Full Closure</h3>
+          <small style="color:var(--text-muted)">Roles: Teller, Collection Agent, Checker, Accountant</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/44-collections-workspace.png" data-orig="../screenshots/original/44-collections-workspace.png" data-annot="../screenshots/annotated/44-collections-workspace.png" data-zoomable data-title="10. Loan Repayment to Full Closure" data-caption="Search the borrower by name or loan code to see penalties, interest, and principal due." alt="10. Loan Repayment to Full Closure" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Identify Outstanding Dues</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Collections → Loan Lookup</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Search the borrower by name or loan code to see penalties, interest, and principal due.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Clear breakdown prevents under- or over-posting.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-collateral-release" data-wt-id="wt-collateral-release" data-steps="[{&quot;title&quot;:&quot;Register &amp; Value Collateral&quot;,&quot;highlight&quot;:&quot;Lending → Collateral Valuation&quot;,&quot;instruction&quot;:&quot;Record item description, gross/net weight or valuation basis, and appraised value.&quot;,&quot;outcome&quot;:&quot;Maximum eligible loan amount is calculated from approved LTV ratio.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/42a-collateral-gold-intake-part1.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/42a-collateral-gold-intake-part1.png&quot;},{&quot;title&quot;:&quot;Record Dual-Control Custody&quot;,&quot;highlight&quot;:&quot;Custody Verification (Checker)&quot;,&quot;instruction&quot;:&quot;Independent Checker verifies physical custody packet/vault reference and approves.&quot;,&quot;outcome&quot;:&quot;Collateral status moves to Under Custody / Pledged.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/43-collateral-custody.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/43-collateral-custody.png&quot;},{&quot;title&quot;:&quot;Release Upon Loan Closure&quot;,&quot;highlight&quot;:&quot;Release Approval Request&quot;,&quot;instruction&quot;:&quot;After the linked loan is fully repaid and closed, submit and approve collateral release.&quot;,&quot;outcome&quot;:&quot;Collateral status updates to Released with signed acknowledgement.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/54-approvals-checker.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/54-approvals-checker.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>11. Collateral Valuation, Custody &amp; Release</h3>
+          <small style="color:var(--text-muted)">Roles: Maker, Checker, Compliance Officer</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/42a-collateral-gold-intake-part1.png" data-orig="../screenshots/original/42a-collateral-gold-intake-part1.png" data-annot="../screenshots/annotated/42a-collateral-gold-intake-part1.png" data-zoomable data-title="11. Collateral Valuation, Custody &amp; Release" data-caption="Record item description, gross/net weight or valuation basis, and appraised value." alt="11. Collateral Valuation, Custody &amp; Release" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Register &amp; Value Collateral</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Lending → Collateral Valuation</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Record item description, gross/net weight or valuation basis, and appraised value.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Maximum eligible loan amount is calculated from approved LTV ratio.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-overdue-disposal" data-wt-id="wt-overdue-disposal" data-steps="[{&quot;title&quot;:&quot;Identify Overdue Account&quot;,&quot;highlight&quot;:&quot;Overdue / NPA Monitor&quot;,&quot;instruction&quot;:&quot;Review loans past due threshold and confirm required notices have been issued.&quot;,&quot;outcome&quot;:&quot;Account eligibility for disposal review is documented.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/41-lending-workspace.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/41-lending-workspace.png&quot;},{&quot;title&quot;:&quot;Submit Disposal Proposal&quot;,&quot;highlight&quot;:&quot;Maker Submission&quot;,&quot;instruction&quot;:&quot;Enter auction/disposal valuation, notices evidence, and proposed settlement summary.&quot;,&quot;outcome&quot;:&quot;Proposal enters Checker review queue; Maker cannot approve.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/53-approvals-maker.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/53-approvals-maker.png&quot;},{&quot;title&quot;:&quot;Checker Approval &amp; Proceeds Settlement&quot;,&quot;highlight&quot;:&quot;Checker Review&quot;,&quot;instruction&quot;:&quot;Checker verifies notice compliance, approves disposal, and system allocates proceeds to dues.&quot;,&quot;outcome&quot;:&quot;Surplus is flagged payable to member; shortfall remains tracked as receivable.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/54-approvals-checker.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/54-approvals-checker.png&quot;},{&quot;title&quot;:&quot;Reconcile Statement &amp; Ledger&quot;,&quot;highlight&quot;:&quot;General Ledger &amp; Loan Statement&quot;,&quot;instruction&quot;:&quot;Verify final loan status, collateral status (Disposed), and journal entries.&quot;,&quot;outcome&quot;:&quot;Complete auditable disposal trail is preserved.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/52-accounting-ledger.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/52-accounting-ledger.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>12. Overdue Secured Loan Disposal Workflow</h3>
+          <small style="color:var(--text-muted)">Roles: Maker, Branch Manager, Checker, Compliance Officer</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:25%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/41-lending-workspace.png" data-orig="../screenshots/original/41-lending-workspace.png" data-annot="../screenshots/annotated/41-lending-workspace.png" data-zoomable data-title="12. Overdue Secured Loan Disposal Workflow" data-caption="Review loans past due threshold and confirm required notices have been issued." alt="12. Overdue Secured Loan Disposal Workflow" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 4</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Identify Overdue Account</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Overdue / NPA Monitor</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Review loans past due threshold and confirm required notices have been issued.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Account eligibility for disposal review is documented.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-collection-receipt" data-wt-id="wt-collection-receipt" data-steps="[{&quot;title&quot;:&quot;Open Collections Module&quot;,&quot;highlight&quot;:&quot;Sidebar → Main → Collections&quot;,&quot;instruction&quot;:&quot;Review assigned member accounts and today’s pending dues.&quot;,&quot;outcome&quot;:&quot;List filters clearly by branch and collection status.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/44-collections-workspace.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/44-collections-workspace.png&quot;},{&quot;title&quot;:&quot;Record Cash / Cheque / Digital Receipt&quot;,&quot;highlight&quot;:&quot;Collect Payment Form&quot;,&quot;instruction&quot;:&quot;Enter exact amount received, select payment mode, and submit once.&quot;,&quot;outcome&quot;:&quot;Single unique receipt number generated (duplicate clicks cannot double-post).&quot;,&quot;img&quot;:&quot;../screenshots/annotated/49-receive-cheque-modal.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/49-receive-cheque-modal.png&quot;},{&quot;title&quot;:&quot;Daily Handover &amp; Reconciliation&quot;,&quot;highlight&quot;:&quot;Cash Transfer / Handover&quot;,&quot;instruction&quot;:&quot;Hand over collected cash/cheques to the Teller counter and reconcile totals.&quot;,&quot;outcome&quot;:&quot;Collection totals match teller receipt book.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/47-teller-movements.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/47-teller-movements.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>13. Field Collection &amp; Receipt Generation</h3>
+          <small style="color:var(--text-muted)">Roles: Collection Agent, Teller, Checker</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/44-collections-workspace.png" data-orig="../screenshots/original/44-collections-workspace.png" data-annot="../screenshots/annotated/44-collections-workspace.png" data-zoomable data-title="13. Field Collection &amp; Receipt Generation" data-caption="Review assigned member accounts and today’s pending dues." alt="13. Field Collection &amp; Receipt Generation" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Collections Module</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Main → Collections</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Review assigned member accounts and today’s pending dues.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">List filters clearly by branch and collection status.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-cheque-clearing" data-wt-id="wt-cheque-clearing" data-steps="[{&quot;title&quot;:&quot;Receive &amp; Register Cheque&quot;,&quot;highlight&quot;:&quot;Teller → Cheques Tab&quot;,&quot;instruction&quot;:&quot;Log cheque number, bank, date, drawer, and amount via Receive Cheque modal.&quot;,&quot;outcome&quot;:&quot;Cheque enters Pending/Received status; member balance does NOT credit prematurely.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/48-cheques-register.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/48-cheques-register.png&quot;},{&quot;title&quot;:&quot;Deposit &amp; Clear Cheque&quot;,&quot;highlight&quot;:&quot;Clearing Action&quot;,&quot;instruction&quot;:&quot;Once bank confirms clearance, mark cleared with clearing date (Checker approves).&quot;,&quot;outcome&quot;:&quot;Bank book and member account update once in a balanced journal entry.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/50-cheques-cleared.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/50-cheques-cleared.png&quot;},{&quot;title&quot;:&quot;Handle Bounce / Rejection (If Applicable)&quot;,&quot;highlight&quot;:&quot;Bounce / Reversal Option&quot;,&quot;instruction&quot;:&quot;If returned unpaid, record bounce reason and reversal approval rather than deleting.&quot;,&quot;outcome&quot;:&quot;Original record stays visible; linked dues reopen for follow-up.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/54-approvals-checker.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/54-approvals-checker.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>14. Cheque Registration, Clearing &amp; Bounce Handling</h3>
+          <small style="color:var(--text-muted)">Roles: Teller, Maker, Checker, Accountant</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/48-cheques-register.png" data-orig="../screenshots/original/48-cheques-register.png" data-annot="../screenshots/annotated/48-cheques-register.png" data-zoomable data-title="14. Cheque Registration, Clearing &amp; Bounce Handling" data-caption="Log cheque number, bank, date, drawer, and amount via Receive Cheque modal." alt="14. Cheque Registration, Clearing &amp; Bounce Handling" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Receive &amp; Register Cheque</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Teller → Cheques Tab</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Log cheque number, bank, date, drawer, and amount via Receive Cheque modal.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Cheque enters Pending/Received status; member balance does NOT credit prematurely.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-teller-dayend" data-wt-id="wt-teller-dayend" data-steps="[{&quot;title&quot;:&quot;Open Cash Drawer Session&quot;,&quot;highlight&quot;:&quot;Teller → Open Session Modal&quot;,&quot;instruction&quot;:&quot;Verify business date and confirm physical opening cash matches system opening balance.&quot;,&quot;outcome&quot;:&quot;Teller session becomes Open for cash receipts and payments.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/46-teller-open-session-modal.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/46-teller-open-session-modal.png&quot;},{&quot;title&quot;:&quot;Execute Counter Movements&quot;,&quot;highlight&quot;:&quot;Movements Tab&quot;,&quot;instruction&quot;:&quot;Record deposits, withdrawals, transfers, and vault handovers with clear narration.&quot;,&quot;outcome&quot;:&quot;Running expected cash balance updates live.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/47-teller-movements.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/47-teller-movements.png&quot;},{&quot;title&quot;:&quot;Count Cash &amp; Close Session&quot;,&quot;highlight&quot;:&quot;Close Session → Checker Sign-off&quot;,&quot;instruction&quot;:&quot;Enter physical closing cash count, explain any shortage or excess, and submit to Checker.&quot;,&quot;outcome&quot;:&quot;Day-end snapshot locks upon Checker approval; reopening requires authorization.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/51-teller-checker-close.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/51-teller-checker-close.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>15. Teller Drawer Opening to Day-End Closing</h3>
+          <small style="color:var(--text-muted)">Roles: Teller, Checker, Branch Manager</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/46-teller-open-session-modal.png" data-orig="../screenshots/original/46-teller-open-session-modal.png" data-annot="../screenshots/annotated/46-teller-open-session-modal.png" data-zoomable data-title="15. Teller Drawer Opening to Day-End Closing" data-caption="Verify business date and confirm physical opening cash matches system opening balance." alt="15. Teller Drawer Opening to Day-End Closing" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Cash Drawer Session</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Teller → Open Session Modal</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Verify business date and confirm physical opening cash matches system opening balance.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Teller session becomes Open for cash receipts and payments.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-financial-recon" data-wt-id="wt-financial-recon" data-steps="[{&quot;title&quot;:&quot;Open Accounting Workspace&quot;,&quot;highlight&quot;:&quot;Sidebar → Insights → Accounting&quot;,&quot;instruction&quot;:&quot;Select branch and reporting date to inspect ledger summary and registers.&quot;,&quot;outcome&quot;:&quot;Trial balance displays total Debits and Credits side-by-side.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/52-accounting-ledger.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/52-accounting-ledger.png&quot;},{&quot;title&quot;:&quot;Verify Subledger &amp; Bank Matching&quot;,&quot;highlight&quot;:&quot;Bank &amp; Subledger Panels&quot;,&quot;instruction&quot;:&quot;Compare house bank statement totals against cash/bank book and member/loan/deposit subledgers.&quot;,&quot;outcome&quot;:&quot;Any unreconciled difference is flagged for investigation.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/18-p2-bank-reconciliation.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/18-p2-bank-reconciliation.png&quot;},{&quot;title&quot;:&quot;Generate Compliance Snapshot&quot;,&quot;highlight&quot;:&quot;Sidebar → Insights → Compliance&quot;,&quot;instruction&quot;:&quot;Load as-of-date compliance report (Company view requires authorized Checker superadmin).&quot;,&quot;outcome&quot;:&quot;Snapshot records NOF, reserve status, and exportable audit trail.&quot;,&quot;img&quot;:&quot;../screenshots/annotated/55-compliance-governance.png&quot;,&quot;orig&quot;:&quot;../screenshots/original/55-compliance-governance.png&quot;}]">
+      <div class="walkthrough-head">
+        <div>
+          <h3>16. Financial Reconciliation &amp; Trial Balance Verification</h3>
+          <small style="color:var(--text-muted)">Roles: Accountant, Checker, Auditor</small>
+        </div>
+        <span class="badge badge-warning">Training Simulation (No Live Action)</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:33%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/annotated/52-accounting-ledger.png" data-orig="../screenshots/original/52-accounting-ledger.png" data-annot="../screenshots/annotated/52-accounting-ledger.png" data-zoomable data-title="16. Financial Reconciliation &amp; Trial Balance Verification" data-caption="Select branch and reporting date to inspect ledger summary and registers." alt="16. Financial Reconciliation &amp; Trial Balance Verification" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 3</span></div>
+          <h4 class="wt-step-title" style="margin:2px 0;font-size:1.05rem;">Open Accounting Workspace</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Sidebar → Insights → Accounting</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Select branch and reporting date to inspect ledger summary and registers.</span></div>
+          <div class="wt-step-box" style="background:var(--success-bg);border-color:var(--success-border);"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Trial balance displays total Debits and Credits side-by-side.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+      
+    <div class="walkthrough-card" id="wt-fd-v2-slabs" data-wt-id="wt-fd-v2-slabs" data-steps="[{&quot;title&quot;:&quot;Submit Custom Slab Override&quot;,&quot;highlight&quot;:&quot;Compliance → Statutory Overrides&quot;,&quot;instruction&quot;:&quot;Create RULE_13_6_PRECLOSURE_SLAB_CHART (3.00% / 5.25% / 7.75% / 8.50%) alongside the 3 scalar 1m/1% overrides.&quot;,&quot;outcome&quot;:&quot;Moves to PROFESSIONAL_REVIEW.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-01-override-new-modal.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-01-override-new-modal.png&quot;},{&quot;title&quot;:&quot;All 4 Overrides Active&quot;,&quot;highlight&quot;:&quot;CS + CA + Mgmt + Checker&quot;,&quot;instruction&quot;:&quot;Complete independent reviews, Board resolution approval, and Checker activation.&quot;,&quot;outcome&quot;:&quot;All 4 records ACTIVE &amp; VERIFIED_STATUTORY_EXCEPTION.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-02-override-active-verified.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-02-override-active-verified.png&quot;},{&quot;title&quot;:&quot;Approve FD Company Policy&quot;,&quot;highlight&quot;:&quot;/company-policies&quot;,&quot;instruction&quot;:&quot;Set branch FD max 10.25% p.a. and 12–12m contractual tenure (distinct from lock-in).&quot;,&quot;outcome&quot;:&quot;ACTIVE FD envelope ready for scheme publication.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-03-company-policy-fd-modal.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-03-company-policy-fd-modal.png&quot;},{&quot;title&quot;:&quot;Preview &amp; Publish FD Scheme&quot;,&quot;highlight&quot;:&quot;Deposits → Schemes → previewInternalFd&quot;,&quot;instruction&quot;:&quot;Verify Actual/365 sample outputs across all 4 custom bands before submitting for Checker publication.&quot;,&quot;outcome&quot;:&quot;Scheme approved against policy &amp; all 4 overrides.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-07-fd-scheme-internal-preview.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-07-fd-scheme-internal-preview.png&quot;},{&quot;title&quot;:&quot;Quote Premature Closure (3.00%)&quot;,&quot;highlight&quot;:&quot;Deposits → Closures&quot;,&quot;instruction&quot;:&quot;Quote FD-202611-C2E4145D at 45 days (1 completed month) — server resolves 3.00% final annual rate.&quot;,&quot;outcome&quot;:&quot;Gross interest ₹36.99 → Net payable ₹10,036.99.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-11-fd-preclosure-quote-3pct.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-11-fd-preclosure-quote-3pct.png&quot;},{&quot;title&quot;:&quot;Matched Bank Payout (PAID)&quot;,&quot;highlight&quot;:&quot;Stage 2 Settlement Payout&quot;,&quot;instruction&quot;:&quot;Checker matches exact bank debit line ref settle-pay-cmy4l0lqq001cfpyipsuzfa2g.&quot;,&quot;outcome&quot;:&quot;FD marked PAID &amp; CLOSED with balanced GL journal.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-12-fd-payout-paid.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-12-fd-payout-paid.png&quot;}]">
+      <div class="walkthrough-head">
+        <div><h3>17. FD V2 — 4-Override Custom Slab &amp; Two-Stage Closure</h3><small class="v2-text-muted">Roles: Maker, CS, CA, Mgmt Authority, Checker</small></div>
+        <span class="v2-pill v2-pill-ok">v1.2.0 V2 Walkthrough</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:17%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/v2-upgrade/v2-01-override-new-modal.png" data-orig="../screenshots/v2-upgrade/v2-01-override-new-modal.png" data-annot="../screenshots/v2-upgrade/v2-01-override-new-modal.png" data-zoomable data-title="17. FD V2 — 4-Override Custom Slab &amp; Two-Stage Closure" data-caption="Create RULE_13_6_PRECLOSURE_SLAB_CHART (3.00% / 5.25% / 7.75% / 8.50%) alongside the 3 scalar 1m/1% overrides." alt="17. FD V2 — 4-Override Custom Slab &amp; Two-Stage Closure" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 6</span></div>
+          <h4 class="wt-step-title v2-h3-flush">Submit Custom Slab Override</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">Compliance → Statutory Overrides</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Create RULE_13_6_PRECLOSURE_SLAB_CHART (3.00% / 5.25% / 7.75% / 8.50%) alongside the 3 scalar 1m/1% overrides.</span></div>
+          <div class="wt-step-box"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Moves to PROFESSIONAL_REVIEW.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div class="v2-btn-row">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-rd-v2-e2e" data-wt-id="wt-rd-v2-e2e" data-steps="[{&quot;title&quot;:&quot;RD Account Funding Pending&quot;,&quot;highlight&quot;:&quot;/nidhi/app/deposits&quot;,&quot;instruction&quot;:&quot;After Checker approval, RD-202606-5F266F6E shows unclipped localized \&quot;Funding pending\&quot; badge.&quot;,&quot;outcome&quot;:&quot;Zero balance recorded until first actual receipt.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png&quot;},{&quot;title&quot;:&quot;Post First Instalment (₹1,000)&quot;,&quot;highlight&quot;:&quot;Post Receipt Modal&quot;,&quot;instruction&quot;:&quot;Record ₹1,000.00 on 2026-06-14 — captures Rule 8(4) snapshot and starts actual-receipt accrual.&quot;,&quot;outcome&quot;:&quot;Account becomes ACTIVE.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-10-rd-receipt-posted.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-10-rd-receipt-posted.png&quot;},{&quot;title&quot;:&quot;Quote Rule 13(6) Early Exit&quot;,&quot;highlight&quot;:&quot;Closures Tab (6 Completed Months)&quot;,&quot;instruction&quot;:&quot;Rule 13(6) applies 8.00% − 2.00% = 6.00% net p.a. over 195 days.&quot;,&quot;outcome&quot;:&quot;Interest ₹32.05 → Net payable ₹1,032.05.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-13-rd-preclosure-quote-6pct.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-13-rd-preclosure-quote-6pct.png&quot;},{&quot;title&quot;:&quot;Matched Bank Payout (PAID)&quot;,&quot;highlight&quot;:&quot;Stage 2 Payout&quot;,&quot;instruction&quot;:&quot;Checker verifies debit UTR settle-pay-cmy4l18y3006rfpyix7w6k30u.&quot;,&quot;outcome&quot;:&quot;RD marked PAID &amp; CLOSED with ₹0.00 Trial Balance diff.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-14-rd-payout-paid.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-14-rd-payout-paid.png&quot;}]">
+      <div class="walkthrough-head">
+        <div><h3>18. RD V2 — Opening, Receipt Posting &amp; Rule 13(6) Preclosure</h3><small class="v2-text-muted">Roles: Maker, Teller, Checker</small></div>
+        <span class="v2-pill v2-pill-ok">v1.2.0 V2 Walkthrough</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:25%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-orig="../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-annot="../screenshots/v2-upgrade/v2-09-fd-rd-accounts-created.png" data-zoomable data-title="18. RD V2 — Opening, Receipt Posting &amp; Rule 13(6) Preclosure" data-caption="After Checker approval, RD-202606-5F266F6E shows unclipped localized &quot;Funding pending&quot; badge." alt="18. RD V2 — Opening, Receipt Posting &amp; Rule 13(6) Preclosure" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 4</span></div>
+          <h4 class="wt-step-title v2-h3-flush">RD Account Funding Pending</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">/nidhi/app/deposits</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">After Checker approval, RD-202606-5F266F6E shows unclipped localized &quot;Funding pending&quot; badge.</span></div>
+          <div class="wt-step-box"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Zero balance recorded until first actual receipt.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div class="v2-btn-row">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+    <div class="walkthrough-card" id="wt-loan-v2-e2e" data-wt-id="wt-loan-v2-e2e" data-steps="[{&quot;title&quot;:&quot;Retire Legacy &amp; Create V2 Scheme&quot;,&quot;highlight&quot;:&quot;/nidhi/app/lending?tab=terms&quot;,&quot;instruction&quot;:&quot;Retire legacy 14.50% scheme and configure ln-e2e-gold-v2 v1 via LoanSchemeV2Modal.&quot;,&quot;outcome&quot;:&quot;Unified V2 scheme ACTIVE inside Terms tab.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-20-loan-gold-scheme-active.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-20-loan-gold-scheme-active.png&quot;},{&quot;title&quot;:&quot;Custody &amp; SECURITY_VERIFIED PDF&quot;,&quot;highlight&quot;:&quot;Collateral &amp; Custody Tab&quot;,&quot;instruction&quot;:&quot;Register valuation ID GLD-E2E-JANANI-01, accept dual custody, upload &amp; verify encrypted PDF.&quot;,&quot;outcome&quot;:&quot;Packet eligible for sanction.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-23-gold-proof-verified.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-23-gold-proof-verified.png&quot;},{&quot;title&quot;:&quot;Quote &amp; Sanction (LoanV2SanctionModal)&quot;,&quot;highlight&quot;:&quot;Sanction a V2 Loan&quot;,&quot;instruction&quot;:&quot;Single modal computes quote, LTV, exposure, and schedule, then locks immutable v2Contract.&quot;,&quot;outcome&quot;:&quot;Loan sanctioned awaiting matched debit.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-24-gold-v2-quote.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-24-gold-v2-quote.png&quot;},{&quot;title&quot;:&quot;Bank-Debit Fund (Auto-Date &amp; Ref)&quot;,&quot;highlight&quot;:&quot;Checker Funding Queue&quot;,&quot;instruction&quot;:&quot;Fund ₹50,000.00 on 2026-12-10 against utrgold01disb (date &amp; ref auto-synced).&quot;,&quot;outcome&quot;:&quot;LN-E2E-GOLD-01 ACTIVE; collateral locked.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-25-gold-loan-active.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-25-gold-loan-active.png&quot;},{&quot;title&quot;:&quot;Chronological Interest &amp; Partial Repay&quot;,&quot;highlight&quot;:&quot;Timeline &amp; Payment Modal&quot;,&quot;instruction&quot;:&quot;Accrue 10d = ₹161.29, post ₹10,000 partial (utrgold01rep1) → balance ₹40,161.29.&quot;,&quot;outcome&quot;:&quot;Exact interest-first allocation posted.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-27-gold-partial-repayment.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-27-gold-partial-repayment.png&quot;},{&quot;title&quot;:&quot;Foreclose &amp; Atomically Release Packet&quot;,&quot;highlight&quot;:&quot;Foreclosure + Collateral Release&quot;,&quot;instruction&quot;:&quot;Pay ₹40,251.98 (utrgold01foreclose) → close loan → release GLD-E2E-JANANI-01.&quot;,&quot;outcome&quot;:&quot;CLOSED (₹0.00) &amp; RELEASED Verified.&quot;,&quot;img&quot;:&quot;../screenshots/v2-upgrade/v2-30-gold-custody-released.png&quot;,&quot;orig&quot;:&quot;../screenshots/v2-upgrade/v2-30-gold-custody-released.png&quot;}]">
+      <div class="walkthrough-head">
+        <div><h3>19. Loan V2 Only — Gold No-FD Complete Lifecycle &amp; FD-Lien</h3><small class="v2-text-muted">Roles: Maker, Checker</small></div>
+        <span class="v2-pill v2-pill-ok">v1.2.0 V2 Walkthrough</span>
+      </div>
+      <div class="wt-progress"><div class="wt-progress-fill" style="width:17%"></div></div>
+      <div class="wt-body">
+        <div class="wt-image"><img class="wt-img" src="../screenshots/v2-upgrade/v2-20-loan-gold-scheme-active.png" data-orig="../screenshots/v2-upgrade/v2-20-loan-gold-scheme-active.png" data-annot="../screenshots/v2-upgrade/v2-20-loan-gold-scheme-active.png" data-zoomable data-title="19. Loan V2 Only — Gold No-FD Complete Lifecycle &amp; FD-Lien" data-caption="Retire legacy 14.50% scheme and configure ln-e2e-gold-v2 v1 via LoanSchemeV2Modal." alt="19. Loan V2 Only — Gold No-FD Complete Lifecycle &amp; FD-Lien" /></div>
+        <div class="wt-step-panel">
+          <div><span class="badge badge-primary wt-counter">Step 1 of 6</span></div>
+          <h4 class="wt-step-title v2-h3-flush">Retire Legacy &amp; Create V2 Scheme</h4>
+          <div class="wt-step-box"><strong>Highlighted Action:</strong><br><span class="wt-step-action">/nidhi/app/lending?tab=terms</span></div>
+          <div class="wt-step-box"><strong>Instruction:</strong><br><span class="wt-step-instruction">Retire legacy 14.50% scheme and configure ln-e2e-gold-v2 v1 via LoanSchemeV2Modal.</span></div>
+          <div class="wt-step-box"><strong>Expected Outcome:</strong><br><span class="wt-step-outcome">Unified V2 scheme ACTIVE inside Terms tab.</span></div>
+        </div>
+      </div>
+      <div class="wt-controls">
+        <button type="button" class="btn btn-secondary btn-sm wt-restart">↺ Restart</button>
+        <div class="v2-btn-row">
+          <button type="button" class="btn btn-secondary btn-sm wt-prev" disabled>← Previous</button>
+          <button type="button" class="btn btn-primary btn-sm wt-next">Next Step →</button>
+        </div>
+      </div>
+    </div>
+      <h2 id="diagrams-list">17 Business Process &amp; Swimlane Diagrams</h2>
+      
+    <section class="guide-section" id="diag-member">
+      <h2>1. Member Lifecycle (Swimlane)</h2>
+      <p>End-to-end member onboarding from application draft through Maker-Checker approval to active status or exit.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" role="img" aria-label="Member Lifecycle">
+  <rect width="880" height="250" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Member Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Maker → Checker → Member Status</text>
+  <rect x="14" y="58" width="852" height="56" rx="6" fill="#ffffff" stroke="#e2deee" stroke-width="1"/>
+  <text x="26" y="90" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#4c1d95">MAKER</text>
+  <line x1="112" y1="58" x2="112" y2="114" stroke="#d8c8fb" stroke-width="1"/><rect x="14" y="122" width="852" height="56" rx="6" fill="#f3eeff" stroke="#e2deee" stroke-width="1"/>
+  <text x="26" y="154" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#4c1d95">CHECKER</text>
+  <line x1="112" y1="122" x2="112" y2="178" stroke="#d8c8fb" stroke-width="1"/><rect x="14" y="186" width="852" height="50" rx="6" fill="#ecfdf5" stroke="#e2deee" stroke-width="1"/>
+  <text x="26" y="215" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#4c1d95">STATUS</text>
+  <line x1="112" y1="186" x2="112" y2="236" stroke="#d8c8fb" stroke-width="1"/><rect x="130" y="66" width="150" height="40" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="205" y="88" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Draft Application</text>
+  <text x="205" y="105" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Personal + Nominee</text><line x1="280" y1="86" x2="310" y2="86" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="310" y="66" width="150" height="40" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="385" y="88" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Upload KYC Docs</text>
+  <text x="385" y="105" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">ID + Address Proof</text><line x1="460" y1="86" x2="490" y2="86" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="490" y="66" width="150" height="40" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="565" y="88" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Duplicate Screen</text>
+  <text x="565" y="105" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Submit for Review</text><line x1="565" y1="106" x2="565" y2="130" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="490" y="130" width="150" height="40" rx="8" fill="#ffffff" stroke="#4c1d95" stroke-width="1.5"/>
+  <text x="565" y="152" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Review Evidence</text>
+  <text x="565" y="169" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Verify Identity</text><line x1="490" y1="150" x2="390" y2="150" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/><rect x="230" y="130" width="160" height="40" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="310" y="152" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">Return w/ Reason</text>
+  <text x="310" y="169" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Fix & Resubmit</text><line x1="310" y1="130" x2="310" y2="106" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/><line x1="640" y1="150" x2="680" y2="150" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="680" y="130" width="165" height="40" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="762.5" y="152" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">Approve Admission</text>
+  <text x="762.5" y="169" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Distinct Checker</text><line x1="762" y1="170" x2="762" y2="193" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="130" y="193" width="210" height="36" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="235" y="215" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b45309" text-anchor="middle">Pending Approval</text>
+  <rect x="390" y="193" width="200" height="36" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="490" y="215" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">Returned (Editable)</text>
+  <rect x="640" y="193" width="210" height="36" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="745" y="215" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">Active Member / Exit</text>
+  
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-shares">
+      <h2>2. Share Capital Lifecycle</h2>
+      <p>Share subscription, approval, certificate issuance, transfer, surrender, and redemption.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 180" role="img" aria-label="Share Capital Lifecycle">
+  <rect width="880" height="180" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Share Capital Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Equity Governance Flow</text>
+  <rect x="24" y="72" width="128" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="88" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Eligible</text>
+  <text x="88" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Active Member</text><line x1="152" y1="98" x2="176" y2="98" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="176" y="72" width="138" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="245" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Subscribe</text>
+  <text x="245" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Qty × Face Value</text><line x1="314" y1="98" x2="338" y2="98" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="338" y="72" width="140" height="52" rx="8" fill="#f3eeff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="408" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Approve</text>
+  <text x="408" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Checker Sign-off</text><line x1="478" y1="98" x2="502" y2="98" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="502" y="72" width="150" height="52" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="577" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4. Certificate</text>
+  <text x="577" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Folio & Ledger Post</text><line x1="652" y1="98" x2="676" y2="98" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="676" y="72" width="180" height="52" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="766" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5. Transfer / Exit</text>
+  <text x="766" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Surrender / Redeem</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-savings">
+      <h2>3. Savings Account Lifecycle</h2>
+      <p>Opening, deposit, balance-checked withdrawal, statement generation, and closure.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 180" role="img" aria-label="Savings Account Lifecycle">
+  <rect width="880" height="180" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Savings Account Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Deposit Counter Flow</text>
+  <rect x="24" y="72" width="142" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="95" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Open Account</text>
+  <text x="95" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Min Balance Check</text><line x1="166" y1="98" x2="196" y2="98" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="196" y="72" width="142" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="267" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Deposits</text>
+  <text x="267" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Cash / Bank Credit</text><line x1="338" y1="98" x2="368" y2="98" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="368" y="72" width="148" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="442" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Withdrawals</text>
+  <text x="442" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Limit & Balance OK</text><line x1="516" y1="98" x2="546" y2="98" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="546" y="72" width="142" height="52" rx="8" fill="#eef7fd" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="617" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4. Statements</text>
+  <text x="617" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Interest & History</text><line x1="688" y1="98" x2="718" y2="98" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="718" y="72" width="138" height="52" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="787" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5. Closure</text>
+  <text x="787" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Approved Payout</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-fd">
+      <h2>4. Fixed Deposit (FD) Lifecycle</h2>
+      <p>FD quote, submission, Checker approval, certificate issuance, maturity or premature closure.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 210" role="img" aria-label="Fixed Deposit Lifecycle">
+  <rect width="880" height="210" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Fixed Deposit Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Rule 13(6) Compliant Flow</text>
+  <rect x="24" y="64" width="130" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="89" y="86" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Quote & Open</text>
+  <text x="89" y="103" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Select Scheme</text><line x1="154" y1="89" x2="180" y2="89" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="180" y="64" width="136" height="50" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="248" y="86" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Submit FD</text>
+  <text x="248" y="103" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Fund Verification</text><line x1="316" y1="89" x2="342" y2="89" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="342" y="64" width="136" height="50" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="410" y="86" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Active FD</text>
+  <text x="410" y="103" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Certificate Issued</text><line x1="478" y1="89" x2="504" y2="89" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="504" y="64" width="152" height="50" rx="8" fill="#eef7fd" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="580" y="86" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4. Interest Accrual</text>
+  <text x="580" y="103" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Monthly / Cumulative</text><line x1="656" y1="89" x2="682" y2="89" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="682" y="64" width="174" height="50" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="769" y="86" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5. Maturity Payout</text>
+  <text x="769" y="103" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Renew or Close</text><line x1="410" y1="114" x2="410" y2="138" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/><rect x="290" y="138" width="290" height="48" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="435" y="160" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">Premature Closure (<3m Blocked)</text>
+  <text x="435" y="177" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">3-6m: 0% · >6m: Slab − 2%</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-rd">
+      <h2>5. Recurring Deposit (RD) Lifecycle</h2>
+      <p>Regular instalment schedule, arrears ageing for missed/late instalments, and maturity payout.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 200" role="img" aria-label="Recurring Deposit Lifecycle">
+  <rect width="880" height="200" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Recurring Deposit Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Instalment & Arrears Flow</text>
+  <rect x="24" y="62" width="136" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="92" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Open RD</text>
+  <text x="92" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Monthly Plan</text><line x1="160" y1="87" x2="188" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="188" y="62" width="150" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="263" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Post Instalment</text>
+  <text x="263" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Receipt Issued</text><line x1="338" y1="87" x2="366" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="366" y="62" width="152" height="50" rx="8" fill="#eef7fd" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="442" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Interest Accrual</text>
+  <text x="442" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Day-Count Basis</text><line x1="518" y1="87" x2="546" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="546" y="62" width="144" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="618" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4. Maturity Due</text>
+  <text x="618" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Check Arrears</text><line x1="690" y1="87" x2="718" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="718" y="62" width="138" height="50" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="787" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5. Close / Payout</text>
+  <text x="787" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Checker Approved</text><line x1="263" y1="112" x2="263" y2="136" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/><rect x="160" y="136" width="300" height="44" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="310" y="158" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b45309" text-anchor="middle">Late / Missed → Arrears Ageing</text>
+  <text x="310" y="175" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Late fee posted separately if configured</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-loan">
+      <h2>6. Secured Loan Lifecycle</h2>
+      <p>End-to-end loan processing from application and LTV quotation through disbursement, repayment, and closure.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 210" role="img" aria-label="Loan Lifecycle">
+  <rect width="880" height="210" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Loan Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Application → Disbursement → Closure</text>
+  <rect x="20" y="62" width="120" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="80" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Apply</text>
+  <text x="80" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Member + Quote</text><line x1="140" y1="87" x2="162" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="162" y="62" width="126" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="225" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. LTV Check</text>
+  <text x="225" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Link Collateral</text><line x1="288" y1="87" x2="310" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="310" y="62" width="126" height="50" rx="8" fill="#f3eeff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="373" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Sanction</text>
+  <text x="373" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Checker Approve</text><line x1="436" y1="87" x2="458" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="458" y="62" width="126" height="50" rx="8" fill="#eef7fd" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="521" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4. Disburse</text>
+  <text x="521" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Schedule Locked</text><line x1="584" y1="87" x2="606" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="606" y="62" width="126" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="669" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5. Repayments</text>
+  <text x="669" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Fee→Int→Prin</text><line x1="732" y1="87" x2="754" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="754" y="62" width="108" height="50" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="808" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">6. Closed</text>
+  <text x="808" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Release Pledge</text><line x1="669" y1="112" x2="669" y2="138" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/><rect x="500" y="138" width="340" height="44" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="670" y="160" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">Overdue / Foreclosure / Reversal Path</text>
+  <text x="670" y="177" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Requires authorized Checker approval & audit trail</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-collateral">
+      <h2>7. Collateral Lifecycle</h2>
+      <p>Dual-control pledge custody from registration and valuation through release or overdue disposal.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 200" role="img" aria-label="Collateral & Custody Lifecycle">
+  <rect width="880" height="200" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Collateral & Custody Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Maker-Checker Vault Control</text>
+  <rect x="24" y="60" width="146" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="97" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Register Asset</text>
+  <text x="97" y="99" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Details & Photos</text><line x1="170" y1="85" x2="198" y2="85" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="198" y="60" width="146" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="271" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Valuation</text>
+  <text x="271" y="99" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Appraised Value</text><line x1="344" y1="85" x2="372" y2="85" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="372" y="60" width="154" height="50" rx="8" fill="#f3eeff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="449" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Custody Lock</text>
+  <text x="449" y="99" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Checker Verified</text><line x1="526" y1="85" x2="554" y2="85" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="554" y="60" width="140" height="50" rx="8" fill="#eef7fd" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="624" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4. Linked Loan</text>
+  <text x="624" y="99" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">LTV Monitored</text><line x1="694" y1="85" x2="722" y2="85" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="722" y="60" width="134" height="50" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="789" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5a. Released</text>
+  <text x="789" y="99" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Loan Closed</text><line x1="624" y1="110" x2="624" y2="138" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/><rect x="470" y="138" width="386" height="42" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="663" y="160" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">5b. Overdue Disposal → Surplus/Shortfall Settlement</text>
+  <text x="663" y="177" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Notice + Maker Submit + Checker Approve</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-collections">
+      <h2>8. Collections Lifecycle</h2>
+      <p>Assignment, field or counter collection, receipt generation, handover, and reconciliation.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 180" role="img" aria-label="Collections Lifecycle">
+  <rect width="880" height="180" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Collections Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Agent → Teller → Accountant</text>
+  <rect x="24" y="70" width="140" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="94" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Assign</text>
+  <text x="94" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Route / Members</text><line x1="164" y1="96" x2="192" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="192" y="70" width="150" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="267" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Collect</text>
+  <text x="267" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Cash / Chq / Digital</text><line x1="342" y1="96" x2="370" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="370" y="70" width="150" height="52" rx="8" fill="#eef7fd" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="445" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Receipt</text>
+  <text x="445" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Unique Ref No.</text><line x1="520" y1="96" x2="548" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="548" y="70" width="144" height="52" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="620" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4. Handover</text>
+  <text x="620" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">To Teller Drawer</text><line x1="692" y1="96" x2="720" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="720" y="70" width="136" height="52" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="788" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5. Reconcile</text>
+  <text x="788" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Match Daybook</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-cheque">
+      <h2>9. Cheque Lifecycle</h2>
+      <p>Member balances update strictly after confirmed clearing — never upon cheque receipt.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 200" role="img" aria-label="Cheque Lifecycle">
+  <rect width="880" height="200" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Cheque Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">No Credit Until Cleared</text>
+  <rect x="24" y="62" width="150" height="50" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="99" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Register Cheque</text>
+  <text x="99" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Cheque No + Bank</text><line x1="174" y1="87" x2="206" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="206" y="62" width="160" height="50" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="286" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Pending Deposit</text>
+  <text x="286" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">No Balance Credit</text><line x1="366" y1="87" x2="398" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="398" y="62" width="166" height="50" rx="8" fill="#f3eeff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="481" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Clearing Decision</text>
+  <text x="481" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Bank Confirmation</text><line x1="564" y1="87" x2="600" y2="87" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="600" y="62" width="256" height="50" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="728" y="84" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4a. Cleared → Ledger Posted Once</text>
+  <text x="728" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Bank Book & Member Updated</text><line x1="481" y1="112" x2="481" y2="138" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/><rect x="360" y="138" width="360" height="44" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="540" y="160" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">4b. Bounced / Rejected / Cancelled</text>
+  <text x="540" y="177" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Reason logged; dues reopen; no silent delete</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-maker-checker">
+      <h2>10. Maker-Checker Approval Flow (Swimlane)</h2>
+      <p>Segregation of duties ensures no single user can both prepare and approve a financial record.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 220" role="img" aria-label="Maker-Checker Approval Flow">
+  <rect width="880" height="220" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Maker-Checker Approval Flow</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Segregation of Duties Enforced</text>
+  <rect x="14" y="58" width="852" height="70" rx="6" fill="#ffffff" stroke="#e2deee" stroke-width="1"/>
+  <text x="26" y="97" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#4c1d95">MAKER</text>
+  <line x1="112" y1="58" x2="112" y2="128" stroke="#d8c8fb" stroke-width="1"/><rect x="14" y="136" width="852" height="70" rx="6" fill="#f3eeff" stroke="#e2deee" stroke-width="1"/>
+  <text x="26" y="175" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#4c1d95">CHECKER</text>
+  <line x1="112" y1="136" x2="112" y2="206" stroke="#d8c8fb" stroke-width="1"/><rect x="130" y="72" width="156" height="42" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="208" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Prepare Record</text>
+  <text x="208" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Draft Saved</text><line x1="286" y1="93" x2="326" y2="93" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="326" y="72" width="156" height="42" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="404" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Attach Evidence</text>
+  <text x="404" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Submit Task</text><line x1="404" y1="114" x2="404" y2="150" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="326" y="150" width="156" height="42" rx="8" fill="#ffffff" stroke="#4c1d95" stroke-width="1.5"/>
+  <text x="404" y="172" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Review Diff</text>
+  <text x="404" y="189" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Independent User</text><line x1="482" y1="171" x2="528" y2="171" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="528" y="150" width="146" height="42" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="601" y="172" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#047857" text-anchor="middle">Approve</text>
+  <text x="601" y="189" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Immutable Lock</text><line x1="674" y1="171" x2="710" y2="171" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="710" y="150" width="142" height="42" rx="8" fill="#eef7fd" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="781" y="172" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Post / Activate</text>
+  <text x="781" y="189" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Audit Logged</text><line x1="326" y1="171" x2="208" y2="171" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/><rect x="130" y="150" width="156" height="42" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="208" y="172" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">Return w/ Reason</text>
+  <text x="208" y="189" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Maker Corrects</text><line x1="208" y1="150" x2="208" y2="114" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrRed)"/>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-transaction">
+      <h2>11. Financial Transaction Lifecycle</h2>
+      <p>Idempotent double-entry posting guarantees balanced debits and credits with exactly-once execution.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 180" role="img" aria-label="Financial Transaction Lifecycle">
+  <rect width="880" height="180" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Financial Transaction Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Atomic & Double-Entry</text>
+  <rect x="24" y="70" width="136" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="92" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Initiate</text>
+  <text x="92" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Unique Request ID</text><line x1="160" y1="96" x2="186" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="186" y="70" width="144" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="258" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Gate Checks</text>
+  <text x="258" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Role / Limit / Date</text><line x1="330" y1="96" x2="356" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="356" y="70" width="154" height="52" rx="8" fill="#eef7fd" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="433" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Atomic Post</text>
+  <text x="433" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Dr = Cr Verified</text><line x1="510" y1="96" x2="536" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="536" y="70" width="144" height="52" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="608" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">4. Receipt & GL</text>
+  <text x="608" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Immutable Ref</text><line x1="680" y1="96" x2="706" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="706" y="70" width="150" height="52" rx="8" fill="#f3eeff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="781" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5. Reconcile</text>
+  <text x="781" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Trial Balance</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-reversal">
+      <h2>12. Transaction Reversal Lifecycle</h2>
+      <p>Posted entries are never deleted; corrections use balanced counter-entries approved by a Checker.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 180" role="img" aria-label="Transaction Reversal Lifecycle">
+  <rect width="880" height="180" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Transaction Reversal Lifecycle</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Audit-Safe Correction</text>
+  <rect x="24" y="70" width="150" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="99" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">1. Error Spotted</text>
+  <text x="99" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Original Preserved</text><line x1="174" y1="96" x2="202" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="202" y="70" width="156" height="52" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="280" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">2. Maker Request</text>
+  <text x="280" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Reason Mandatory</text><line x1="358" y1="96" x2="386" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="386" y="70" width="154" height="52" rx="8" fill="#f3eeff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="463" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">3. Checker Sign-off</text>
+  <text x="463" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">No Self-Approval</text><line x1="540" y1="96" x2="568" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="568" y="70" width="148" height="52" rx="8" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="642" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#b91c1c" text-anchor="middle">4. Offset Entry</text>
+  <text x="642" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Cr/Dr Flipped</text><line x1="716" y1="96" x2="742" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="742" y="70" width="118" height="52" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="801" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">5. Repost</text>
+  <text x="801" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Correct Entry</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    <section class="guide-section" id="diag-daily-ops">
+      <h2>13. Daily Operations Flow</h2>
+      <p>Standard branch day cycle from opening verification to day-end reconciliation and closing lock.</p>
+      <div class="diagram-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 180" role="img" aria-label="Daily Branch Operations Flow">
+  <rect width="880" height="180" rx="12" fill="#f8f7fc" stroke="#d8c8fb" stroke-width="1.5"/>
+  <rect width="880" height="44" rx="12" fill="#4c1d95"/>
+  <rect y="32" width="880" height="12" fill="#4c1d95"/>
+  <text x="20" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Daily Branch Operations Flow</text>
+  <text x="860" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#e9d5ff" text-anchor="end">Open → Transact → Reconcile → Lock</text>
+  <rect x="20" y="70" width="128" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="84" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Morning Open</text>
+  <text x="84" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Date + Cash Check</text><line x1="148" y1="96" x2="172" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="172" y="70" width="134" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="239" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Approvals Review</text>
+  <text x="239" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Clear Pending</text><line x1="306" y1="96" x2="330" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="330" y="70" width="140" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="400" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Counter & Field</text>
+  <text x="400" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Deposits / Loans</text><line x1="470" y1="96" x2="494" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="494" y="70" width="134" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="561" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Cash Count</text>
+  <text x="561" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Short / Excess?</text><line x1="628" y1="96" x2="652" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="652" y="70" width="108" height="52" rx="8" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="706" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">GL Match</text>
+  <text x="706" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Dr = Cr</text><line x1="760" y1="96" x2="782" y2="96" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arr)"/><rect x="782" y="70" width="82" height="52" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="823" y="92" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#1c1930" text-anchor="middle">Close</text>
+  <text x="823" y="109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#4e4a66" text-anchor="middle">Locked</text>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+</svg></div>
+    </section>
+    
+        
+      <section class="guide-section" id="diag-14"><h2>14. FD V2 Two-Stage Settlement &amp; 4-Override Gate</h2>
+        <div class="v2-svg-wrap"><svg viewBox="0 0 880 180" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="d14a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" class="v2-svg-arrow-head"/></marker></defs>
+          <rect x="10" y="20" width="190" height="58" rx="10" class="v2-svg-node-primary"/><text x="105" y="44" text-anchor="middle" class="v2-svg-title">4 Rule 13(6) Overrides</text><text x="105" y="61" text-anchor="middle" class="v2-svg-sub">CS + CA + Mgmt + Checker</text>
+          <rect x="230" y="20" width="190" height="58" rx="10" class="v2-svg-node"/><text x="325" y="44" text-anchor="middle" class="v2-svg-title">Policy &amp; Scheme Check</text><text x="325" y="61" text-anchor="middle" class="v2-svg-sub">/company-policies + V2 [a,b)</text>
+          <rect x="450" y="20" width="190" height="58" rx="10" class="v2-svg-node-warn"/><text x="545" y="44" text-anchor="middle" class="v2-svg-title">Stage 1: Liability Posting</text><text x="545" y="61" text-anchor="middle" class="v2-svg-sub">signOffClosureLimit + Checker</text>
+          <rect x="670" y="20" width="200" height="58" rx="10" class="v2-svg-node-ok"/><text x="770" y="44" text-anchor="middle" class="v2-svg-title">Stage 2: Matched Bank Debit</text><text x="770" y="61" text-anchor="middle" class="v2-svg-sub">Single-Use Ref → PAID / CLOSED</text>
+          <line x1="200" y1="49" x2="228" y2="49" class="v2-svg-arrow" marker-end="url(#d14a)"/>
+          <line x1="420" y1="49" x2="448" y2="49" class="v2-svg-arrow" marker-end="url(#d14a)"/>
+          <line x1="640" y1="49" x2="668" y2="49" class="v2-svg-arrow" marker-end="url(#d14a)"/>
+          <rect x="230" y="108" width="410" height="50" rx="10" class="v2-svg-node-danger"/><text x="435" y="130" text-anchor="middle" class="v2-svg-title">COMPANY_EXCEPTION = NON_COMPLIANT_DEVIATION</text><text x="435" y="146" text-anchor="middle" class="v2-svg-sub">Live settlement BLOCKED until verified statutory basis exists</text>
+        </svg></div>
+      </section>
+      <section class="guide-section" id="diag-15"><h2>15. RD V2 Actual-Receipt Accrual &amp; Correction Flow</h2>
+        <div class="v2-svg-wrap"><svg viewBox="0 0 880 155" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="d15a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" class="v2-svg-arrow-head"/></marker></defs>
+          <rect x="10" y="20" width="160" height="56" rx="10" class="v2-svg-node"/><text x="90" y="44" text-anchor="middle" class="v2-svg-title">Approved RD</text><text x="90" y="60" text-anchor="middle" class="v2-svg-sub">Funding pending</text>
+          <rect x="195" y="20" width="160" height="56" rx="10" class="v2-svg-node-primary"/><text x="275" y="44" text-anchor="middle" class="v2-svg-title">1st Actual Receipt</text><text x="275" y="60" text-anchor="middle" class="v2-svg-sub">Rule 8(4) Snapshot</text>
+          <rect x="380" y="20" width="160" height="56" rx="10" class="v2-svg-node-ok"/><text x="460" y="44" text-anchor="middle" class="v2-svg-title">Keyset Daily Accrual</text><text x="460" y="60" text-anchor="middle" class="v2-svg-sub">100/page · IST Date</text>
+          <rect x="565" y="20" width="145" height="56" rx="10" class="v2-svg-node-warn"/><text x="637" y="44" text-anchor="middle" class="v2-svg-title">NIDHI-15 Delta</text><text x="637" y="60" text-anchor="middle" class="v2-svg-sub">Correct Before Rev</text>
+          <rect x="735" y="20" width="135" height="56" rx="10" class="v2-svg-node-ok"/><text x="802" y="44" text-anchor="middle" class="v2-svg-title">2-Stage Close</text><text x="802" y="60" text-anchor="middle" class="v2-svg-sub">Rule 13(6) → PAID</text>
+          <line x1="170" y1="48" x2="193" y2="48" class="v2-svg-arrow" marker-end="url(#d15a)"/>
+          <line x1="355" y1="48" x2="378" y2="48" class="v2-svg-arrow" marker-end="url(#d15a)"/>
+          <line x1="540" y1="48" x2="563" y2="48" class="v2-svg-arrow" marker-end="url(#d15a)"/>
+          <line x1="710" y1="48" x2="733" y2="48" class="v2-svg-arrow" marker-end="url(#d15a)"/>
+          <text x="440" y="118" text-anchor="middle" class="v2-svg-sub">Scope Note: RD-T02 (Flexible RD) not implemented · RD-lien collateral unavailable (NIDHI-52Q)</text>
+        </svg></div>
+      </section>
+      <section class="guide-section" id="diag-16"><h2>16. Loan V2 Origination, Multi-Tranche &amp; Security Lifecycle</h2>
+        <div class="v2-svg-wrap"><svg viewBox="0 0 880 170" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="d16a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" class="v2-svg-arrow-head"/></marker></defs>
+          <rect x="10" y="18" width="155" height="58" rx="10" class="v2-svg-node-primary"/><text x="87" y="42" text-anchor="middle" class="v2-svg-title">?tab=terms (V2)</text><text x="87" y="58" text-anchor="middle" class="v2-svg-sub">Terms + Scheme Modal</text>
+          <rect x="188" y="18" width="155" height="58" rx="10" class="v2-svg-node"/><text x="265" y="42" text-anchor="middle" class="v2-svg-title">SECURITY_VERIFIED</text><text x="265" y="58" text-anchor="middle" class="v2-svg-sub">Custody + PDF / FD_LIEN</text>
+          <rect x="366" y="18" width="160" height="58" rx="10" class="v2-svg-node"/><text x="446" y="42" text-anchor="middle" class="v2-svg-title">LoanV2SanctionModal</text><text x="446" y="58" text-anchor="middle" class="v2-svg-sub">Immutable v2Contract</text>
+          <rect x="549" y="18" width="155" height="58" rx="10" class="v2-svg-node-ok"/><text x="626" y="42" text-anchor="middle" class="v2-svg-title">Bank-Debit Fund</text><text x="626" y="58" text-anchor="middle" class="v2-svg-sub">Tranche seq 1, 2, ...</text>
+          <rect x="727" y="18" width="143" height="58" rx="10" class="v2-svg-node-ok"/><text x="798" y="42" text-anchor="middle" class="v2-svg-title">Close &amp; Release</text><text x="798" y="58" text-anchor="middle" class="v2-svg-sub">Atomic Packet Free</text>
+          <line x1="165" y1="47" x2="186" y2="47" class="v2-svg-arrow" marker-end="url(#d16a)"/>
+          <line x1="343" y1="47" x2="364" y2="47" class="v2-svg-arrow" marker-end="url(#d16a)"/>
+          <line x1="526" y1="47" x2="547" y2="47" class="v2-svg-arrow" marker-end="url(#d16a)"/>
+          <line x1="704" y1="47" x2="725" y2="47" class="v2-svg-arrow" marker-end="url(#d16a)"/>
+          <rect x="190" y="102" width="500" height="46" rx="10" class="v2-svg-node-warn"/><text x="440" y="122" text-anchor="middle" class="v2-svg-title">NIDHI-53A: Permanent V2-Only Origination · Legacy Calls Return 403</text><text x="440" y="137" text-anchor="middle" class="v2-svg-sub">Supports EQUAL_PRINCIPAL, REDUCING_BALANCE_V2, INTEREST_ONLY, CALENDAR_MONTH &amp; Stepped Slabs</text>
+        </svg></div>
+      </section>
+      <section class="guide-section" id="diag-17"><h2>17. Payment Intent, Evidence &amp; Direct-vs-Accrual Accounting Flow</h2>
+        <div class="v2-svg-wrap"><svg viewBox="0 0 880 175" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="d17a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" class="v2-svg-arrow-head"/></marker></defs>
+          <rect x="10" y="20" width="185" height="58" rx="10" class="v2-svg-node"/><text x="102" y="44" text-anchor="middle" class="v2-svg-title">1. Quote &amp; Intent</text><text x="102" y="61" text-anchor="middle" class="v2-svg-sub">Channel Flag + Cash Policy</text>
+          <rect x="225" y="20" width="195" height="58" rx="10" class="v2-svg-node-primary"/><text x="322" y="44" text-anchor="middle" class="v2-svg-title">2. Dual Gate (No Race)</text><text x="322" y="61" text-anchor="middle" class="v2-svg-sub">APPROVED + VERIFIED Evidence</text>
+          <rect x="450" y="20" width="200" height="58" rx="10" class="v2-svg-node-ok"/><text x="550" y="44" text-anchor="middle" class="v2-svg-title">3A. Accrual-Basis Post</text><text x="550" y="61" text-anchor="middle" class="v2-svg-sub">Cr Loan + Interest Recv (₹0 Inc)</text>
+          <rect x="680" y="20" width="190" height="58" rx="10" class="v2-svg-node"/><text x="775" y="44" text-anchor="middle" class="v2-svg-title">3B. Direct-Income Post</text><text x="775" y="61" text-anchor="middle" class="v2-svg-sub">Cr Loan + Interest Income</text>
+          <line x1="195" y1="49" x2="223" y2="49" class="v2-svg-arrow" marker-end="url(#d17a)"/>
+          <line x1="420" y1="49" x2="448" y2="49" class="v2-svg-arrow" marker-end="url(#d17a)"/>
+          <path d="M420,49 L435,49 L435,112 L775,112 L775,80" class="v2-svg-arrow" marker-end="url(#d17a)"/>
+          <rect x="10" y="106" width="380" height="48" rx="10" class="v2-svg-node-warn"/><text x="200" y="127" text-anchor="middle" class="v2-svg-title">Timeout → UNKNOWN → Status Lookup</text><text x="200" y="143" text-anchor="middle" class="v2-svg-sub">Never blindly resend · Holds Teller Day Close</text>
+        </svg></div>
+      </section>
+        <div class="article-pager">
+        <a class="pager-card" href="../guides/integrations/index.html"><div class="pager-label">← Previous</div><div class="pager-title">17. External Integrations</div></a>
+        <a class="pager-card" style="text-align:right" href="../financial-examples/index.html"><div class="pager-label">Next →</div><div class="pager-title">Worked Financial Examples</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#walkthroughs-list">16 Guided Walkthroughs</a></li><li><a href="#diagrams-list">13 Process Diagrams</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../search-index/search-index.js"></script>
+  <script src="../assets/js/portal.js"></script>
+  
+</body>
+</html>

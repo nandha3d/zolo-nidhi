@@ -21,6 +21,7 @@ import {
   type OfficialRegulatorySourceSpec,
   type RegulatorySourceCategory,
 } from '@/lib/nidhi/regulatorySourceCatalogue';
+import ClausesAndBundlesPanel from './ClausesAndBundlesPanel';
 
 export type RegulatorySourceArtifactItem = {
   id: string;
@@ -538,6 +539,12 @@ export default function RegulatoryLibraryPanel({
           emptyTitle={copy.wp29ArchiveIncompleteLabel}
         />
       </PanelCard>
+
+      <ClausesAndBundlesPanel
+        copy={copy}
+        activeBranchId={activeBranchId}
+        sources={artifacts}
+      />
 
       <ModalDialog
         open={Boolean(selectedSpec)}

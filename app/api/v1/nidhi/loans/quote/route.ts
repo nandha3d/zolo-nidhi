@@ -11,7 +11,8 @@ const quoteSchema = z.object({
   collateralId: z.string().min(1).optional(),
   requestedPrincipal: z.string().regex(/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,2})?$/),
   tenureMonths: z.number().int().positive(),
-  annualRatePct: z.number().nonnegative(),
+  annualRatePct: z.number().nonnegative().optional(),
+  schemeVersionId: z.string().min(1).optional(),
   startDate: z.string().optional(),
 });
 
@@ -25,6 +26,8 @@ export async function POST(req: NextRequest) {
 
   const parsed = quoteSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail('Invalid loan quote request', 400);
+  if (!parsed.data.schemeVersionId) return fail('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED', 403);
+  if (!parsed.data.collateralId) return fail('NIDHI_COLLATERAL_RECORD_REQUIRED', 400);
 
   const startDate = parsed.data.startDate ? new Date(parsed.data.startDate) : new Date();
   if (Number.isNaN(startDate.getTime())) return fail('Invalid start date', 400);
@@ -40,7 +43,7 @@ export async function POST(req: NextRequest) {
     return ok(result);
   } catch (err) {
     const code = err instanceof Error ? err.message : '';
-    if (code === 'NIDHI_POLICY_AUTHORITY_DENIED') return fail(code, 403);
+    if (code === 'NIDHI_POLICY_AUTHORITY_DENIED' || code === 'NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED') return fail(code, 403);
     if (code === 'NIDHI_APPROVED_MEMBER_REQUIRED' || code === 'NIDHI_FD_EVIDENCE_REQUIRED') return fail(code, 404);
     if (code === 'NIDHI_LENDING_TERMS_AND_COLLATERAL_APPROVAL_REQUIRED') return fail(code, 422);
     return fail('NIDHI_LOAN_QUOTE_FAILED', 500);
