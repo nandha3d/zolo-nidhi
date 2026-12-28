@@ -74,9 +74,11 @@ assert.equal(fillTemplate('Release {amount} for {loanCode} {x}', { amount: '₹5
 
 // ── Wiring guards ───────────────────────────────────────────────────
 const origination = read('app/api/v1/loans/route.ts');
-assert.match(origination, /failWithData\(`Insufficient float: available \$\{e\.available\}, required \$\{e\.required\}`, 409/,
-  'origination 409 keeps its message and adds the funding payload');
-assert.match(origination, /getAgentFunding\([\s\S]*excludeLoanId: loan\.id/, 'agent queue excludes the loan just filed');
+assert.match(
+  origination,
+  /return fail\('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED', 403\)/,
+  'legacy POST /api/v1/loans is permanently disabled under NIDHI-53A',
+);
 for (const path of ['app/api/v1/approvals/[id]/approve/route.ts', 'app/(dashboard)/[module]/approvals/actions.ts']) {
   assert.match(read(path), /reportBlockedPendingLoan\(/, `${path} reports a MONEY-16 approval block with figures`);
 }

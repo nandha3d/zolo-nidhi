@@ -8,26 +8,10 @@ const route = readFileSync(
 );
 const post = route.slice(route.indexOf('export async function POST'));
 
-assert.match(post, /prisma\.\$transaction\(async \(tx\)/);
-assert.match(post, /nextContractCode\(tx,/);
-for (const model of [
-  'loan',
-  'guarantor',
-  'propertyCollateral',
-  'productFinanceItem',
-  'vehicle',
-  'vehiclePhoto',
-  'auditLog',
-  'accountEntry',
-]) {
-  assert.match(post, new RegExp(`(?:await )?tx\\.${model}\\.`), `${model} must use the origination transaction`);
-}
+// Legacy POST /api/v1/loans origination is permanently disabled under NIDHI-53A in favor of LOAN_V2.
+assert.match(post, /return fail\('NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED', 403\)/);
+assert.doesNotMatch(post, /tx\.loan\.create/);
 assert.doesNotMatch(post, /persist failed for loan/);
-assert.match(post, /isolationLevel:\s*'Serializable'/);
-assert.match(post, /InsufficientFloatError/);
-assert.match(post, /Branch is required to fund an active loan/);
-assert.match(post, /const disburseAmt = Number\(preview\.disbursedAmount\)/);
-assert.match(post, /await postLoanOrigination\(tx,/);
 assert.doesNotMatch(post, /autoPostLoanDisburse/);
 
 console.log('origination atomicity contract tests passed');

@@ -75,8 +75,16 @@ assert.match(schema, /@@index\(\[targetUserId/, 'targeted notifications are inde
 // route the mobile app uses, so the fan-out lives there rather than in the
 // server action.
 const loansRoute = read('app/api/v1/loans/route.ts');
-assert.match(loansRoute, /notifyApprovers/, 'loan submission notifies approvers');
-assert.match(loansRoute, /requesterBranchId: ctx\.branchId/, 'loan approval reaches the filing agent\'s branch admins too');
+assert.match(
+  loansRoute,
+  /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/,
+  'legacy POST /api/v1/loans is permanently disabled under NIDHI-53A (no bypass past notifyApprovers)',
+);
+assert.doesNotMatch(
+  loansRoute,
+  /approvalRequest\.create/,
+  'disabled POST /api/v1/loans must not create pending approvals without notifyApprovers',
+);
 
 const customersRoute = read('app/api/v1/customers/route.ts');
 assert.match(customersRoute, /notifyApprovers/, 'customer submission notifies approvers');
@@ -144,7 +152,6 @@ assert.match(
 );
 for (const [file, pattern] of [
   ['app/api/v1/customers/route.ts', /requesterRole: ctx\.role/],
-  ['app/api/v1/loans/route.ts', /requesterRole: ctx\.role/],
   ['app/api/v1/loans/[id]/route.ts', /requesterRole: ctx\.role/],
   ['app/api/v1/approvals/route.ts', /requesterRole: ctx\.role/],
   ['app/api/v1/collection/handover/route.ts', /requesterRole: ctx\.role/],

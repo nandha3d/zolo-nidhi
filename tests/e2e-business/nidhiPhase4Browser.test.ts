@@ -192,7 +192,9 @@ test('NidhiCore Phase 4 Chromium Maker/Checker & Multi-Viewport Browser E2E Suit
     await gotoStable(page, `${origin}${NIDHI_CUSTOMER_LENDING_PATH}`);
     await page.waitForSelector('h1', { timeout: 60_000 });
     await page.screenshot({ path: join(SHOT_DIR, 'phase4-lending-1440.png'), fullPage: true, caret: 'initial' });
-    assert.equal(await page.getByRole('button', { name: en.nidhi.uiV2SanctionLoan, exact: true }).count(), 0);
+    const v2SanctionBtn = page.getByRole('button', { name: en.nidhi.uiV2SanctionLoan, exact: true });
+    assert.equal(await v2SanctionBtn.count(), 1);
+    assert.equal(await v2SanctionBtn.isDisabled(), true);
     await page.getByRole('tab', { name: new RegExp(en.nidhi.lendingTermsTitle) }).click();
     await page.getByRole('button', { name: en.nidhi.uiLoanSchemeV2, exact: true }).click();
     const schemeDialog = page.getByRole('dialog', { name: en.nidhi.uiLoanSchemeV2, exact: true });

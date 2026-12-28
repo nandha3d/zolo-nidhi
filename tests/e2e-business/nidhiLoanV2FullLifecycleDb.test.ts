@@ -20,6 +20,7 @@ import {
   approveNidhiLendingPolicyTerms,
   buildNidhiLoanFundingApprovalIntent,
   buildNidhiLoanSanctionIntent,
+  buildNidhiReducingBalanceSchedule,
   fundNidhiSecuredLoanInTx,
   proposeNidhiLendingPolicyTerms,
   quoteNidhiSecuredLoanFromServer,
@@ -383,40 +384,60 @@ test('Nidhi Loan V2 Full Lifecycle on migrated MySQL 8.4 (Phases 0-6, triggers, 
     });
   };
 
-  // Seed 1 Legacy loan BEFORE V2-only origination is enabled (Phase 1 parity check).
+  // Seed 1 pre-cutover Legacy loan directly (legacy origination is permanently disabled under NIDHI-53A).
   const goldLegacy = await makeGoldCollateral('PKT-LEG-1');
-  const legacyQuote = await quoteNidhiSecuredLoanFromServer(makerActor, {
-    customerId,
-    collateralClass: 'GOLD',
-    collateralId: goldLegacy.id,
-    requestedPrincipal: '20000.00',
-    tenureMonths: 6,
+  const legacyLoanCode = 'LEG-LOAN-1';
+  const legacySchedule = buildNidhiReducingBalanceSchedule({
+    principal: '20000.00',
     annualRatePct: 12,
+    tenureMonths: 6,
     startDate: dayDate(day),
   });
-  const legacySanctionInput = {
-    loanCode: 'LEG-LOAN-1',
-    customerId,
-    collateralClass: 'GOLD' as const,
-    collateralId: goldLegacy.id,
-    requestedPrincipal: '20000.00',
-    tenureMonths: 6,
-    annualRatePct: 12,
-    startDate: dayDate(day),
-    lendingTermsId: terms.id,
-    policyVersionId: legacyQuote.policyVersionId,
-  };
-  const legacySanctionDec = await issueDecision(
-    'sanctionSecuredLoan',
-    'LEG-LOAN-1',
-    buildNidhiLoanSanctionIntent(makerActor, legacySanctionInput),
-  );
-  const legacyLoan = await runNidhiLedgerTransaction((tx) =>
-    sanctionNidhiSecuredLoanInTx(tx, checkerActor, {
-      ...legacySanctionInput,
-      decisionId: legacySanctionDec.id,
-    }),
-  );
+  const legacyLoan = await prisma.loan.create({
+    data: {
+      ...scope,
+      customerId,
+      loanCode: legacyLoanCode,
+      loanType: 'gold',
+      isSecured: true,
+      principal: '20000.00',
+      outstandingPrincipal: '20000.00',
+      interestRate: '12.00',
+      deduction: '0.00',
+      disbursed: '20000.00',
+      totalPayable: legacySchedule.reduce((s, r) => s.plus(r.totalDue), new Prisma.Decimal(0)).toFixed(2),
+      perInstalment: legacySchedule[0].totalDue,
+      frequency: 'monthly',
+      tenure: 6,
+      totalInstalments: 6,
+      penaltyRate: '0.00',
+      startDate: dayDate(day),
+      endDate: dayDate(legacySchedule[legacySchedule.length - 1].dueDate),
+      status: 'sanctioned',
+      instalments: {
+        create: legacySchedule.map((row) => ({
+          instalmentNo: row.instalmentNo,
+          dueDate: dayDate(row.dueDate),
+          dueAmount: row.totalDue,
+          principalComponent: row.principalComponent,
+          interestComponent: row.interestComponent,
+          chargesComponent: '0.00',
+        })),
+      },
+    },
+  });
+  await prisma.nidhiSecuredLoan.create({
+    data: {
+      ...scope,
+      loanId: legacyLoan.id,
+      memberProfileId,
+      lendingTermsId: terms.id,
+      collateralClass: 'GOLD',
+      collateralId: goldLegacy.id,
+      sanctionDecisionId: (await issueDecision('sanctionSecuredLoan', legacyLoanCode, sha('pre-cutover-leg-1'))).id,
+      quoteHash: sha('pre-cutover-leg-quote-1'),
+    },
+  });
 
   // Also test Phase 1 V2-only origination gate blocks new legacy loan with zero fallback.
   await prisma.appSetting.create({

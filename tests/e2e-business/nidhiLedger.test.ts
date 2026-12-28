@@ -1030,7 +1030,7 @@ test('Gate B against a freshly migrated EnvKit MySQL sandbox', async (t) => {
     await assert.rejects(quoteNidhiSecuredLoanFromServer(checkerActor, {
       customerId: profile.customerId, collateralClass: 'FD_LIEN', collateralId: fd.id,
       requestedPrincipal: '100.00', tenureMonths: 1, annualRatePct: 10,
-    }), /NIDHI_LENDING_TERMS_AND_COLLATERAL_APPROVAL_REQUIRED/);
+    }), /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/);
     assert.equal(await prisma.nidhiFinancialEvent.count({ where: scope }), before);
   });
 

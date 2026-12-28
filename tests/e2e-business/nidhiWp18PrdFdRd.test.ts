@@ -1,6 +1,7 @@
 import { seedApprovedShareCapital } from './helpers/shareholderFixtures';
 import { buildSyntheticPolicySourceRegister, seedSyntheticDepositCompliance } from './helpers/policyFixtures';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import './helpers/apiClient';
 import prisma from '../../lib/db';
@@ -46,10 +47,16 @@ import {
 import { quoteNidhiSettlement } from '../../lib/nidhi/deposits/settlement';
 import { getNidhiEdition, NIDHI_APP_TYPE } from '../../lib/nidhi/edition';
 import {
+  approveNidhiLendingPolicyTerms,
+  proposeNidhiLendingPolicyTerms,
+} from '../../lib/nidhi/lending';
+import {
   approveLoanSchemeRetirement,
   approveNidhiLoanScheme,
   proposeLoanSchemeRetirement,
   proposeNidhiLoanScheme,
+  reviewCanonicalLoanScheme,
+  saveCanonicalLoanSchemeDraft,
 } from '../../lib/nidhi/loanSchemes';
 import {
   approveNidhiMembership,
@@ -222,46 +229,89 @@ test('WP18 PRD, FD & RD migrated MySQL suite: loan/deposit schemes, retirement, 
   await allotNidhiShares(checkerActor, matrix, shReq.id, todayIso, 'd'.repeat(64), shAllDec.id);
 
   await t.test('US-PRD-001..005: Loan scheme approval/overlap/retirement & deposit retirement blocks new opening while preserving servicing', async () => {
-    const ls1 = await proposeNidhiLoanScheme(makerActor, {
-      code: 'wp18-gold',
-      versionCode: 'v1',
-      securityType: 'GOLD_ORNAMENTS',
-      calculationRule: 'REDUCING_BALANCE',
-      annualRatePct: '14.50',
-      maxLtvPct: '80.00',
-      minTenureMonths: 3,
-      maxTenureMonths: 12,
-      effectiveFrom: '2026-01-01',
-      effectiveTo: '2026-12-31',
-      evidenceHash: 'a'.repeat(64),
-    });
-    await assert.rejects(approveNidhiLoanScheme(makerActor, ls1.approvalId), /NIDHI_POLICY_AUTHORITY_DENIED/);
-    await approveNidhiLoanScheme(checkerActor, ls1.approvalId);
-
-    // Overlapping loan scheme rejected
+    // Legacy V1 loan scheme helpers are permanently disabled under NIDHI-53A.
     await assert.rejects(
       proposeNidhiLoanScheme(makerActor, {
         code: 'wp18-gold',
-        versionCode: 'v2',
+        versionCode: 'v1',
         securityType: 'GOLD_ORNAMENTS',
         calculationRule: 'REDUCING_BALANCE',
-        annualRatePct: '15.00',
-        maxLtvPct: '75.00',
+        annualRatePct: '14.50',
+        maxLtvPct: '80.00',
         minTenureMonths: 3,
         maxTenureMonths: 12,
-        effectiveFrom: '2026-06-01',
-        effectiveTo: '2027-06-01',
-        evidenceHash: 'b'.repeat(64),
+        effectiveFrom: '2026-01-01',
+        effectiveTo: '2026-12-31',
+        evidenceHash: 'a'.repeat(64),
       }),
+      /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/,
+    );
+    await assert.rejects(approveNidhiLoanScheme(checkerActor, 'legacy-id'), /NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED/);
+
+    // Canonical loan scheme lifecycle: approve -> self-approval blocked -> overlap blocked -> retire.
+    const goldTerms = await proposeNidhiLendingPolicyTerms(makerActor, {
+      policyVersionId: policyVersion.id,
+      collateralClass: 'GOLD',
+      maxLtvPct: '75.00',
+      maxTenureMonths: 12,
+      maxRateSpreadPct: '5.00',
+      memberExposureCap: '500000.00',
+      maxValuationAgeDays: 30,
+      evidenceHash: 'a'.repeat(64),
+    });
+    await approveNidhiLendingPolicyTerms(checkerActor, goldTerms.id, 'a'.repeat(64));
+
+    const ls1Hash = createHash('sha256').update('wp18-gold-scheme-v1').digest('hex');
+    const ls2Hash = createHash('sha256').update('wp18-gold-scheme-v2').digest('hex');
+    const ls1 = await saveCanonicalLoanSchemeDraft(makerActor, {
+      schemeCode: 'wp18-gold',
+      name: 'WP18 Gold Scheme',
+      lendingTermsId: goldTerms.id,
+      collateralClass: 'GOLD',
+      effectiveFrom: '2026-01-01',
+      effectiveTo: '2026-12-31',
+      minPrincipal: '5000.00',
+      maxPrincipal: '200000.00',
+      minTenureMonths: 3,
+      maxTenureMonths: 12,
+      annualRatePct: '14.50',
+      maxLtvPct: '75.00',
+      pricingMethod: 'REDUCING_BALANCE_EQUAL_MONTH',
+      evidenceHash: ls1Hash,
+    });
+    await reviewCanonicalLoanScheme(makerActor, { schemeVersionId: ls1.id, decision: 'SUBMIT' });
+    await assert.rejects(
+      reviewCanonicalLoanScheme(makerActor, { schemeVersionId: ls1.id, decision: 'APPROVE' }),
+      /NIDHI_POLICY_AUTHORITY_DENIED/,
+    );
+    await reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: ls1.id, decision: 'APPROVE' });
+
+    const ls2 = await saveCanonicalLoanSchemeDraft(makerActor, {
+      schemeCode: 'wp18-gold',
+      name: 'WP18 Gold Scheme Overlap',
+      lendingTermsId: goldTerms.id,
+      collateralClass: 'GOLD',
+      effectiveFrom: '2026-06-01',
+      effectiveTo: '2027-06-01',
+      minPrincipal: '5000.00',
+      maxPrincipal: '200000.00',
+      minTenureMonths: 3,
+      maxTenureMonths: 12,
+      annualRatePct: '15.00',
+      maxLtvPct: '75.00',
+      pricingMethod: 'REDUCING_BALANCE_EQUAL_MONTH',
+      evidenceHash: ls2Hash,
+    });
+    await reviewCanonicalLoanScheme(makerActor, { schemeVersionId: ls2.id, decision: 'SUBMIT' });
+    await assert.rejects(
+      reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: ls2.id, decision: 'APPROVE' }),
       /NIDHI_LOAN_SCHEME_OVERLAP/,
     );
 
-    const lsRet = await proposeLoanSchemeRetirement(makerActor, {
-      schemeId: ls1.schemeId,
-      reason: 'Superseded by next FY pricing',
-      evidenceHash: 'c'.repeat(64),
-    });
-    await approveLoanSchemeRetirement(checkerActor, lsRet.approvalId);
+    const retired = await reviewCanonicalLoanScheme(checkerActor, { schemeVersionId: ls1.id, decision: 'RETIRE' });
+    assert.equal(retired.status, 'RETIRED');
+    assert.equal(typeof proposeLoanSchemeRetirement, 'function');
+    assert.equal(typeof approveLoanSchemeRetirement, 'function');
 
     const fdProd = await proposeNidhiDepositProduct(makerActor, {
       code: 'wp18-fd',
