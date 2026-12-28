@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useEffect, useState } from 'react';
 import {
@@ -78,7 +79,6 @@ type TimelineTab = 'timeline' | 'schedule' | 'details';
 
 export default function DepositTimelineModal({
   copy,
-  language,
   activeBranchId,
   businessDate,
   accountId,
@@ -93,6 +93,8 @@ export default function DepositTimelineModal({
   fullViewHref?: string;
   onClose: () => void;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: fmt } = useWorkspaceFormats();
   const [detail, setDetail] = useState<DepositTimelinePayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,11 +138,7 @@ export default function DepositTimelineModal({
 
   if (!accountId) return null;
 
-  const fmt = (val: string | number | null | undefined) => {
-    const n = Number(val ?? 0);
-    if (!Number.isFinite(n)) return '—';
-    return new Intl.NumberFormat(language, { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n);
-  };
+
 
   const pdfHref = `${NIDHI_CUSTOMER_DEPOSITS_API_PATH}?accountId=${encodeURIComponent(accountId)}&asOf=${encodeURIComponent(businessDate)}&branchId=${encodeURIComponent(activeBranchId)}&format=pdf`;
   const csvHref = `${NIDHI_CUSTOMER_DEPOSITS_API_PATH}?accountId=${encodeURIComponent(accountId)}&asOf=${encodeURIComponent(businessDate)}&branchId=${encodeURIComponent(activeBranchId)}&format=csv`;
@@ -179,7 +177,7 @@ export default function DepositTimelineModal({
     : [];
 
   const timelineCols: DataColumn<AccountTimelineRow>[] = [
-    { key: 'date', label: copy.opsValueDate, sortValue: (r) => r.date, render: (r) => r.date },
+    { key: 'date', label: copy.opsValueDate, sortValue: (r) => r.date, render: (r) => displayFormat.calendarValue(r.date) },
     {
       key: 'event',
       label: copy.timelineEventLabel,
@@ -209,7 +207,7 @@ export default function DepositTimelineModal({
 
   const scheduleCols: DataColumn<DepositTimelinePayload['installments'][number]>[] = [
     { key: 'seq', label: '#', render: (r) => r.sequence },
-    { key: 'dueDate', label: copy.opsValueDate, render: (r) => r.dueDate },
+    { key: 'dueDate', label: copy.opsValueDate, render: (r) => displayFormat.calendarValue(r.dueDate) },
     { key: 'expected', label: copy.quoteTotalDue, align: 'right', render: (r) => fmt(r.expectedAmount) },
     { key: 'paid', label: copy.timelinePaidCol, align: 'right', render: (r) => fmt(r.paidAmount) },
     { key: 'unpaid', label: copy.timelineRunningBalance, align: 'right', render: (r) => <strong>{fmt(r.unpaidAmount)}</strong> },

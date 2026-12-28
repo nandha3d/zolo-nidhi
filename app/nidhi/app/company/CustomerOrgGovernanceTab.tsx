@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState, type FormEvent } from 'react';
 import { ModalDialog } from '@/components/nidhi/ui';
@@ -21,6 +22,7 @@ export default function CustomerOrgGovernanceTab({
   orgGovernance: OrgGovernanceData;
   postCompany: (payload: Record<string, unknown>, onSuccess?: () => void) => Promise<void>;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const plannedBranches = orgGovernance.allBranches.filter((b) => b.status === 'planned');
   const activeBranches = orgGovernance.allBranches.filter((b) => b.status === 'active');
   const [openModal, setOpenModal] = useState<GovernanceModal>(null);
@@ -131,7 +133,7 @@ export default function CustomerOrgGovernanceTab({
               {orgGovernance.pendingOrgApprovals.map((req) => (
                 <div key={req.id} className="workspace-row-actions">
                   {req.authority ? (
-                    <span>{copy.customerBranchAuthorityReview} &middot; {copy.customerCollectionAmountLabel} {req.authority.amount}
+                    <span>{copy.customerBranchAuthorityReview} &middot; {copy.customerCollectionAmountLabel} {displayFormat.value(req.authority.amount)}
                       {' · '}{copy.customerBranchCashLimitLabel} {req.authority.cash}</span>
                   ) : <span>{req.entityType} &middot; {req.note}</span>}
                   {!req.isOwnProposal && (

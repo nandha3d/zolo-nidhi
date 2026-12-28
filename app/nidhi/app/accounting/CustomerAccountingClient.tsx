@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { formRequestKey } from '@/components/nidhi/workflow/requestKey';
 
@@ -259,6 +260,7 @@ export default function CustomerAccountingClient({
   data: FinanceData;
   initialTab?: string;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const router = useRouter();
   const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const urlTab = normalizeAccountingTab(initialTab);
@@ -316,7 +318,7 @@ export default function CustomerAccountingClient({
     switchTab('ledger');
   }
 
-  const numbers = new Intl.NumberFormat('en-IN');
+  const numbers = useWorkspaceFormats().numbers;
   const isChecker = reviewerRole === 'checker';
   const isMaker = reviewerRole === 'maker';
   const activeDecisions = useMemo(
@@ -544,8 +546,8 @@ export default function CustomerAccountingClient({
               { key: 'code', label: copy.customerAccountCodeLabel, sortValue: (r) => r.code, render: (r) => <code>{r.code}</code> },
               { key: 'name', label: copy.customerAccountNameLabel, sortValue: (r) => r.name, render: (r) => r.name },
               { key: 'classType', label: copy.customerAccountClassLabel, sortValue: (r) => r.classType, render: (r) => formatAccountClass(copy, r.classType) },
-              { key: 'debit', label: copy.customerDebitLabel, align: 'right', render: (r) => r.debit },
-              { key: 'credit', label: copy.customerCreditLabel, align: 'right', render: (r) => r.credit },
+              { key: 'debit', label: copy.customerDebitLabel, align: 'right', render: (r) => displayFormat.value(r.debit) },
+              { key: 'credit', label: copy.customerCreditLabel, align: 'right', render: (r) => displayFormat.value(r.credit) },
               {
                 key: 'actions',
                 label: copy.customerActionsLabel,
@@ -625,11 +627,11 @@ export default function CustomerAccountingClient({
               caption={copy.unmatchedBankLinesTitle}
               pageSize={15}
               columns={[
-                { key: 'date', label: copy.opsValueDate, sortValue: (l) => l.postingDate, render: (l) => l.postingDate },
+                { key: 'date', label: copy.opsValueDate, sortValue: (l) => l.postingDate, render: (l) => displayFormat.calendarValue(l.postingDate) },
                 { key: 'bank', label: copy.customerBankAccountLabel, sortValue: (l) => l.bankLabel, render: (l) => l.bankLabel },
                 { key: 'ref', label: copy.opsRequestRef, render: (l) => <code>{l.reference}</code> },
                 { key: 'dir', label: copy.customerAccountClassLabel, render: (l) => <StatusBadge status={l.direction === 'CREDIT' ? 'IN' : 'OUT'} label={l.direction === 'CREDIT' ? copy.customerCreditLabel : copy.customerDebitLabel} size="sm" /> },
-                { key: 'amount', label: copy.quoteTotalDue, align: 'right', render: (l) => l.amount },
+                { key: 'amount', label: copy.quoteTotalDue, align: 'right', render: (l) => displayFormat.value(l.amount) },
                 {
                   key: 'actions',
                   label: copy.customerActionsLabel,
@@ -739,7 +741,7 @@ export default function CustomerAccountingClient({
                         <option value="">{copy.customerNone}</option>
                         {debitBankLines.map((line) => (
                           <option key={line.id} value={line.id}>
-                            {line.reference} · {line.postingDate} · {line.amount}
+                            {line.reference} · {displayFormat.calendarValue(line.postingDate)} · {displayFormat.value(line.amount)}
                           </option>
                         ))}
                       </select>
@@ -759,7 +761,7 @@ export default function CustomerAccountingClient({
                           .filter((attempt) => attempt.payoutType !== 'DIVIDEND' && ['EXPORTED', 'UNKNOWN'].includes(attempt.status))
                           .map((attempt) => (
                             <option key={attempt.id} value={attempt.id}>
-                              {attempt.batchKey} #{attempt.attemptNo} · {attempt.netAmount}
+                              {attempt.batchKey} #{attempt.attemptNo} · {displayFormat.value(attempt.netAmount)}
                             </option>
                           ))}
                       </select>
@@ -784,7 +786,7 @@ export default function CustomerAccountingClient({
                   {splitQuote?.key === splitKey && (
                     <>
                       <p className="workspace-muted" role="status">
-                        {copy.customerCollectionAmountLabel} · {splitQuote.net}
+                        {copy.customerCollectionAmountLabel} · {displayFormat.value(splitQuote.net)}
                       </p>
                       {(['approval', 'ledger'] as const).map((phase) => (
                         <EmbeddedComplianceSubmitter
@@ -810,7 +812,7 @@ export default function CustomerAccountingClient({
                 ) : (
                   splitPairs.map(({ approval, posting, selection, line }) => (
                     <div className="workspace-row-actions" key={approval.id}>
-                      <span>{line.reference} · {line.postingDate} · {line.amount}</span>
+                      <span>{line.reference} · {displayFormat.calendarValue(line.postingDate)} · {displayFormat.value(line.amount)}</span>
                       <button
                         type="button"
                         className="btn btn-primary"
@@ -842,7 +844,7 @@ export default function CustomerAccountingClient({
                       <option value="">{copy.customerNone}</option>
                       {splitReturnLines.map((line) => (
                         <option key={line.id} value={line.id}>
-                          {line.reference} · {line.amount}
+                          {line.reference} · {displayFormat.value(line.amount)}
                         </option>
                       ))}
                     </select>
@@ -877,7 +879,7 @@ export default function CustomerAccountingClient({
                   return line && original
                     ? [
                         <div className="workspace-row-actions" key={decision.id}>
-                          <span>{line.reference} · {line.postingDate} · {line.amount}</span>
+                          <span>{line.reference} · {displayFormat.calendarValue(line.postingDate)} · {displayFormat.value(line.amount)}</span>
                           <button
                             type="button"
                             className="btn btn-secondary"
@@ -933,7 +935,7 @@ export default function CustomerAccountingClient({
                     <select name="dBatchId" className="form-control" value={dBatchId} onChange={(e) => setDBatchId(e.target.value)}>
                       <option value="">{copy.customerNone}</option>
                       {data.payoutBatches.map((b) => (
-                        <option key={b.id} value={b.id}>{b.batchKey} ({b.status} · {b.totalNet})</option>
+                        <option key={b.id} value={b.id}>{b.batchKey} ({b.status} · {displayFormat.value(b.totalNet)})</option>
                       ))}
                     </select>
                   </label>
@@ -946,7 +948,7 @@ export default function CustomerAccountingClient({
                       {allAttempts
                         .filter((attempt) => decisionKind !== 'recordPayoutOutcome' || ['EXPORTED', 'UNKNOWN'].includes(attempt.status))
                         .map((a) => (
-                          <option key={a.id} value={a.id}>{a.batchKey} #{a.attemptNo} ({a.netAmount} · {a.status})</option>
+                          <option key={a.id} value={a.id}>{a.batchKey} #{a.attemptNo} ({displayFormat.value(a.netAmount)} · {a.status})</option>
                         ))}
                     </select>
                   </label>
@@ -975,7 +977,7 @@ export default function CustomerAccountingClient({
                         {allAttempts
                           .filter((a) => a.financialEventId)
                           .map((a) => (
-                            <option key={a.id} value={a.financialEventId!}>{a.batchKey} #{a.attemptNo} ({a.netAmount})</option>
+                            <option key={a.id} value={a.financialEventId!}>{a.batchKey} #{a.attemptNo} ({displayFormat.value(a.netAmount)})</option>
                           ))}
                       </select>
                     </label>
@@ -1045,7 +1047,7 @@ export default function CustomerAccountingClient({
                 columns={[
                   { key: 'code', label: copy.customerWithholdingPolicyCode, render: (p) => <code>{p.policyCode}</code> },
                   { key: 'res', label: copy.customerWithholdingResidency, render: (p) => (p.residencyType === 'RESIDENT' ? copy.customerWithholdingResident : copy.customerWithholdingNonResident) },
-                  { key: 'thr', label: copy.customerWithholdingThreshold, align: 'right', render: (p) => p.thresholdAmount },
+                  { key: 'thr', label: copy.customerWithholdingThreshold, align: 'right', render: (p) => displayFormat.value(p.thresholdAmount) },
                   { key: 'rate', label: copy.customerWithholdingRate, align: 'right', render: (p) => `${p.ratePct}%` },
                   { key: 'status', label: copy.statusLabel, render: (p) => <StatusBadge status={p.approved ? 'APPROVED' : 'PENDING'} label={p.approved ? copy.policyApproved : copy.policyPending} size="sm" /> },
                   {
@@ -1100,7 +1102,7 @@ export default function CustomerAccountingClient({
               columns={[
                 { key: 'batch', label: copy.payoutBatchKey, render: (b) => `${b.batchKey} (${b.payoutType})` },
                 { key: 'count', label: copy.itemCount, align: 'right', render: (b) => numbers.format(b.itemCount) },
-                { key: 'net', label: copy.netPayable, align: 'right', render: (b) => b.totalNet },
+                { key: 'net', label: copy.netPayable, align: 'right', render: (b) => displayFormat.value(b.totalNet) },
                 { key: 'status', label: copy.statusLabel, render: (b) => <StatusBadge status={b.status} size="sm" /> },
                 ...(isChecker
                   ? [
@@ -1163,7 +1165,7 @@ export default function CustomerAccountingClient({
                   pageSize={15}
                   columns={[
                     { key: 'attempt', label: copy.payoutBatchKey, render: (a) => `${a.batchKey} #${a.attemptNo} · ${a.beneficiaryName}` },
-                    { key: 'net', label: copy.netPayable, align: 'right', render: (a) => a.netAmount },
+                    { key: 'net', label: copy.netPayable, align: 'right', render: (a) => displayFormat.value(a.netAmount) },
                     { key: 'status', label: copy.statusLabel, render: (a) => <StatusBadge status={a.status} size="sm" /> },
                     {
                       key: 'actions',
@@ -1294,8 +1296,8 @@ export default function CustomerAccountingClient({
                 columns={[
                   { key: 'period', label: copy.tallyPeriodRangeLabel, sortValue: (m) => m.periodFrom, render: (m) => `${m.periodFrom} – ${m.periodTo}` },
                   { key: 'count', label: copy.tallyVoucherCountLabel, align: 'right', render: (m) => numbers.format(m.voucherCount) },
-                  { key: 'debit', label: copy.customerDebitLabel, align: 'right', render: (m) => m.totalDebit },
-                  { key: 'credit', label: copy.customerCreditLabel, align: 'right', render: (m) => m.totalCredit },
+                  { key: 'debit', label: copy.customerDebitLabel, align: 'right', render: (m) => displayFormat.value(m.totalDebit) },
+                  { key: 'credit', label: copy.customerCreditLabel, align: 'right', render: (m) => displayFormat.value(m.totalCredit) },
                   {
                     key: 'actions',
                     label: copy.customerActionsLabel,
@@ -1330,7 +1332,7 @@ export default function CustomerAccountingClient({
                   pageSize={10}
                   columns={[
                     { key: 'format', label: copy.customerBankFileTitle, render: (f) => f.fileFormat },
-                    { key: 'date', label: copy.opsValueDate, sortValue: (f) => f.exportedAt, render: (f) => f.exportedAt },
+                    { key: 'date', label: copy.opsValueDate, sortValue: (f) => f.exportedAt, render: (f) => displayFormat.eventTime(f.exportedAt) },
                     { key: 'count', label: copy.itemCount, align: 'right', render: (f) => numbers.format(f.controlCount) },
                     { key: 'sum', label: copy.tallyControlSumLabel, align: 'right', render: (f) => f.controlSum },
                     {
@@ -1534,7 +1536,7 @@ export default function CustomerAccountingClient({
             {payoutPreview.eligible.map((row) => (
               <div key={`${row.accountNumber}:${row.periodCutoff}`}>
                 <dt>{row.accountNumber} · {row.periodCutoff}</dt>
-                <dd>{row.netAmount}</dd>
+                <dd>{displayFormat.value(row.netAmount)}</dd>
               </div>
             ))}
             {payoutPreview.blocked.map((row, index) => (
@@ -1591,7 +1593,7 @@ export default function CustomerAccountingClient({
             <select name="settlementLineId" className="form-control" required defaultValue="">
               <option value="" disabled>{copy.customerNone}</option>
               {debitBankLines.map((l) => (
-                <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({l.amount})</option>
+                <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({displayFormat.value(l.amount)})</option>
               ))}
             </select>
           </label>
@@ -1692,7 +1694,7 @@ export default function CustomerAccountingClient({
             <select name="settlementLineId" className="form-control" required defaultValue="">
               <option value="" disabled>{copy.customerNone}</option>
               {creditBankLines.map((l) => (
-                <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({l.amount})</option>
+                <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({displayFormat.value(l.amount)})</option>
               ))}
             </select>
           </label>
@@ -1785,8 +1787,8 @@ export default function CustomerAccountingClient({
           <dl className="workspace-kv-list">
             <div><dt>{copy.tallyPeriodRangeLabel}</dt><dd>{manifestDetailTarget.periodFrom} – {manifestDetailTarget.periodTo}</dd></div>
             <div><dt>{copy.tallyVoucherCountLabel}</dt><dd>{numbers.format(manifestDetailTarget.voucherCount)}</dd></div>
-            <div><dt>{copy.customerDebitLabel}</dt><dd>{manifestDetailTarget.totalDebit}</dd></div>
-            <div><dt>{copy.customerCreditLabel}</dt><dd>{manifestDetailTarget.totalCredit}</dd></div>
+            <div><dt>{copy.customerDebitLabel}</dt><dd>{displayFormat.value(manifestDetailTarget.totalDebit)}</dd></div>
+            <div><dt>{copy.customerCreditLabel}</dt><dd>{displayFormat.value(manifestDetailTarget.totalCredit)}</dd></div>
             <div><dt>{copy.fileChecksum}</dt><dd><code className="nidhi-hash-block">{manifestDetailTarget.fileHash}</code></dd></div>
           </dl>
         )}
@@ -1811,7 +1813,7 @@ export default function CustomerAccountingClient({
         {bankExportDetailTarget && (
           <dl className="workspace-kv-list">
             <div><dt>{copy.customerBankFileTitle}</dt><dd>{bankExportDetailTarget.fileFormat}</dd></div>
-            <div><dt>{copy.opsValueDate}</dt><dd>{bankExportDetailTarget.exportedAt}</dd></div>
+            <div><dt>{copy.opsValueDate}</dt><dd>{displayFormat.eventTime(bankExportDetailTarget.exportedAt)}</dd></div>
             <div><dt>{copy.itemCount}</dt><dd>{numbers.format(bankExportDetailTarget.controlCount)}</dd></div>
             <div><dt>{copy.tallyControlSumLabel}</dt><dd>{bankExportDetailTarget.controlSum}</dd></div>
             <div><dt>{copy.fileChecksum}</dt><dd><code className="nidhi-hash-block">{bankExportDetailTarget.fileHash}</code></dd></div>

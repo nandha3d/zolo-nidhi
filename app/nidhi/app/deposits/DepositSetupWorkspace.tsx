@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import {
@@ -15,7 +16,6 @@ import DepositPolicyRevisionModal from './DepositPolicyRevisionModal';
 import DepositSchemeEditorModal, { formatDepositCalcMethod, formatDepositPayoutFreq } from './DepositSchemeEditorModal';
 import {
   canEditDepositSchemeDraft,
-  formatDepositInr,
   type DepositCommandRunner,
   type DepositCopy,
   type DepositsWorkspaceData,
@@ -76,6 +76,8 @@ export default function DepositSetupWorkspace({
   runCommand: DepositCommandRunner;
   onChangeSubTab: (next: SetupSubTabId) => void;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: formatDepositInr } = useWorkspaceFormats();
   const d = copy.dep;
 
   const activeRevision = useMemo(
@@ -138,7 +140,7 @@ export default function DepositSetupWorkspace({
       status: rev.status,
       effective: `${rev.effectiveFrom} – ${rev.effectiveTo}`,
       rateSummary: `${Number(rev.maximumRate).toFixed(2)}%`,
-      capOrCalc: formatDepositInr(language, rev.maximumDepositLiability),
+      capOrCalc: formatDepositInr(rev.maximumDepositLiability),
     })),
     ...pendingSchemes.map((sch): ReviewItem => ({
       kind: 'scheme',
@@ -199,7 +201,7 @@ export default function DepositSetupWorkspace({
     { key: 'effective', label: d.effectiveFromLabel, render: (r) => `${r.effectiveFrom} – ${r.effectiveTo}` },
     { key: 'tenure', label: d.maxMonthsLabel, render: (r) => `FD ${r.minimumFdMonths}M / RD ${r.minimumRdMonths}M – ${r.maximumMonths}M` },
     { key: 'rate', label: d.maxRatePctLabel, align: 'right', render: (r) => `${Number(r.maximumRate).toFixed(2)}%` },
-    { key: 'cap', label: d.maxLiabilityCapLabel, align: 'right', render: (r) => formatDepositInr(language, r.maximumDepositLiability) },
+    { key: 'cap', label: d.maxLiabilityCapLabel, align: 'right', render: (r) => formatDepositInr(r.maximumDepositLiability) },
     { key: 'status', label: copy.statusLabel, render: (r) => <StatusBadge status={r.status === 'ACTIVE' ? 'APPROVED' : r.status} label={r.status} /> },
     {
       key: 'actions',
@@ -382,10 +384,10 @@ export default function DepositSetupWorkspace({
               <dl className="nidhi-kpi-grid-4">
                 <div className="nidhi-kpi-tile"><dt>{d.rule14RefDateLabel}</dt><dd>{rule14Row.rule14Details.expectedRule14RefDate}</dd></div>
                 <div className="nidhi-kpi-tile"><dt>{d.rule14CalendarLabel}</dt><dd>{rule14Row.rule14Details.approvedWorkingDaysCalendar ? `${d.verifiedLabel} (${rule14Row.rule14Details.workingDaysCountInMonth})` : d.missingLabel}</dd></div>
-                <div className="nidhi-kpi-tile"><dt>{d.rule14RefDepositsLabel}</dt><dd>{formatDepositInr(language, rule14Row.rule14Details.referenceDepositsOutstanding)}</dd></div>
-                <div className="nidhi-kpi-tile"><dt>{d.rule14RequiredReserveLabel}</dt><dd>{formatDepositInr(language, rule14Row.rule14Details.requiredReserve)}</dd></div>
-                <div className="nidhi-kpi-tile"><dt>{d.rule14ActualReserveLabel}</dt><dd>{formatDepositInr(language, rule14Row.rule14Details.actualEligibleReserve)}</dd></div>
-                <div className="nidhi-kpi-tile"><dt>{d.rule14ShortfallExcessLabel}</dt><dd>{Number(rule14Row.rule14Details.reserveShortfall) > 0 ? `-${formatDepositInr(language, rule14Row.rule14Details.reserveShortfall)}` : `+${formatDepositInr(language, rule14Row.rule14Details.reserveExcess)}`}</dd></div>
+                <div className="nidhi-kpi-tile"><dt>{d.rule14RefDepositsLabel}</dt><dd>{formatDepositInr(rule14Row.rule14Details.referenceDepositsOutstanding)}</dd></div>
+                <div className="nidhi-kpi-tile"><dt>{d.rule14RequiredReserveLabel}</dt><dd>{formatDepositInr(rule14Row.rule14Details.requiredReserve)}</dd></div>
+                <div className="nidhi-kpi-tile"><dt>{d.rule14ActualReserveLabel}</dt><dd>{formatDepositInr(rule14Row.rule14Details.actualEligibleReserve)}</dd></div>
+                <div className="nidhi-kpi-tile"><dt>{d.rule14ShortfallExcessLabel}</dt><dd>{Number(rule14Row.rule14Details.reserveShortfall) > 0 ? `-${formatDepositInr(rule14Row.rule14Details.reserveShortfall)}` : `+${formatDepositInr(rule14Row.rule14Details.reserveExcess)}`}</dd></div>
                 <div className="nidhi-kpi-tile"><dt>{d.rule14EvidenceLabel}</dt><dd>{rule14Row.rule14Details.evidenceValid ? d.verifiedLabel : d.missingOrExpiredLabel}</dd></div>
                 <div className="nidhi-kpi-tile"><dt>{d.rule14LedgerReconciledLabel}</dt><dd>{rule14Row.rule14Details.ledgerReconciled ? d.reconciledLabel : d.mismatchLabel}</dd></div>
               </dl>
@@ -485,7 +487,7 @@ export default function DepositSetupWorkspace({
                 <div className="nidhi-kpi-tile"><dt>{d.minFdMonthsLabel}</dt><dd>{activeRevision.minimumFdMonths}–{activeRevision.maximumMonths}M</dd></div>
                 <div className="nidhi-kpi-tile"><dt>{d.minRdMonthsLabel}</dt><dd>{activeRevision.minimumRdMonths}–{activeRevision.maximumMonths}M</dd></div>
                 <div className="nidhi-kpi-tile"><dt>{d.maxRatePctLabel}</dt><dd>{Number(activeRevision.maximumRate).toFixed(2)}%</dd></div>
-                <div className="nidhi-kpi-tile"><dt>{d.maxLiabilityCapLabel}</dt><dd>{formatDepositInr(language, activeRevision.maximumDepositLiability)}</dd></div>
+                <div className="nidhi-kpi-tile"><dt>{d.maxLiabilityCapLabel}</dt><dd>{formatDepositInr(activeRevision.maximumDepositLiability)}</dd></div>
               </dl>
             )}
           </PanelCard>
@@ -625,12 +627,12 @@ export default function DepositSetupWorkspace({
                       {selectedImport.rows.slice(0, 40).map((r) => (
                         <tr key={r.id}>
                           <td><code>{r.sourceCell}</code></td>
-                          <td className="nidhi-num">{formatDepositInr(language, r.monthlyAmount)}</td>
+                          <td className="nidhi-num">{formatDepositInr(r.monthlyAmount)}</td>
                           <td>{r.tenureMonths}M</td>
                           <td className="nidhi-num">{r.annualRate}%</td>
-                          <td className="nidhi-num">{formatDepositInr(language, r.chartMaturityAmount)}</td>
-                          <td className="nidhi-num">{formatDepositInr(language, r.engineMaturityAmount)}</td>
-                          <td className="nidhi-num">{r.varianceAmount}</td>
+                          <td className="nidhi-num">{formatDepositInr(r.chartMaturityAmount)}</td>
+                          <td className="nidhi-num">{formatDepositInr(r.engineMaturityAmount)}</td>
+                          <td className="nidhi-num">{displayFormat.value(r.varianceAmount)}</td>
                           <td><StatusBadge status={r.status === 'MATCHED' ? 'APPROVED' : 'PENDING'} label={r.status} /></td>
                         </tr>
                       ))}

@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getDictionary } from '@/lib/i18n';
+import { loadNidhiBrand, NidhiBrand } from '@/components/nidhi/NidhiBrand';
 import { isNidhiCustomerWorkspaceEnabled } from '@/lib/features';
 import {
   getNidhiCustomerProfile,
@@ -23,19 +23,21 @@ export default async function NidhiMemberPortalPage() {
   if (!session) redirect(NIDHI_MEMBER_PORTAL_LOGIN_PATH);
 
   const readOnly = profile.workspace === 'hosted_demo' && profile.demoMode === 'read_only';
-  const [overview, dict, paymentsAllowed, statementsAllowed] = await Promise.all([
+  const [overview, { dict, display }, paymentsAllowed, statementsAllowed] = await Promise.all([
     getMemberPortalOverview(profile.tenantId, session.memberProfileId),
-    getDictionary(profile.tenantId),
+    loadNidhiBrand(profile.tenantId),
     !readOnly && memberSandboxPaymentsEnabled(profile.tenantId),
     memberStatementDownloadsEnabled(profile.tenantId),
   ]);
 
   return (
+    <NidhiBrand display={display}>
     <main className="nidhi-customer-shell" data-demo="true">
       <div className="nidhi-customer-main">
-        <MemberPortalClient copy={dict.nidhi} data={overview} readOnly={readOnly}
+        <MemberPortalClient preferences={display?.revision ? display.preferences : undefined} copy={dict.nidhi} data={overview} readOnly={readOnly}
           paymentsAllowed={paymentsAllowed} statementsAllowed={statementsAllowed} />
       </div>
     </main>
+    </NidhiBrand>
   );
 }

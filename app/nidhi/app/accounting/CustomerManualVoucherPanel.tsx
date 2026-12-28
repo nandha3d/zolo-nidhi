@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState, type FormEvent } from 'react';
 import { ActionButton, DataTable, InlineNotice, ModalDialog, StatusBadge } from '@/components/nidhi/ui';
@@ -81,6 +82,7 @@ export default function CustomerManualVoucherPanel({
   fyCarryForwards: FyCarryForwardItem[];
   send: (payload: Record<string, unknown>, message?: string, preview?: (value: unknown) => void) => Promise<void>;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const activeCoa = coaAccounts.filter((a) => a.isActive);
   const isMaker = reviewerRole === 'maker';
   const isChecker = reviewerRole === 'checker';
@@ -233,8 +235,8 @@ export default function CustomerManualVoucherPanel({
             caption={copy.customerManualVoucherTitle}
             pageSize={10}
             columns={[
-              { key: 'date', label: copy.opsValueDate, sortValue: (v) => v.createdAt, render: (v) => v.createdAt },
-              { key: 'amount', label: copy.quoteTotalDue, align: 'right', render: (v) => v.amount },
+              { key: 'date', label: copy.opsValueDate, sortValue: (v) => v.createdAt, render: (v) => displayFormat.eventTime(v.createdAt) },
+              { key: 'amount', label: copy.quoteTotalDue, align: 'right', render: (v) => displayFormat.value(v.amount) },
               {
                 key: 'status',
                 label: copy.statusLabel,
@@ -369,7 +371,7 @@ export default function CustomerManualVoucherPanel({
               caption={copy.customerSubledgerRecTitle}
               pageSize={10}
               columns={[
-                { key: 'date', label: copy.opsValueDate, sortValue: (d) => d.businessDate, render: (d) => d.businessDate },
+                { key: 'date', label: copy.opsValueDate, sortValue: (d) => d.businessDate, render: (d) => displayFormat.calendarValue(d.businessDate) },
                 {
                   key: 'status',
                   label: copy.statusLabel,

@@ -5,7 +5,9 @@ import ModuleThemeSync from '@/components/layout/ModuleThemeSync';
 import WorkspacePreference from '@/components/layout/WorkspacePreference';
 import WorkspaceShell from '@/components/layout/WorkspaceShell';
 import { InlineNotice } from '@/components/nidhi/ui';
-import { getAppConfig } from '@/lib/appConfig';
+import { readDisplay } from '@/lib/nidhi/workspaceSettings';
+import { displayTheme, workspaceFormats } from '@/lib/nidhi/workspaceDisplay';
+import { WorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { auth } from '@/lib/auth';
 import { getCurrentLanguage, getDictionarySync, supportedLanguages } from '@/lib/i18n';
 import { getNidhiCustomerBranches } from '@/lib/nidhi/customerDashboard';
@@ -13,7 +15,6 @@ import { getNidhiCustomerNavigation } from '@/lib/nidhi/customerNavigation';
 import { getNidhiCustomerWorkspace } from '@/lib/nidhi/customerWorkspace';
 import {
   getNidhiCustomerProfile,
-  NIDHI_APP_TYPE,
   NIDHI_CUSTOMER_APP_PATH,
   NIDHI_CUSTOMER_PROFILE_PATH,
   NIDHI_LOGIN_PATH,
@@ -33,8 +34,10 @@ export async function loadCustomerWorkspaceContext(requested: CustomerPreference
   const session = await auth();
   if (!session?.user?.id) redirect(NIDHI_LOGIN_PATH);
 
+  const display = await readDisplay(profile.tenantId);
+  const preferences = display?.preferences;
   const language = supportedLanguages.find((option) => option.code === requested.lang)?.code ??
-    await getCurrentLanguage(profile.tenantId);
+    preferences?.language ?? await getCurrentLanguage(profile.tenantId);
   const dict = getDictionarySync(language);
   const result = await getNidhiCustomerWorkspace(requested.branch);
   if (result.status === 'unavailable') notFound();
@@ -47,15 +50,9 @@ export async function loadCustomerWorkspaceContext(requested: CustomerPreference
     getSetting(profile.tenantId, THEME_SETTING_KEY, 'default'),
   ]);
   const workspace = result.workspace;
-  const configured = getThemePreset(requested.theme) ??
-    (requested.theme === 'default' ? null : getThemePreset(defaultTheme));
-  const base = getAppConfig(NIDHI_APP_TYPE);
-  const theme = {
-    primary: configured?.primary ?? base.primaryColor,
-    primaryDark: configured?.primaryDark ?? base.primaryDark,
-    primaryLight: configured?.primaryLight ?? base.primaryLight,
-    accent: configured?.accent ?? base.accentColor,
-  };
+  const themeOverride = requested.theme === 'default' ? 'default' : getThemePreset(requested.theme)?.key;
+  const themeKey = themeOverride ?? preferences?.theme ?? getThemePreset(defaultTheme)?.key ?? 'default';
+  const theme = displayTheme(themeKey, preferences);
   const variables = {
     '--primary': theme.primary,
     '--primary-dark': theme.primaryDark,
@@ -67,10 +64,10 @@ export async function loadCustomerWorkspaceContext(requested: CustomerPreference
   } as CSSProperties;
   const scopeQuery = '?' + new URLSearchParams({
     branch: workspace.activeBranch.id,
-    lang: language,
-    theme: configured?.key ?? 'default',
+    ...(!display || requested.lang === language ? { lang: language } : {}),
+    ...(!display || themeOverride ? { theme: themeKey } : {}),
   }).toString();
-  const formattedDate = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' })
+  const formattedDate = workspaceFormats(language, preferences).calendar
     .format(new Date(workspace.businessDate + 'T00:00:00Z'));
 
   return {
@@ -83,7 +80,10 @@ export async function loadCustomerWorkspaceContext(requested: CustomerPreference
     workspace,
     branches,
     theme,
-    themeKey: configured?.key ?? 'default',
+    display,
+    themeKey,
+    themeOverride,
+    languageOverride: requested.lang === language,
     variables,
     scopeQuery,
     formattedDate,
@@ -148,11 +148,13 @@ export default function CustomerWorkspaceFrame({
           copy={label.tour}
         >
         <WorkspaceShell
-          brand={NIDHI_PRODUCT_NAME}
+          brand={ctx.display?.preferences.brand || NIDHI_PRODUCT_NAME}
+          logo={ctx.display?.logo}
           home={NIDHI_CUSTOMER_APP_PATH + scopeQuery}
           title={title}
           activeHref={activeHref}
           navigation={getNidhiCustomerNavigation(dict, workspace.capabilities, scopeQuery, {
+            settingsEnabled: !!ctx.display,
             role: workspace.role,
             reviewer: workspace.financialAuthority.reviewer,
             teller: workspace.financialAuthority.teller,
@@ -196,14 +198,18 @@ export default function CustomerWorkspaceFrame({
             <WorkspacePreference
               name="lang"
               label={label.customerLanguage}
-              value={language}
-              options={supportedLanguages.map((option) => ({ value: option.code, label: option.nativeName }))}
+              value={ctx.display && !ctx.languageOverride ? '' : language}
+              options={[
+                ...(ctx.display ? [{ value: '', label: label.wsInherit + ' · ' + language }] : []),
+                ...supportedLanguages.map((option) => ({ value: option.code, label: option.nativeName })),
+              ]}
             />
             <WorkspacePreference
               name="theme"
               label={dict.settings.themeTitle}
-              value={themeKey}
+              value={ctx.display && !ctx.themeOverride ? '' : themeKey}
               options={[
+                ...(ctx.display ? [{ value: '', label: label.wsInherit }] : []),
                 { value: 'default', label: dict.settings.themeDefault },
                 ...THEME_PRESETS.map((preset) => ({ value: preset.key, label: preset.name })),
               ]}
@@ -216,7 +222,7 @@ export default function CustomerWorkspaceFrame({
               <span className="nidhi-env-pill">{label.demoReadOnlyNotice}</span>
             </div>
           )}
-          {children}
+          <WorkspaceFormats language={language} preferences={ctx.display?.preferences}>{children}</WorkspaceFormats>
         </WorkspaceShell>
         </CustomerGuidedTourProvider>
       </Suspense>

@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState } from 'react';
 import type { z } from 'zod';
@@ -24,6 +25,7 @@ export default function CustomerBankStatements({
   busy: boolean;
   send: (data: Record<string, unknown>, message?: string, preview?: (value: unknown) => void) => Promise<void>;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [validated, setValidated] = useState<{ input: Statement; preview: Preview } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const statementList = accounts.flatMap((account) =>
@@ -118,12 +120,12 @@ export default function CustomerBankStatements({
             columns={[
               { key: 'day', label: copy.opsValueDate, render: (row) => row.day },
               { key: 'ref', label: copy.opsRequestRef, render: (row) => row.reference },
-              { key: 'dr', label: copy.customerDebitLabel, align: 'right', render: (row) => row.debit },
-              { key: 'cr', label: copy.customerCreditLabel, align: 'right', render: (row) => row.credit },
+              { key: 'dr', label: copy.customerDebitLabel, align: 'right', render: (row) => displayFormat.value(row.debit) },
+              { key: 'cr', label: copy.customerCreditLabel, align: 'right', render: (row) => displayFormat.value(row.credit) },
             ]}
           />
           <p className="workspace-muted">
-            {copy.customerStatementClosing} · {validated.preview.closingBalance}
+            {copy.customerStatementClosing} · {displayFormat.value(validated.preview.closingBalance)}
           </p>
           <button
             type="button"
@@ -159,8 +161,8 @@ export default function CustomerBankStatements({
                 />
               </summary>
               <dl className="workspace-kv-list">
-                <div><dt>{copy.customerStatementOpening}</dt><dd>{statement.openingBalance}</dd></div>
-                <div><dt>{copy.customerStatementClosing}</dt><dd>{statement.closingBalance}</dd></div>
+                <div><dt>{copy.customerStatementOpening}</dt><dd>{displayFormat.value(statement.openingBalance)}</dd></div>
+                <div><dt>{copy.customerStatementClosing}</dt><dd>{displayFormat.value(statement.closingBalance)}</dd></div>
                 <div><dt>{copy.fileChecksum}</dt><dd><code className="nidhi-hash-block">{statement.fileHash}</code></dd></div>
               </dl>
               {reviewer === 'checker' && statement.status === 'staged' && statement.fileHash && (

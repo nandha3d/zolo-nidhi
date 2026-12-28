@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import Link from 'next/link';
 import Image from 'next/image';
@@ -146,12 +147,12 @@ function DocumentUpload({ value, requirement, copy, branch, send, busy }: {
   </section>;
 }
 
-function Fields({ value, step, copy, language, scope, introducer, send, busy, navigate }: {
+function Fields({ value, step, copy, scope, introducer, send, busy, navigate }: {
   value: Case; step: OnboardingStep; copy: Labels; language: string; scope: string; introducer?: string;
   send: Send; busy: boolean; navigate: Navigate;
 }) {
   const m = copy.memberOnboarding;
-  const inr = (amount: string) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(amount));
+  const { amount: inr } = useWorkspaceFormats();
   const summary = value.membershipSummary;
   const ageBlocked = step === 'membership' && value.kind === 'ADMISSION' && !summary.ageEligible;
   const { personal, contact, membership } = value.data;
@@ -425,7 +426,7 @@ function AdmissionShareTracker({ value, copy, branch, language, send, busy, revi
   const m = copy.memberOnboarding;
   const s = value.membershipSummary;
   const app = value.admissionShare;
-  const inr = (amount: string) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(amount));
+  const { amount: inr } = useWorkspaceFormats();
   const sharesLink = `${NIDHI_CUSTOMER_SHARES_PATH}?branch=${encodeURIComponent(branch)}&lang=${encodeURIComponent(language)}`;
   const approvalsLink = `${NIDHI_CUSTOMER_APPROVALS_PATH}?branch=${encodeURIComponent(branch)}&lang=${encodeURIComponent(language)}`;
 
@@ -784,7 +785,7 @@ export default function OnboardingCase({ value, copy, branch, scope, language, r
     () => Boolean(value.editor && !value.data.personal?.name && !requestedStep),
   );
   const m = copy.memberOnboarding;
-  const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const dates = useWorkspaceFormats().timestamps;
   const found = onboardingSteps.find((step) => step === requestedStep);
   const step = found ?? onboardingSteps.find((id) => id !== 'submit' && !value.completeness[id]) ?? 'submit';
   function navigate(next?: OnboardingStep) {

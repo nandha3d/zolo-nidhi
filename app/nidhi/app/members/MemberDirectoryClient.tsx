@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -87,7 +88,7 @@ export default function MemberDirectoryClient({
 }) {
   const router = useRouter();
   const m = copy.memberOnboarding;
-  const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+  const dates = useWorkspaceFormats().timestamps;
 
   const [exitMember, setExitMember] = useState<MemberModalTarget | null>(null);
   const [nomineeMember, setNomineeMember] = useState<MemberModalTarget | null>(null);

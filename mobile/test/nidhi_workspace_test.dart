@@ -77,6 +77,7 @@ class _DirectoryAdapter implements HttpClientAdapter {
             'kind': 'RD',
             'status': 'active',
             'postedPrincipal': '160.00',
+            'maturityDisplay': '04/12/2027',
             'maturityDate': '2027-12-04',
           },
         ],
@@ -86,6 +87,8 @@ class _DirectoryAdapter implements HttpClientAdapter {
             'dueDate': '2026-12-04',
             'amount': '100.00',
             'remaining': '40.00',
+            'remainingDisplay': 'INR 40.00',
+            'dueDisplay': '04/12/2026',
           },
         ],
       _ => [],
@@ -195,11 +198,12 @@ void main() {
     }
     await tester.tap(find.text('Deposits'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('₹160.00'), findsOneWidget);
+    expect(find.textContaining('₹160.00 · 04/12/2027'), findsOneWidget);
     await tester.tap(find.text('Synthetic recurring member'));
     await tester.pumpAndSettle();
     expect(find.text('Payment Schedule'), findsOneWidget);
-    expect(find.textContaining('₹40.00'), findsOneWidget);
+    expect(find.textContaining('INR 40.00'), findsOneWidget);
+    expect(find.text('04/12/2026'), findsOneWidget);
     expect(adapter.requests, contains('/nidhi/deposits/rd1/schedule'));
     expect(tester.takeException(), isNull);
   });

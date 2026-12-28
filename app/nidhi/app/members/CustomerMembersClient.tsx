@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useWorkflowRequestKey } from '@/components/nidhi/workflow/requestKey';
 
@@ -156,6 +157,7 @@ export default function CustomerMembersClient({
   focusedWorkflow?: 'governance' | 'nominees';
   focusedMemberId?: string;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const router = useRouter();
   const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [activeTab, setActiveTab] = useState<MembersTab>(focusedWorkflow ?? 'directory');
@@ -173,7 +175,7 @@ export default function CustomerMembersClient({
   const [exitType, setExitType] = useState<'VOLUNTARY_EXIT' | 'DECEASED_TRANSMISSION'>('VOLUNTARY_EXIT');
   const [admitDrawerMember, setAdmitDrawerMember] = useState<MemberRow | null>(null);
 
-  const numbers = new Intl.NumberFormat('en-IN');
+  const numbers = useWorkspaceFormats().numbers;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -852,7 +854,7 @@ export default function CustomerMembersClient({
                       </thead>
                       <tbody>
                         {selectedDetail.allotments.map((a) => (
-                          <tr key={a.id}><td>{a.certificateNo}</td><td>{numbers.format(a.shareCount)}</td><td className="nidhi-num">{a.paidAmount}</td></tr>
+                          <tr key={a.id}><td>{a.certificateNo}</td><td>{numbers.format(a.shareCount)}</td><td className="nidhi-num">{displayFormat.value(a.paidAmount)}</td></tr>
                         ))}
                       </tbody>
                     </table>
@@ -875,7 +877,7 @@ export default function CustomerMembersClient({
                           <tr key={d.id}>
                             <td>{d.accountNumber} ({d.kind})</td>
                             <td>{d.status}</td>
-                            <td className="nidhi-num">{d.contractedAmount}</td>
+                            <td className="nidhi-num">{displayFormat.value(d.contractedAmount)}</td>
                             <td className="nidhi-num">{d.postedPrincipal ?? '-'}</td>
                             <td className="nidhi-num">{d.accruedInterest ?? '-'}</td>
                           </tr>
@@ -892,7 +894,7 @@ export default function CustomerMembersClient({
                       </thead>
                       <tbody>
                         {selectedDetail.loans.map((l) => (
-                          <tr key={l.id}><td>{l.loanCode}</td><td>{l.status}</td><td className="nidhi-num">{l.outstandingPrincipal}</td></tr>
+                          <tr key={l.id}><td>{l.loanCode}</td><td>{l.status}</td><td className="nidhi-num">{displayFormat.value(l.outstandingPrincipal)}</td></tr>
                         ))}
                       </tbody>
                     </table>

@@ -1,3 +1,4 @@
+import { workspaceFormats, displayTheme, type DisplayPreferences } from '../lib/nidhi/workspaceDisplay';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -61,4 +62,23 @@ test('Indian currency, number, date, period & words formatting', async (t) => {
     assert.equal(amountInIndianWords('-500.25'), 'Minus Rupees Five Hundred and Paise Twenty Five Only');
     assert.equal(amountInIndianWords(null), '');
   });
+});
+
+test('company display changes keep date-only values stable and preserve decimal precision', () => {
+  const theme = displayTheme('default');
+  const preferences: DisplayPreferences = {
+    language: 'ta', theme: 'default', primary: theme.primary, accent: theme.accent, brand: '',
+    zone: 'America/New_York', clock: '24', date: 'iso', currency: 'code', grouping: 'international',
+  };
+  const view = workspaceFormats(preferences.language, preferences);
+  assert.equal(view.calendarValue('2026-03-08'), '2026-03-08');
+  assert.match(view.eventTime('2026-03-08T06:59:00Z')!, /01:59/);
+  assert.match(view.eventTime('2026-03-08T07:00:00Z')!, /03:00/);
+  assert.match(view.eventTime('2026-03-08T00:01:00Z')!, /2026-03-07/);
+  assert.equal(view.amount('9007199254740993.01').replace(/\s/g, ' '), 'INR 9,007,199,254,740,993.01');
+  assert.equal(view.amount(null), '—');
+  const other = workspaceFormats('en');
+  assert.equal(other.amount('1234567.89'), '₹12,34,567.89');
+  assert.equal(other.value('1234567.89'), '1234567.89');
+  assert.equal(other.eventTime('2026-03-08T00:01:00Z'), '2026-03-08T00:01:00Z');
 });

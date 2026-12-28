@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState, type FormEvent } from 'react';
 import { ActionButton, DataTable, ModalDialog, PanelCard } from '@/components/nidhi/ui';
@@ -74,12 +75,13 @@ export function LoanEconomicProposal({ copy, activeBranchId, busy, run, close, l
 
 export function LoanEconomicApprovals({ copy, activeBranchId, busy, run, approvals, allowApproval, businessDate }:
   Common & { approvals: Approval[]; allowApproval: boolean; businessDate: string }) {
+  const displayFormat = useWorkspaceFormats();
   const [selected, setSelected] = useState<Approval | null>(null);
   if (!approvals.length) return null;
   return <PanelCard variant="elevated" size="md" icon="receipt_long" title={copy.uiReviewEconomicRestructure}>
     <DataTable copy={copy} rowKey={row => row.approvalId} rows={approvals} columns={[
       { key: 'loan', label: copy.loanCode, render: row => row.loanCode },
-      { key: 'date', label: copy.opsValueDate, render: row => row.request.businessDate },
+      { key: 'date', label: copy.opsValueDate, render: row => displayFormat.calendarValue(row.request.businessDate) },
       { key: 'review', label: copy.customerActionsLabel, render: row =>
         <ActionButton size="sm" variant="secondary" onClick={() => setSelected(row)}>{copy.uiReviewEconomicRestructure}</ActionButton> },
     ]} />
@@ -88,9 +90,9 @@ export function LoanEconomicApprovals({ copy, activeBranchId, busy, run, approva
         <dl className="workspace-kv-list">
           <div><dt>{copy.loanCode}</dt><dd>{selected.loanCode}</dd></div>
           <div><dt>{copy.annualRatePct}</dt><dd>{selected.currentRate}% · {selected.newRate}%</dd></div>
-          <div><dt>{copy.outstandingPrincipal}</dt><dd>{selected.principal}</dd></div>
+          <div><dt>{copy.outstandingPrincipal}</dt><dd>{displayFormat.value(selected.principal)}</dd></div>
           <div><dt>{copy.uiCarriedLoanInterest}</dt><dd>{selected.carriedInterest}</dd></div>
-          <div><dt>{copy.quoteTotalPayable}</dt><dd>{selected.projectedAmount}</dd></div>
+          <div><dt>{copy.quoteTotalPayable}</dt><dd>{displayFormat.value(selected.projectedAmount)}</dd></div>
           <div><dt>{copy.dep.maturityDateLabel}</dt><dd>{selected.maturity}</dd></div>
           <div><dt>{copy.notesLabel}</dt><dd>{selected.request.reason}</dd></div>
         </dl>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -23,7 +24,6 @@ import DepositSetupWorkspace from './DepositSetupWorkspace';
 import OpenDepositWizard from './OpenDepositWizard';
 import SavingsWorkspacePanel from './SavingsWorkspacePanel';
 import {
-  formatDepositInr,
   normalizeDepositTab,
   normalizeSetupSubTab,
   type DepositCopy,
@@ -69,6 +69,8 @@ export default function CustomerDepositsClient({
   initialRevisionId?: string;
   initialWorkflowRequestId?: string;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: formatDepositInr } = useWorkspaceFormats();
   const d = copy.dep;
   const router = useRouter();
   const hydrated = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -195,16 +197,16 @@ export default function CustomerDepositsClient({
       label: d.amountLabel,
       align: 'right',
       sortValue: (r) => Number(r.contractedAmount),
-      render: (r) => formatDepositInr(language, r.contractedAmount),
+      render: (r) => formatDepositInr(r.contractedAmount),
     },
     {
       key: 'postedPrincipal',
       label: copy.customerPostedPrincipalLabel,
       align: 'right',
       sortValue: (r) => Number(r.postedPrincipal),
-      render: (r) => formatDepositInr(language, r.postedPrincipal),
+      render: (r) => formatDepositInr(r.postedPrincipal),
     },
-    { key: 'maturityDate', label: d.maturityDateLabel, render: (r) => r.maturityDate },
+    { key: 'maturityDate', label: d.maturityDateLabel, render: (r) => displayFormat.calendarValue(r.maturityDate) },
     {
       key: 'status',
       label: copy.statusLabel,

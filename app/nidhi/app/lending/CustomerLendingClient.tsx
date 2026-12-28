@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -353,7 +354,8 @@ export default function CustomerLendingClient({
     data.loans.find((l) => l.v2ReadyForRelease)?.loanId ?? '',
   );
 
-  const numbers = new Intl.NumberFormat('en-IN');
+  const displayFormat = useWorkspaceFormats();
+  const numbers = displayFormat.numbers;
 
   const filteredLoans = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -978,7 +980,7 @@ export default function CustomerLendingClient({
                   onChange={(e) => setCheckerFundLoanId(e.target.value)}
                 >
                   {pendingLoans.map((l) => (
-                    <option key={l.id} value={l.loanId}>{l.loanCode} &middot; {l.memberName} &middot; {l.principal}</option>
+                    <option key={l.id} value={l.loanId}>{l.loanCode} &middot; {l.memberName} &middot; {displayFormat.value(l.principal)}</option>
                   ))}
                 </select>
               </label>
@@ -1017,7 +1019,7 @@ export default function CustomerLendingClient({
                 >
                   <option value="" disabled>{copy.customerBankLineLabel}</option>
                   {debitBankLines.map((l) => (
-                    <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({l.amount})</option>
+                    <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({displayFormat.value(l.amount)})</option>
                   ))}
                 </select>
               </label>
@@ -1038,7 +1040,7 @@ export default function CustomerLendingClient({
                 <select name="dLoanId" className="form-control" value={dLoanId} onChange={(e) => setDLoanId(e.target.value)}>
                   <option value="">{copy.customerNone}</option>
                   {pendingLoans.map((l) => (
-                    <option key={l.id} value={l.loanId}>{l.loanCode} &middot; {l.principal}</option>
+                    <option key={l.id} value={l.loanId}>{l.loanCode} &middot; {displayFormat.value(l.principal)}</option>
                   ))}
                 </select>
               </label>
@@ -1057,7 +1059,7 @@ export default function CustomerLendingClient({
                 >
                   <option value="">{copy.customerNone}</option>
                   {debitBankLines.map((l) => (
-                    <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({l.amount})</option>
+                    <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({displayFormat.value(l.amount)})</option>
                   ))}
                 </select>
               </label>
@@ -1125,7 +1127,7 @@ export default function CustomerLendingClient({
               {pendingReschedules.map((item) => (
                 <tr key={item.approvalId}>
                   <td>{item.loanId}</td>
-                  <td>{item.firstDueDate}</td>
+                  <td>{displayFormat.calendarValue(item.firstDueDate)}</td>
                   <td>{item.shiftDays}</td>
                   <td>{item.reason}</td>
                   <td>
@@ -1217,7 +1219,7 @@ export default function CustomerLendingClient({
                       )}
                     </td>
                     <td>{l.collateralClass} ({l.collateralReleaseStatus})</td>
-                    <td>{l.outstandingPrincipal}</td>
+                    <td>{displayFormat.value(l.outstandingPrincipal)}</td>
                     <td>{l.interestRate}% ({l.tenure}m)</td>
                     <td>{l.npaBucket}</td>
                     <td><span className={`badge ${l.status === 'active' ? 'badge-approved' : 'badge-pending'}`}>{l.status}</span></td>
@@ -1382,7 +1384,7 @@ export default function CustomerLendingClient({
                   <tr key={rev.id}>
                     <td>v{rev.version}</td>
                     <td>{rev.shiftDays}</td>
-                    <td>{rev.outstandingPrincipal}</td>
+                    <td>{displayFormat.value(rev.outstandingPrincipal)}</td>
                     <td>{rev.reason}</td>
                   </tr>
                 ))}

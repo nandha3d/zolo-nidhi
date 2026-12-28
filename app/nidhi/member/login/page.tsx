@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getDictionary } from '@/lib/i18n';
+import { loadNidhiBrand, NidhiBrand } from '@/components/nidhi/NidhiBrand';
 import { isNidhiCustomerWorkspaceEnabled } from '@/lib/features';
 import { getNidhiCustomerProfile } from '@/lib/nidhi/edition';
 import MemberLoginForm from './MemberLoginForm';
@@ -11,9 +11,10 @@ export default async function NidhiMemberLoginPage() {
   const profile = getNidhiCustomerProfile();
   if (!profile || !await isNidhiCustomerWorkspaceEnabled(profile.tenantId)) redirect('/nidhi/login');
 
-  const dict = await getDictionary(profile.tenantId);
+  const { dict, display } = await loadNidhiBrand(profile.tenantId);
 
   return (
+    <NidhiBrand display={display}>
     <main className={styles.login} data-demo="true">
       <div className="nidhi-customer-main">
         <section className="card workspace-panel">
@@ -25,5 +26,6 @@ export default async function NidhiMemberLoginPage() {
         </section>
       </div>
     </main>
+    </NidhiBrand>
   );
 }

@@ -5,6 +5,7 @@ import { formRequestKey } from '@/components/nidhi/workflow/requestKey';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { InlineNotice, MetricStrip, PageHeader, type MetricItem } from '@/components/nidhi/ui';
+import { workspaceFormats, type DisplayPreferences } from '@/lib/nidhi/workspaceDisplay';
 import type { en } from '@/i18n/en';
 import { NIDHI_MEMBER_PORTAL_API_PATH, NIDHI_MEMBER_PORTAL_LOGIN_PATH } from '@/lib/nidhi/edition';
 
@@ -65,14 +66,17 @@ export default function MemberPortalClient({
   readOnly,
   paymentsAllowed,
   statementsAllowed,
+  preferences,
 }: {
   copy: typeof en.nidhi;
   data: PortalOverview;
   readOnly: boolean;
   paymentsAllowed: boolean;
   statementsAllowed: boolean;
+  preferences?: DisplayPreferences;
 }) {
   const router = useRouter();
+  const displayAmount = preferences ? workspaceFormats(preferences.language, preferences).amount : (amount: string) => amount;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; message: string } | null>(null);
   const [paymentRef, setPaymentRef] = useState<string | null>(null);
@@ -251,7 +255,7 @@ export default function MemberPortalClient({
                   <tr key={d.id}>
                     <td data-label={accountLabel}><code>{d.accountNumber}</code></td>
                     <td data-label={typeLabel}>{d.kind}</td>
-                    <td data-label={amountLabel}>{d.contractedAmount}</td>
+                    <td data-label={amountLabel}>{displayAmount(d.contractedAmount)}</td>
                     <td data-label={statusLabel}>{d.status}</td>
                     {statementsAllowed && statementLink('deposit', d.id, d.accountNumber)}
                   </tr>
@@ -260,7 +264,7 @@ export default function MemberPortalClient({
                   <tr key={s.accountNumber}>
                     <td data-label={accountLabel}><code>{s.accountNumber}</code></td>
                     <td data-label={typeLabel}>{copy.memberSavingsLabel}</td>
-                    <td data-label={amountLabel}>{s.availableBalance}</td>
+                    <td data-label={amountLabel}>{displayAmount(s.availableBalance)}</td>
                     <td data-label={statusLabel}>{s.status}</td>
                     {statementsAllowed && statementLink('savings', s.accountNumber, s.accountNumber)}
                   </tr>
@@ -269,7 +273,7 @@ export default function MemberPortalClient({
                   <tr key={l.id}>
                     <td data-label={accountLabel}><code>{l.loanCode}</code></td>
                     <td data-label={typeLabel}>{copy.securedLoansWorkbench}</td>
-                    <td data-label={amountLabel}>{l.outstanding}</td>
+                    <td data-label={amountLabel}>{displayAmount(l.outstanding)}</td>
                     <td data-label={statusLabel}>{l.status}</td>
                     {statementsAllowed && statementLink('loan', l.id, l.loanCode)}
                   </tr>
@@ -333,8 +337,8 @@ export default function MemberPortalClient({
             size="sm"
             items={[
               { id: 'shareCount', label: copy.customerShareCountLabel, value: String(myShares.shareCount), icon: 'pie_chart' },
-              { id: 'nominal', label: copy.customerShareNominalValue, value: myShares.nominalValue ?? '—', icon: 'currency_rupee' },
-              { id: 'paidUp', label: copy.memberAccountAmountLabel, value: myShares.paidUpNominal ?? '—', icon: 'account_balance' },
+              { id: 'nominal', label: copy.customerShareNominalValue, value: myShares.nominalValue ? displayAmount(myShares.nominalValue) : '—', icon: 'currency_rupee' },
+              { id: 'paidUp', label: copy.memberAccountAmountLabel, value: myShares.paidUpNominal ? displayAmount(myShares.paidUpNominal) : '—', icon: 'account_balance' },
             ]}
             ariaLabel={copy.caMemberMySharesTitle}
           />
@@ -396,7 +400,7 @@ export default function MemberPortalClient({
             <ul className="workspace-stack">
               {data.payments.map((payment) => (
                 <li key={payment.paymentRef}>
-                  {payment.targetRef} · {payment.amount} · {payment.receiptRef ?? payment.paymentRef} · {
+                  {payment.targetRef} · {displayAmount(payment.amount)} · {payment.receiptRef ?? payment.paymentRef} · {
                     payment.status === 'SETTLED_SANDBOX'
                       ? (payment.generation === 'LOAN_V2' ? copy.mpV2FinalReceipt : copy.memberPaymentSettled)
                       : payment.status === 'REVERSED'

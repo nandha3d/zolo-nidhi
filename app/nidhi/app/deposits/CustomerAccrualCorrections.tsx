@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { formRequestKey } from '@/components/nidhi/workflow/requestKey';
 
@@ -25,6 +26,7 @@ export default function CustomerAccrualCorrections({
   busy: boolean;
   send: (payload: Record<string, unknown>, options?: { onData: (value: unknown) => void }) => Promise<void>;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [accountId, setAccountId] = useState('');
   const [correctionType, setCorrectionType] = useState<NidhiAccrualCorrectionInput['correctionType']>('BACKDATED_CONTRIBUTION');
   const [proposal, setProposal] = useState<{ input: NidhiAccrualCorrectionInput; quote: NidhiAccrualCorrectionQuote } | null>(null);
@@ -90,7 +92,7 @@ export default function CustomerAccrualCorrections({
                 <select name="contributionId" className="form-control" defaultValue="" required>
                   <option value="">{copy.customerNone}</option>
                   {contributions.filter((item) => item.accountId === accountId).map((item) => (
-                    <option key={item.id} value={item.id}>{item.valueDate} · {item.amount}</option>
+                    <option key={item.id} value={item.id}>{displayFormat.calendarValue(item.valueDate)} · {displayFormat.value(item.amount)}</option>
                   ))}
                 </select>
               </label>
@@ -135,7 +137,7 @@ export default function CustomerAccrualCorrections({
       {reviewer === 'checker' && (ready.length === 0 ? <p className="workspace-muted">{copy.customerNoPolicyDecisions}</p> :
         ready.map(({ plan, byPhase }) => (
           <div className="workspace-row-actions" key={plan.quoteHash}>
-            <span>{accounts.find((account) => account.id === plan.input.accountId)?.accountNumber} · {plan.input.valueDate} · {plan.input.reason}</span>
+            <span>{accounts.find((account) => account.id === plan.input.accountId)?.accountNumber} · {displayFormat.calendarValue(plan.input.valueDate)} · {plan.input.reason}</span>
             <button type="button" className="btn btn-primary" disabled={busy}
               onClick={() => void send({
                 command: 'executeAccrualCorrection', input: plan.input, expectedQuoteHash: plan.quoteHash,

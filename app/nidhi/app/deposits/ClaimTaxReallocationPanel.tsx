@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState } from 'react';
 import { ActionButton, DataTable, ModalDialog, PanelCard, StatusBadge } from '@/components/nidhi/ui';
@@ -18,6 +19,7 @@ export default function ClaimTaxReallocationPanel({ copy, role, activeBranchId, 
   runCommand: DepositCommandRunner;
   members: DepositsWorkspaceData['approvedMembers'];
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [page, setPage] = useState<Page>();
   const [cursor, setCursor] = useState<string>();
   const [credit, setCredit] = useState<BookedCredit>();
@@ -83,7 +85,7 @@ export default function ClaimTaxReallocationPanel({ copy, role, activeBranchId, 
     headerAction={<ActionButton size="sm" variant="secondary" disabled={busy} onClick={() => void load()}>{copy.uiClaimTaxLoad}</ActionButton>}>
     {page && <DataTable copy={copy} rows={page.records} rowKey={row => row.id} emptyTitle={copy.customerNone} columns={[
       { key: 'account', label: copy.dep.depositAccountColLabel, render: row => row.accountNumber },
-      { key: 'date', label: copy.opsValueDate, render: row => row.date },
+      { key: 'date', label: copy.opsValueDate, render: row => displayFormat.calendarValue(row.date) },
       { key: 'gross', label: copy.grossInterest, render: row => row.interest },
       { key: 'tax', label: copy.uiClaimWithholding, render: row => row.withholding },
       { key: 'status', label: copy.statusLabel, render: row => <StatusBadge status={row.reviews[0]?.status ?? 'PENDING'} label={statusLabel(row.reviews[0]?.status)} /> },

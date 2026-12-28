@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -84,6 +85,7 @@ export default function DepositSchemeEditorModal({
   busy: boolean;
   runCommand: DepositCommandRunner;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const d = copy.dep;
   const isEditingDraft = seedVersion !== null && canEditDepositSchemeDraft(seedVersion);
   const [step, setStep] = useState(0);
@@ -723,11 +725,11 @@ export default function DepositSchemeEditorModal({
               <ActionButton type="button" disabled={busy} onClick={() => void previewSlabs()}>{copy.uiInternalSlabs}</ActionButton>
               {samples?.key === sampleKey && <div ref={sampleTable} role="status"><DataTable copy={copy} rows={samples.rows} rowKey={row => row.date}
                 caption={copy.uiInternalSlabs} emptyTitle={copy.uiNoRecordsFound} columns={[
-                  { key: 'date', label: copy.uiPreviewClosureDate, render: row => row.date },
+                  { key: 'date', label: copy.uiPreviewClosureDate, render: row => displayFormat.calendarValue(row.date) },
                   { key: 'end', label: copy.uiUntilExclusive, render: row => row.endExclusive },
                   { key: 'rate', label: copy.uiFinalAnnualRate, render: row => row.annualRate + '%' },
                   { key: 'interest', label: copy.uiPreviewInterest, render: row => row.interest },
-                  { key: 'gross', label: copy.uiPreviewGross, render: row => row.gross },
+                  { key: 'gross', label: copy.uiPreviewGross, render: row => displayFormat.value(row.gross) },
                 ]} /></div>}
             </>}
           </div>
@@ -750,7 +752,7 @@ export default function DepositSchemeEditorModal({
             {closureResult?.quote && <><span>{d.annualRateShort}: {closureResult.quote.proposedAnnualRatePct}%</span><span>{copy.uiPreviewInterest}: {closureResult.quote.proposedGrossInterest}</span><span>{copy.uiPreviewGross}: {closureResult.quote.hypotheticalGrossBeforeRecoveryTaxAndFees}</span></>}
             {statutoryClosure?.status === 'MATCH' && statutoryClosure.annualRatePct && statutoryClosure.grossInterest && <>
               <span>{copy.uiClosureStatutoryRate} {statutoryClosure.annualRatePct}%</span>
-              <span>{copy.uiClosureStatutoryGross} {statutoryClosure.grossInterest}</span>
+              <span>{copy.uiClosureStatutoryGross} {displayFormat.value(statutoryClosure.grossInterest)}</span>
             </>}
             {previewClosureDate && closureResult && statutoryClosure?.status !== 'MATCH' &&
               <InlineNotice tone="warning" message={statutoryClosure?.status === 'LOCKED'

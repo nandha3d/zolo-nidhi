@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -173,7 +174,6 @@ function friendlyNomineeError(code: string, copy: Labels): string {
 export default function NomineeWorkspaceClient({
   initialData,
   copy,
-  language,
   branch,
   scope,
   access,
@@ -226,7 +226,7 @@ export default function NomineeWorkspaceClient({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const dates = useMemo(() => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }), [language]);
+  const dates = useWorkspaceFormats().timestamps;
   const totalAllocation = useMemo(
     () => rows.reduce((sum, r) => sum + (Number.parseFloat(r.sharePct) || 0), 0),
     [rows],

@@ -13,6 +13,7 @@ import {
   NIDHI_CUSTOMER_PROFILE_PATH,
   NIDHI_CUSTOMER_SANDBOX_PATH,
   NIDHI_CUSTOMER_SHARES_PATH,
+  NIDHI_CUSTOMER_SETTINGS_PATH,
   NIDHI_CUSTOMER_STAFF_PATH,
   NIDHI_CUSTOMER_TELLER_PATH,
 } from './edition';
@@ -38,6 +39,7 @@ export type NidhiNavigationRoleContext = {
   reviewer: 'maker' | 'checker' | null;
   teller: boolean;
   isReadOnlyViewer: boolean;
+  settingsEnabled?: boolean;
 };
 
 function withPhase(base: string, phase: string, scopeQuery: string): string {
@@ -120,6 +122,9 @@ export function getNidhiCustomerNavigation(
   }
   if (capabilities.adminStaff) {
     managementItems.push({ href: NIDHI_CUSTOMER_STAFF_PATH + scopeQuery, label: dict.nidhi.customerNavStaff, icon: 'badge' });
+  }
+  if (roleContext?.settingsEnabled && capabilities.adminCompany && roleContext.role === 'superadmin') {
+    managementItems.push({ href: NIDHI_CUSTOMER_SETTINGS_PATH + scopeQuery, label: dict.sidebar.settings, icon: 'settings' });
   }
   if (managementItems.length > 0) {
     sections.push({ label: dict.sidebar.sections.management, items: managementItems });

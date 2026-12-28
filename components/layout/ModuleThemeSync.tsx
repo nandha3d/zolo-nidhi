@@ -1,6 +1,24 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
+
+export function ModuleThemeRoot({ theme, children, className, language }: {
+  theme: ModuleThemeSyncProps;
+  children: ReactNode;
+  className?: string;
+  language?: string;
+}) {
+  const variables = {
+    '--primary': theme.primary,
+    '--primary-dark': theme.primaryDark,
+    '--primary-light': theme.primaryLight,
+    '--accent': theme.accent,
+    '--primary-border': `color-mix(in srgb, ${theme.primary} 28%, var(--surface))`,
+    '--primary-tint': `color-mix(in srgb, ${theme.primary} 12%, var(--surface))`,
+    '--primary-glow': `color-mix(in srgb, ${theme.primary} 28%, transparent)`,
+  } as CSSProperties;
+  return <div lang={language} className={className} style={variables}>{children}</div>;
+}
 
 type ModuleThemeSyncProps = {
   primary: string;

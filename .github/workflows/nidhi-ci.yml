@@ -111,3 +111,44 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+
+  hostinger:
+    name: Deploy merged main to Hostinger
+    needs: nidhi-verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.nidhi-verify.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: nidhi-hostinger
+      cancel-in-progress: false
+    timeout-minutes: 55
+    steps:
+      - id: release
+        name: Confirm current main is a merged pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha) == "$GITHUB_SHA" ]] || exit 0
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" > "$RUNNER_TEMP/pr.json"
+          if jq -e --arg sha "$GITHUB_SHA" 'any(.[]; .merged_at and .base.ref == "main" and .merge_commit_sha == $sha)' "$RUNNER_TEMP/pr.json"; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Release exact commit and check HTTPS
+        if: steps.release.outputs.eligible == 'true'
+        env:
+          HOST: ${{ secrets.NIDHI_VPS_HOST }}
+          HOST_KEY: ${{ secrets.NIDHI_VPS_KNOWN_HOSTS }}
+          KEY: ${{ secrets.NIDHI_VPS_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/nidhi_key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$KEY" > "$key"
+          printf '%s\n' "$HOST_KEY" > "$RUNNER_TEMP/nidhi_hosts"
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/nidhi_hosts" -o ServerAliveInterval=30 \
+            -i "$key" "root@$HOST" "$GITHUB_SHA"

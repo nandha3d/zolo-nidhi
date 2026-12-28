@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActionButton,
@@ -13,7 +14,6 @@ import {
 } from '@/components/nidhi/ui';
 import { NIDHI_CUSTOMER_PHASE3_API_PATH } from '@/lib/nidhi/edition';
 import {
-  formatDepositInr,
   type DepositCommandRunner,
   type DepositCopy,
   type DepositsWorkspaceData,
@@ -72,6 +72,8 @@ export default function OpenDepositWizard({
   onCancel: () => void;
   headerActions?: ReactNode;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: formatDepositInr } = useWorkspaceFormats();
   const d = copy.dep;
   const activeProducts = useMemo(
     () =>
@@ -498,7 +500,7 @@ export default function OpenDepositWizard({
                     <div className="dep-kv-row"><span>{d.schemeCodeLabel}</span><strong>{selectedProduct.productCode}:{selectedProduct.versionCode}</strong></div>
                     <div className="dep-kv-row"><span>{d.payoutFrequencyLabel}</span><strong>{selectedProduct.payoutFrequency}</strong></div>
                     <div className="dep-kv-row"><span>{d.allowedTenuresLabel}</span><strong>{selectedProduct.allowedTenures?.join(', ') || `${selectedProduct.minimumMonths}–${selectedProduct.maximumMonths}`}</strong></div>
-                    <div className="dep-kv-row"><span>{d.amountLabel}</span><strong>{formatDepositInr(language, selectedProduct.minimumAmount)} – {formatDepositInr(language, selectedProduct.maximumAmount)}</strong></div>
+                    <div className="dep-kv-row"><span>{d.amountLabel}</span><strong>{formatDepositInr(selectedProduct.minimumAmount)} – {formatDepositInr(selectedProduct.maximumAmount)}</strong></div>
                   </div>
                 )}
               </div>
@@ -728,14 +730,14 @@ export default function OpenDepositWizard({
               <div className="dep-kv-rows">
                 <div className="dep-kv-row"><span>{d.selectSchemeLabel}</span><strong>{quoteData.name} ({quoteData.productCode}:{quoteData.versionCode})</strong></div>
                 <div className="dep-kv-row"><span>{d.annualRateShort}</span><strong>{quoteData.quote.annualRate}%</strong></div>
-                <div className="dep-kv-row"><span>{copy.customerPostedPrincipalLabel}</span><strong>{formatDepositInr(language, quoteData.quote.plannedPrincipal)}</strong></div>
-                <div className="dep-kv-row"><span>{copy.quoteInterestDue}</span><strong>{formatDepositInr(language, quoteData.quote.grossInterest)}</strong></div>
-                <div className="dep-kv-row"><span>{d.maturityPayoutLabel}</span><strong>{quoteData.grossMaturityPayout === null ? '—' : formatDepositInr(language, quoteData.grossMaturityPayout)}</strong></div>
-                <div className="dep-kv-row"><span>{d.maturityDateLabel}</span><strong>{quoteData.quote.maturityDate}</strong></div>
+                <div className="dep-kv-row"><span>{copy.customerPostedPrincipalLabel}</span><strong>{formatDepositInr(quoteData.quote.plannedPrincipal)}</strong></div>
+                <div className="dep-kv-row"><span>{copy.quoteInterestDue}</span><strong>{formatDepositInr(quoteData.quote.grossInterest)}</strong></div>
+                <div className="dep-kv-row"><span>{d.maturityPayoutLabel}</span><strong>{quoteData.grossMaturityPayout === null ? '—' : formatDepositInr(quoteData.grossMaturityPayout)}</strong></div>
+                <div className="dep-kv-row"><span>{d.maturityDateLabel}</span><strong>{displayFormat.calendarValue(quoteData.quote.maturityDate)}</strong></div>
                 {quoteData.quote.periodicInterest && (
-                  <div className="dep-kv-row"><span>{d.payoutFrequencyLabel} ({quoteData.payoutFrequency})</span><strong>{formatDepositInr(language, quoteData.quote.periodicInterest)}</strong></div>
+                  <div className="dep-kv-row"><span>{d.payoutFrequencyLabel} ({quoteData.payoutFrequency})</span><strong>{formatDepositInr(quoteData.quote.periodicInterest)}</strong></div>
                 )}
-                <div className="dep-kv-row"><span>{d.quoteValidUntilLabel}</span><strong>{quoteData.expiresAt}</strong></div>
+                <div className="dep-kv-row"><span>{d.quoteValidUntilLabel}</span><strong>{displayFormat.eventTime(quoteData.expiresAt)}</strong></div>
                 <div className="dep-kv-row"><span>{copy.approvalHash}</span><code>{quoteData.quoteHash.slice(0, 16)}...</code></div>
               </div>
             ) : (

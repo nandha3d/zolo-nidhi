@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState, type FormEvent } from 'react';
 import { ActionButton, DataTable } from '@/components/nidhi/ui';
@@ -15,6 +16,7 @@ export default function CustomerCalcTracePanel({
   busy: boolean;
   send: (payload: Record<string, unknown>, message?: string, preview?: (value: unknown) => void) => Promise<void>;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const [traceKind, setTraceKind] = useState<'LOAN_REDUCING_BALANCE' | 'DEPOSIT' | 'WITHHOLDING_TDS'>('LOAN_REDUCING_BALANCE');
   const [traceResult, setTraceResult] = useState<Record<string, unknown> | null>(null);
 
@@ -203,13 +205,13 @@ export default function CustomerCalcTracePanel({
             <div><dt>{copy.customerTraceKindLabel}</dt><dd>{traceKindLabel(String(traceResult.kind ?? '-'))}</dd></div>
             <div><dt>{copy.customerTraceHashLabel}</dt><dd><code className="nidhi-hash-block">{String(traceResult.traceHash ?? '-')}</code></dd></div>
             {typeof traceResult.totalPayable === 'string' && (
-              <div><dt>{copy.quoteTotalPayable}</dt><dd>{traceResult.totalPayable}</dd></div>
+              <div><dt>{copy.quoteTotalPayable}</dt><dd>{displayFormat.value(traceResult.totalPayable)}</dd></div>
             )}
             {typeof traceResult.grossInterest === 'string' && (
-              <div><dt>{copy.quoteInterestDue}</dt><dd>{traceResult.grossInterest}</dd></div>
+              <div><dt>{copy.quoteInterestDue}</dt><dd>{displayFormat.value(traceResult.grossInterest)}</dd></div>
             )}
             {typeof traceResult.netAmount === 'string' && (
-              <div><dt>{copy.netPayable}</dt><dd>{traceResult.netAmount}</dd></div>
+              <div><dt>{copy.netPayable}</dt><dd>{displayFormat.value(traceResult.netAmount)}</dd></div>
             )}
           </dl>
           {steps.length > 0 && (

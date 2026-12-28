@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { fail, ok, parseCursorPaging } from '@/lib/api/v1-envelope';
 import { requireMobileContext } from '@/lib/api/v1-auth';
+import { mobileDisplay } from '@/lib/nidhi/workspaceSettings';
 import { getNidhiEdition } from '@/lib/nidhi/edition';
 import { listNidhiDepositAccounts } from '@/lib/nidhi/deposits/register';
 
@@ -16,7 +17,11 @@ export async function GET(request: NextRequest) {
   }
   try {
     const result = await listNidhiDepositAccounts({ ...auth.context, branchId: auth.context.branchId }, { query, cursor, limit });
-    return ok(result.rows, { limit, nextCursor: result.nextCursor });
+    const display = await mobileDisplay(auth.context.tenantId);
+    const rows = display ? result.rows.map(row => ({
+      ...row, principalDisplay: display.amount(row.postedPrincipal), maturityDisplay: display.calendarValue(row.maturityDate),
+    })) : result.rows;
+    return ok(rows, { limit, nextCursor: result.nextCursor });
   } catch (error) {
     if (error instanceof Error && error.message === 'NIDHI_POLICY_AUTHORITY_DENIED') return fail(error.message, 403);
     return fail('NIDHI_DEPOSIT_READ_FAILED', 500);

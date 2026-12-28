@@ -87,6 +87,12 @@ export async function isNidhiLoanV2ExternalAdapterEnabled(tenantId: string): Pro
   return (await getSetting(tenantId, NIDHI_LOAN_V2_EXTERNAL_ADAPTER_FLAG, '0')) === '1';
 }
 
+export const NIDHI_SETTINGS_FLAG = 'nidhi_workspace_settings_enabled';
+
+export async function isNidhiSettingsEnabled(tenantId: string) {
+  return (await getSetting(tenantId, NIDHI_SETTINGS_FLAG, '0')) === '1';
+}
+
 export async function isNidhiCustomerWorkspaceEnabled(tenantId: string): Promise<boolean> {
   return (await getSetting(tenantId, NIDHI_CUSTOMER_WORKSPACE_FLAG, '0')) === '1';
 }

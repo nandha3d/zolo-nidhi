@@ -1,11 +1,11 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { useState, useSyncExternalStore } from 'react';
 import { ActionButton, ModalDialog, PanelCard, StatusBadge } from '@/components/nidhi/ui';
 import { formatMaturityInstruction } from './DepositSchemeEditorModal';
 import { DepositDeathClaims, DepositSettlementModal } from './DepositDeathClaims';
 import {
-  formatDepositInr,
   type DepositCommandRunner,
   type DepositCopy,
   type DepositsWorkspaceData,
@@ -25,7 +25,6 @@ function formatSettlementType(copy: DepositCopy, value: string): string {
 
 export default function DepositMaturityClosurePanel({
   copy,
-  language,
   activeBranchId,
   businessDate,
   reviewerRole,
@@ -44,6 +43,8 @@ export default function DepositMaturityClosurePanel({
   busy: boolean;
   runCommand: DepositCommandRunner;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: formatDepositInr } = useWorkspaceFormats();
   const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const d = copy.dep;
   const activeOrMaturedAccounts = data.accounts.filter((a) => a.status === 'active' || a.status === 'matured_unpaid');
@@ -105,7 +106,7 @@ export default function DepositMaturityClosurePanel({
                 onChange={(e) => setSelectedDebitLineId(e.target.value)}
               >
                 {debitLines.map((l) => (
-                  <option key={l.id} value={l.id}>{l.reference} · {l.amount}</option>
+                  <option key={l.id} value={l.id}>{l.reference} · {displayFormat.value(l.amount)}</option>
                 ))}
               </select>
             )}
@@ -127,7 +128,7 @@ export default function DepositMaturityClosurePanel({
         {lastQuoted && (
           <div className="dep-callout">
             <span>{copy.opsQuote} #{String(lastQuoted.id ?? '')} · {lastQuoted.status === 'REVIEW_REQUIRED'
-              ? copy.wp28StageInReview : `${copy.netPayable} · ${formatDepositInr(language, String(lastQuoted.netPayable ?? '0.00'))}`}</span>
+              ? copy.wp28StageInReview : `${copy.netPayable} · ${formatDepositInr(String(lastQuoted.netPayable ?? '0.00'))}`}</span>
           </div>
         )}
 
@@ -153,9 +154,9 @@ export default function DepositMaturityClosurePanel({
                     <td>{s.accountNumber}</td>
                     <td>{formatSettlementType(copy, s.settlementType)}</td>
                     <td>{s.requestedDate}</td>
-                    <td className="nidhi-num">{formatDepositInr(language, s.fundedPrincipal)}</td>
-                    <td className="nidhi-num">{formatDepositInr(language, s.grossEarnedInterest)}</td>
-                    <td className="nidhi-num">{formatDepositInr(language, s.netPayable)}</td>
+                    <td className="nidhi-num">{formatDepositInr(s.fundedPrincipal)}</td>
+                    <td className="nidhi-num">{formatDepositInr(s.grossEarnedInterest)}</td>
+                    <td className="nidhi-num">{formatDepositInr(s.netPayable)}</td>
                     <td><StatusBadge status={s.status === 'PAID' || s.status === 'RENEWED' ? 'APPROVED' : 'PENDING'} label={s.status} /></td>
                     <td>
                       {s.deathClaimId && reviewerRole && (s.status === 'QUOTED' || s.status === 'PAYMENT_PENDING' || s.status === 'UNCLAIMED') && (
@@ -264,7 +265,7 @@ export default function DepositMaturityClosurePanel({
               <select className="form-control" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                 {activeOrMaturedAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.accountNumber} ({a.kind}) — {a.memberName} · {a.maturityDate}
+                    {a.accountNumber} ({a.kind}) — {a.memberName} · {displayFormat.calendarValue(a.maturityDate)}
                   </option>
                 ))}
               </select>
@@ -300,7 +301,7 @@ export default function DepositMaturityClosurePanel({
           </div>
 
           <dl className="nidhi-kpi-grid-4">
-            <div className="nidhi-kpi-tile"><dt>{copy.uiPrincipalLabel}</dt><dd>{selectedAccount ? formatDepositInr(language, selectedAccount.postedPrincipal) : '—'}</dd></div>
+            <div className="nidhi-kpi-tile"><dt>{copy.uiPrincipalLabel}</dt><dd>{selectedAccount ? formatDepositInr(selectedAccount.postedPrincipal) : '—'}</dd></div>
             <div className="nidhi-kpi-tile"><dt>{copy.uiLienStatusLabel}</dt><dd><StatusBadge status={selectedAccount?.encumbered ? 'BLOCKED' : 'APPROVED'} label={selectedAccount?.encumbered ? copy.uiLienActive : copy.uiLienClear} /></dd></div>
             <div className="nidhi-kpi-tile"><dt>{d.maturityDateLabel}</dt><dd>{selectedAccount?.maturityDate ?? '—'}</dd></div>
             <div className="nidhi-kpi-tile"><dt>{d.maturityInstructionLabel}</dt><dd>{selectedAccount ? formatMaturityInstruction(copy, selectedAccount.maturityInstruction ?? '') : '—'}</dd></div>

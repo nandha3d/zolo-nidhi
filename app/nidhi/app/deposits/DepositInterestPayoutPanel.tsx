@@ -1,11 +1,11 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { useState } from 'react';
 import { StatusBadge } from '@/components/nidhi/ui';
 import { NIDHI_CUSTOMER_FINANCE_API_PATH } from '@/lib/nidhi/edition';
 import CustomerAccrualCorrections from './CustomerAccrualCorrections';
 import {
-  formatDepositInr,
   type DepositCommandRunner,
   type DepositCopy,
   type DepositsWorkspaceData,
@@ -30,6 +30,8 @@ export default function DepositInterestPayoutPanel({
   busy: boolean;
   runCommand: DepositCommandRunner;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: formatDepositInr } = useWorkspaceFormats();
   const d = copy.dep;
   const [accrualThrough, setAccrualThrough] = useState(businessDate);
   const [accrualResult, setAccrualResult] = useState<Record<string, unknown> | null>(null);
@@ -113,7 +115,7 @@ export default function DepositInterestPayoutPanel({
             <div className="nidhi-kpi-tile"><dt>{copy.uiCheckedLabel}</dt><dd>{String(accrualResult.totalActiveChecked ?? 0)}</dd></div>
             <div className="nidhi-kpi-tile"><dt>{copy.uiPostedLabel}</dt><dd>{Array.isArray(accrualResult.posted) ? accrualResult.posted.length : 0}</dd></div>
             <div className="nidhi-kpi-tile"><dt>{copy.uiQuotedLabel}</dt><dd>{Array.isArray(accrualResult.quoted) ? accrualResult.quoted.length : 0}</dd></div>
-            <div className="nidhi-kpi-tile"><dt>{copy.uiTotalRowsLabel}</dt><dd>{formatDepositInr(language, String(accrualResult.reconciledTotalAmount ?? '0.00'))}</dd></div>
+            <div className="nidhi-kpi-tile"><dt>{copy.uiTotalRowsLabel}</dt><dd>{formatDepositInr(String(accrualResult.reconciledTotalAmount ?? '0.00'))}</dd></div>
           </dl>
         )}
       </div>
@@ -182,7 +184,7 @@ export default function DepositInterestPayoutPanel({
             <span>{copy.customerBankLineLabel}</span>
             <select className="form-control" value={selectedDebitLineId} onChange={(e) => setSelectedDebitLineId(e.target.value)}>
               {debitLines.map((l) => (
-                <option key={l.id} value={l.id}>{l.reference} · {l.amount} ({l.bankLabel})</option>
+                <option key={l.id} value={l.id}>{l.reference} · {displayFormat.value(l.amount)} ({l.bankLabel})</option>
               ))}
             </select>
           </label>
@@ -206,11 +208,11 @@ export default function DepositInterestPayoutPanel({
               {data.payoutBatches.map((b) => (
                 <tr key={b.id}>
                   <td><code>{b.batchKey}</code></td>
-                  <td>{b.businessDate}</td>
+                  <td>{displayFormat.calendarValue(b.businessDate)}</td>
                   <td className="nidhi-num">{b.itemCount}</td>
-                  <td className="nidhi-num">{formatDepositInr(language, b.totalGross)}</td>
-                  <td className="nidhi-num">{formatDepositInr(language, b.totalTax)}</td>
-                  <td className="nidhi-num">{formatDepositInr(language, b.totalNet)}</td>
+                  <td className="nidhi-num">{formatDepositInr(b.totalGross)}</td>
+                  <td className="nidhi-num">{formatDepositInr(b.totalTax)}</td>
+                  <td className="nidhi-num">{formatDepositInr(b.totalNet)}</td>
                   <td><StatusBadge status={b.status === 'PAID' || b.status === 'APPROVED' ? 'APPROVED' : 'PENDING'} label={b.status} /></td>
                   <td>
                     {reviewerRole === 'checker' && b.status === 'PENDING' && (
@@ -260,7 +262,7 @@ export default function DepositInterestPayoutPanel({
                   <td>{w.policyCode}</td>
                   <td>{w.residencyType}</td>
                   <td className="nidhi-num">{w.ratePct}%</td>
-                  <td className="nidhi-num">{formatDepositInr(language, w.thresholdAmount)}</td>
+                  <td className="nidhi-num">{formatDepositInr(w.thresholdAmount)}</td>
                   <td>{w.appliesFrom} – {w.appliesUntil}</td>
                 </tr>
               ))}

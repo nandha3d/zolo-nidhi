@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -17,7 +18,6 @@ import DepositCertificateTemplate from '@/components/nidhi/DepositCertificateTem
 import { NIDHI_CUSTOMER_DEPOSITS_API_PATH, NIDHI_CUSTOMER_MEMBERS_PATH } from '@/lib/nidhi/edition';
 import type { AccountTimelineRow, DepositAsOfMetrics } from '@/lib/nidhi/timeline';
 import {
-  formatDepositInr,
   type DepositCommandRunner,
   type DepositCopy,
   type DepositsWorkspaceData,
@@ -154,7 +154,6 @@ type AccountDetailPayload = {
 
 export default function DepositAccountWorkspace({
   copy,
-  language,
   activeBranchId,
   activeBranchName,
   businessDate,
@@ -183,6 +182,8 @@ export default function DepositAccountWorkspace({
   onBack: () => void;
   onGoToMaturity: (accountId: string) => void;
 }) {
+  const displayFormat = useWorkspaceFormats();
+  const { amount: formatDepositInr } = useWorkspaceFormats();
   const d = copy.dep;
   const [detail, setDetail] = useState<AccountDetailPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -311,7 +312,7 @@ export default function DepositAccountWorkspace({
             id: 'funded',
             label: '3. Funded',
             icon: 'payments',
-            description: Number(detail.metrics.postedPrincipal) > 0 ? formatDepositInr(language, detail.metrics.postedPrincipal) : 'Pending',
+            description: Number(detail.metrics.postedPrincipal) > 0 ? formatDepositInr(detail.metrics.postedPrincipal) : 'Pending',
             status: Number(detail.metrics.postedPrincipal) > 0 ? 'done' : ['approved', 'funding_pending'].includes(acc.status) ? 'active' : 'pending',
           },
           {
@@ -391,7 +392,7 @@ export default function DepositAccountWorkspace({
                     <select className="form-control" value={effectiveLineId} onChange={(e) => setStagedLineId(e.target.value)}>
                       <option value="">{copy.customerNone}</option>
                       {creditBankLines.map((l) => (
-                        <option key={l.id} value={l.id}>{l.reference} · {l.amount} ({l.bankLabel})</option>
+                        <option key={l.id} value={l.id}>{l.reference} · {displayFormat.value(l.amount)} ({l.bankLabel})</option>
                       ))}
                     </select>
                   </label>
@@ -416,7 +417,7 @@ export default function DepositAccountWorkspace({
       <div className="dep-grid-3">
         <div className="dep-card">
           <span className="dep-eyebrow">{isFd ? copy.customerPostedPrincipalLabel : d.amountLabel}</span>
-          <div className="dep-metric">{formatDepositInr(language, isFd ? detail.metrics.postedPrincipal : acc.contractedAmount)}</div>
+          <div className="dep-metric">{formatDepositInr(isFd ? detail.metrics.postedPrincipal : acc.contractedAmount)}</div>
           <span className="workspace-cell-secondary">
             {d.annualRateShort}: {acc.annualRate}% · {acc.tenureMonths}M
           </span>
@@ -426,7 +427,7 @@ export default function DepositAccountWorkspace({
           <span className="dep-eyebrow">{isFd ? d.accrualBatchTitle : d.rdProgressLabel}</span>
           <div className="dep-metric">
             {isFd
-              ? formatDepositInr(language, detail.metrics.recognizedGrossAccrual)
+              ? formatDepositInr(detail.metrics.recognizedGrossAccrual)
               : `${detail.metrics.paidInstallmentCount} / ${detail.metrics.totalInstallmentCount}`}
           </div>
           {!isFd && (
@@ -435,15 +436,15 @@ export default function DepositAccountWorkspace({
             </div>
           )}
           <span className="workspace-cell-secondary">
-            {copy.customerPostedPrincipalLabel}: {formatDepositInr(language, detail.metrics.postedPrincipal)} / {formatDepositInr(language, detail.metrics.scheduledTotal)}
+            {copy.customerPostedPrincipalLabel}: {formatDepositInr(detail.metrics.postedPrincipal)} / {formatDepositInr(detail.metrics.scheduledTotal)}
           </span>
         </div>
 
         <div className="dep-card">
           <span className="dep-eyebrow">{d.maturityDateLabel}</span>
-          <div className="dep-metric">{acc.maturityDate}</div>
+          <div className="dep-metric">{displayFormat.calendarValue(acc.maturityDate)}</div>
           <span className="workspace-cell-secondary">
-            {copy.quoteInterestDue}: {formatDepositInr(language, detail.metrics.actualProjectedInterest)}
+            {copy.quoteInterestDue}: {formatDepositInr(detail.metrics.actualProjectedInterest)}
           </span>
         </div>
       </div>
@@ -560,10 +561,10 @@ export default function DepositAccountWorkspace({
                 {detail.installments.map((inst) => (
                   <tr key={inst.id}>
                     <td>{inst.sequence}</td>
-                    <td>{inst.dueDate}</td>
-                    <td className="nidhi-num">{formatDepositInr(language, inst.expectedAmount)}</td>
-                    <td className="nidhi-num">{formatDepositInr(language, inst.paidAmount)}</td>
-                    <td className="nidhi-num">{formatDepositInr(language, inst.lateFeeAccrued)}</td>
+                    <td>{displayFormat.calendarValue(inst.dueDate)}</td>
+                    <td className="nidhi-num">{formatDepositInr(inst.expectedAmount)}</td>
+                    <td className="nidhi-num">{formatDepositInr(inst.paidAmount)}</td>
+                    <td className="nidhi-num">{formatDepositInr(inst.lateFeeAccrued)}</td>
                     <td><StatusBadge status={inst.status === 'PAID' ? 'APPROVED' : inst.status === 'OVERDUE' ? 'BLOCKED' : 'PENDING'} label={inst.status} /></td>
                   </tr>
                 ))}
@@ -583,7 +584,7 @@ export default function DepositAccountWorkspace({
                   businessDate,
                 }, d.approvalRecordedBadge)}
               >
-                {d.reverseReceiptBtn} ({formatDepositInr(language, lastActiveContrib.amount)})
+                {d.reverseReceiptBtn} ({formatDepositInr(lastActiveContrib.amount)})
               </button>
             </div>
           )}
@@ -742,10 +743,10 @@ export default function DepositAccountWorkspace({
               size="sm"
               ariaLabel={copy.timelineCompleteTitle}
               items={[
-                { id: 'dep-total', label: copy.timelineDepositedTillDate, value: formatDepositInr(language, detail.asOfMetrics.totalDepositedTillDate), icon: 'savings', tone: 'primary' },
-                { id: 'dep-int', label: copy.timelineInterestTillDate, value: formatDepositInr(language, detail.asOfMetrics.calculatedInterestTillDate), icon: 'percent', tone: 'info' },
-                { id: 'dep-accum', label: copy.timelineAccumulatedTillDate, value: formatDepositInr(language, detail.asOfMetrics.accumulatedTillDate), icon: 'account_balance_wallet', tone: 'success' },
-                { id: 'dep-mat', label: copy.timelineProjectedMaturity, value: formatDepositInr(language, detail.asOfMetrics.projectedMaturityValue), icon: 'event_available', tone: 'warning' },
+                { id: 'dep-total', label: copy.timelineDepositedTillDate, value: formatDepositInr(detail.asOfMetrics.totalDepositedTillDate), icon: 'savings', tone: 'primary' },
+                { id: 'dep-int', label: copy.timelineInterestTillDate, value: formatDepositInr(detail.asOfMetrics.calculatedInterestTillDate), icon: 'percent', tone: 'info' },
+                { id: 'dep-accum', label: copy.timelineAccumulatedTillDate, value: formatDepositInr(detail.asOfMetrics.accumulatedTillDate), icon: 'account_balance_wallet', tone: 'success' },
+                { id: 'dep-mat', label: copy.timelineProjectedMaturity, value: formatDepositInr(detail.asOfMetrics.projectedMaturityValue), icon: 'event_available', tone: 'warning' },
               ] satisfies MetricItem[]}
             />
 
@@ -753,10 +754,10 @@ export default function DepositAccountWorkspace({
               <div className="nidhi-rd-compare-box">
                 <strong>{copy.timelineRdChartComparison}</strong>
                 <div className="nidhi-kpi-grid-4">
-                  <div className="nidhi-kpi-tile"><dt>{copy.timelineRdChartUnit}</dt><dd>{formatDepositInr(language, detail.asOfMetrics.rdComparison.chartUnitQuarterlyRounded)}</dd></div>
-                  <div className="nidhi-kpi-tile"><dt>{copy.timelineRdExactQuarterly}</dt><dd>{formatDepositInr(language, detail.asOfMetrics.rdComparison.exactQuarterlyCompound)}</dd></div>
-                  <div className="nidhi-kpi-tile"><dt>{copy.timelineRdSimpleEqual}</dt><dd>{formatDepositInr(language, detail.asOfMetrics.rdComparison.simpleEqualMonth)}</dd></div>
-                  <div className="nidhi-kpi-tile"><dt>{copy.timelineRdActual365}</dt><dd>{formatDepositInr(language, detail.asOfMetrics.rdComparison.actual365Simple)}</dd></div>
+                  <div className="nidhi-kpi-tile"><dt>{copy.timelineRdChartUnit}</dt><dd>{formatDepositInr(detail.asOfMetrics.rdComparison.chartUnitQuarterlyRounded)}</dd></div>
+                  <div className="nidhi-kpi-tile"><dt>{copy.timelineRdExactQuarterly}</dt><dd>{formatDepositInr(detail.asOfMetrics.rdComparison.exactQuarterlyCompound)}</dd></div>
+                  <div className="nidhi-kpi-tile"><dt>{copy.timelineRdSimpleEqual}</dt><dd>{formatDepositInr(detail.asOfMetrics.rdComparison.simpleEqualMonth)}</dd></div>
+                  <div className="nidhi-kpi-tile"><dt>{copy.timelineRdActual365}</dt><dd>{formatDepositInr(detail.asOfMetrics.rdComparison.actual365Simple)}</dd></div>
                 </div>
                 <p className="workspace-cell-secondary">{detail.asOfMetrics.rdComparison.methodologyNote}</p>
               </div>
@@ -769,7 +770,7 @@ export default function DepositAccountWorkspace({
               caption={copy.timelineCompleteTitle}
               emptyTitle={copy.uiUnavailableLabel}
               columns={[
-                { key: 'date', label: copy.opsValueDate, sortValue: (r) => r.date, render: (r) => r.date },
+                { key: 'date', label: copy.opsValueDate, sortValue: (r) => r.date, render: (r) => displayFormat.calendarValue(r.date) },
                 {
                   key: 'event',
                   label: copy.timelineEventLabel,
@@ -780,12 +781,12 @@ export default function DepositAccountWorkspace({
                     </div>
                   ),
                 },
-                { key: 'dep', label: copy.timelineDepositedCol, align: 'right', render: (r) => Number(r.depositAmount) > 0 ? formatDepositInr(language, r.depositAmount) : '—' },
-                { key: 'wdr', label: copy.timelineRefunds, align: 'right', render: (r) => Number(r.withdrawalAmount) > 0 ? formatDepositInr(language, r.withdrawalAmount) : '—' },
-                { key: 'int', label: copy.timelineInterestCol, align: 'right', render: (r) => Number(r.interestAmount) > 0 ? formatDepositInr(language, r.interestAmount) : '—' },
-                { key: 'cumDep', label: copy.timelineCumulativeDeposited, align: 'right', render: (r) => formatDepositInr(language, r.cumulativeDeposited) },
-                { key: 'cumInt', label: copy.timelineCumulativeInterest, align: 'right', render: (r) => formatDepositInr(language, r.cumulativeInterest) },
-                { key: 'bal', label: copy.timelineRunningBalance, align: 'right', render: (r) => <strong>{formatDepositInr(language, r.accumulatedBalance)}</strong> },
+                { key: 'dep', label: copy.timelineDepositedCol, align: 'right', render: (r) => Number(r.depositAmount) > 0 ? formatDepositInr(r.depositAmount) : '—' },
+                { key: 'wdr', label: copy.timelineRefunds, align: 'right', render: (r) => Number(r.withdrawalAmount) > 0 ? formatDepositInr(r.withdrawalAmount) : '—' },
+                { key: 'int', label: copy.timelineInterestCol, align: 'right', render: (r) => Number(r.interestAmount) > 0 ? formatDepositInr(r.interestAmount) : '—' },
+                { key: 'cumDep', label: copy.timelineCumulativeDeposited, align: 'right', render: (r) => formatDepositInr(r.cumulativeDeposited) },
+                { key: 'cumInt', label: copy.timelineCumulativeInterest, align: 'right', render: (r) => formatDepositInr(r.cumulativeInterest) },
+                { key: 'bal', label: copy.timelineRunningBalance, align: 'right', render: (r) => <strong>{formatDepositInr(r.accumulatedBalance)}</strong> },
                 { key: 'status', label: copy.statusLabel, render: (r) => <StatusBadge status={r.status === 'REVERSED' ? 'BLOCKED' : r.status === 'POSTED' || r.status === 'MATURED' ? 'APPROVED' : 'INFO'} label={r.status} size="sm" /> },
               ] satisfies DataColumn<AccountTimelineRow>[]}
             />
@@ -804,7 +805,7 @@ export default function DepositAccountWorkspace({
             <tbody>
               {detail.ledgerEvents.map((ev) => (
                 <tr key={ev.id}>
-                  <td>{ev.businessDate}</td>
+                  <td>{displayFormat.calendarValue(ev.businessDate)}</td>
                   <td>{ev.kind}</td>
                   <td><code>{ev.sourceRef}</code></td>
                   <td><StatusBadge status={ev.reversed ? 'BLOCKED' : 'APPROVED'} label={ev.reversed ? 'REVERSED' : 'POSTED'} /></td>

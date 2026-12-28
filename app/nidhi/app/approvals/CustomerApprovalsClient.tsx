@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import ClosureQueue, { signoffLabel } from './ClosureQueue';
@@ -213,7 +214,7 @@ export default function CustomerApprovalsClient({
   const queue = delegate && <ClosureQueue ready={ready} copy={copy} branch={activeBranchId} rows={signoffs.filter(row => row.eligible)} />;
   const [clauseDrawerReqId, setClauseDrawerReqId] = useState<string | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
-  const numbers = new Intl.NumberFormat('en-IN');
+  const { numbers, amount: displayAmount } = useWorkspaceFormats();
 
   const filteredWorkflows = unifiedInbox.items;
   function navigate(nextTab: string, page: number) {
@@ -449,7 +450,7 @@ export default function CustomerApprovalsClient({
                     <td>
                       <div>{req.subjectLabel}</div>
                       <div className="workspace-cell-secondary">
-                        {[req.memberName, req.businessRef, req.amount ? `₹${req.amount}` : null].filter(Boolean).join(' · ')}
+                        {[req.memberName, req.businessRef, req.amount ? displayAmount(req.amount) : null].filter(Boolean).join(' · ')}
                       </div>
                     </td>
                     <td>
@@ -577,7 +578,7 @@ export default function CustomerApprovalsClient({
               {selectedDetail.amount && (
                 <div className="nidhi-kv-item">
                   <dt>{copy.customerCollectionAmountLabel}</dt>
-                  <dd>₹{selectedDetail.amount}</dd>
+                  <dd>{displayAmount(selectedDetail.amount)}</dd>
                 </div>
               )}
             </dl>

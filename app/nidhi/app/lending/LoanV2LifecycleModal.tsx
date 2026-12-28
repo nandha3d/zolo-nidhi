@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useState, type FormEvent } from 'react';
 import EmbeddedComplianceSubmitter, { type RecordedPolicyDecisionResult } from '@/components/nidhi/workflow/EmbeddedComplianceSubmitter';
@@ -239,6 +240,7 @@ export function LoanV2SanctionModal({
 export function LoanV2PaymentModal({ loan, bankLines, ...props }: WorkflowFields & {
   loan: LendingData['loans'][number]; bankLines: LendingData['bankLines'];
 }) {
+  const displayFormat = useWorkspaceFormats();
   const { copy, busy, run, onClose } = props;
   const [operation, setOperation] = useState('REPAYMENT');
   const [channel, setChannel] = useState<'BANK_TRANSFER' | 'UPI' | 'CHEQUE' | 'BRANCH_CASH' | 'AGENT_CASH' | 'PORTAL_INITIATED'>('BANK_TRANSFER');
@@ -313,7 +315,7 @@ export function LoanV2PaymentModal({ loan, bankLines, ...props }: WorkflowFields
       {channelDisabled && <InlineNotice tone="warning" message={copy.lv2ChannelDisabledHint} />}
       {!channelDisabled && <label className="workspace-field"><span>{copy.customerBankLineLabel}</span><select className="form-control" value={lineId} onChange={event => { setLineId(event.target.value); resetQuote(); }}>
         <option value="">{copy.customerNone}</option>
-        {credits.map(entry => <option key={entry.id} value={entry.id}>{entry.reference} · {entry.valueDate ?? entry.postingDate} · {entry.amount} · {entry.bankLabel}</option>)}
+        {credits.map(entry => <option key={entry.id} value={entry.id}>{entry.reference} · {entry.valueDate ?? entry.postingDate} · {displayFormat.value(entry.amount)} · {entry.bankLabel}</option>)}
       </select></label>}
       {!channelDisabled && !line && <label className="workspace-field"><span>{copy.opsValueDate}</span><input name="businessDate" type="date" defaultValue={props.businessDate} className="form-control" required /></label>}
       {!channelDisabled && !line && operation === 'REPAYMENT' && <label className="workspace-field"><span>{copy.customerCollectionAmountLabel}</span><input name="amount" inputMode="decimal" className="form-control" required /></label>}
@@ -360,6 +362,7 @@ export function LoanV2PaymentModal({ loan, bankLines, ...props }: WorkflowFields
 export function LoanV2TrancheModal({ loan, bankLines, ...props }: WorkflowFields & {
   loan: LendingData['loans'][number]; bankLines: LendingData['bankLines'];
 }) {
+  const displayFormat = useWorkspaceFormats();
   const { copy, busy, run, onClose } = props;
   const [lineId, setLineId] = useState('');
   const [requestKey, setRequestKey] = useState('');
@@ -429,7 +432,7 @@ export function LoanV2TrancheModal({ loan, bankLines, ...props }: WorkflowFields
           <option value="">{copy.customerNone}</option>
           {debits.map(entry => (
             <option key={entry.id} value={entry.id}>
-              {entry.reference} · {entry.valueDate ?? entry.postingDate} · {entry.amount} · {entry.bankLabel}
+              {entry.reference} · {entry.valueDate ?? entry.postingDate} · {displayFormat.value(entry.amount)} · {entry.bankLabel}
             </option>
           ))}
         </select>

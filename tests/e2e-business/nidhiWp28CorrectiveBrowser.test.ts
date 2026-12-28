@@ -40,6 +40,7 @@ import {
   NIDHI_CUSTOMER_COMPANY_PATH,
   NIDHI_CUSTOMER_COMPLIANCE_PATH,
   NIDHI_CUSTOMER_DEPOSITS_API_PATH,
+  NIDHI_CUSTOMER_PHASE3_API_PATH,
   NIDHI_CUSTOMER_DEPOSITS_PATH,
   NIDHI_CUSTOMER_LENDING_PATH,
   NIDHI_CUSTOMER_MEMBERS_PATH, NIDHI_CUSTOMER_MEMBERS_API_PATH,
@@ -672,6 +673,19 @@ test('WP28 Corrective Business-First Browser, Concurrency, Security & Fixture Re
         return;
       }
 
+      // Compile the APIs before navigating to approvals or opening the deposit wizard.
+      // Cold next dev compilation can refresh every page during hydration or consent.
+      for (const path of [
+        NIDHI_CUSTOMER_WORKFLOWS_API_PATH,
+        NIDHI_CUSTOMER_DEPOSITS_API_PATH,
+        NIDHI_CUSTOMER_PHASE3_API_PATH,
+      ]) {
+        const response = await makerSession.ctx.request.get(origin + path, {
+          headers, params: { branch: branch.id },
+        });
+        assert.equal(response.status(), 200, path);
+      }
+
       // WP28-COR-01 & B28 Layout Check across all ordinary screens
       const screens = [
         { name: 's01-dashboard', path: NIDHI_CUSTOMER_APP_PATH, label: null },
@@ -813,11 +827,6 @@ test('WP28 Corrective Business-First Browser, Concurrency, Security & Fixture Re
         },
       });
       assert.equal(missingDocDividend.status(), 400);
-
-      // Compile the deposit API before opening the wizard. A cold next dev route can
-      // refresh all open pages during the first quote and discard the draft.
-      const deposits = await makerSession.ctx.request.get(origin + NIDHI_CUSTOMER_DEPOSITS_API_PATH, { headers });
-      assert.equal(deposits.status(), 200);
 
       // WP28-COR-02 & COR-18: Contextual FD quote -> apply -> embedded submit -> Checker review -> Approve & Fund in real UI
       const labels = getDictionarySync('en').nidhi;

@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { formRequestKey, useWorkflowRequestKey } from '@/components/nidhi/workflow/requestKey';
 
@@ -284,6 +285,7 @@ export default function CustomerSharesClient({
   initialTab?: string;
   data: SharesData;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const router = useRouter();
   const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const [activeTab, setActiveTab] = useState<SharesTab>(normalizeSharesTab(initialTab));
@@ -440,7 +442,7 @@ export default function CustomerSharesClient({
   const divCapPct = dividendFacts?.cap ?? '';
   const divFaceValue = dividendFacts?.faceValue ?? '';
 
-  const numbers = new Intl.NumberFormat('en-IN');
+  const numbers = useWorkspaceFormats().numbers;
   const creditBankLines = useMemo(
     () => data.bankLines.filter((l) => l.direction === 'CREDIT'),
     [data.bankLines],
@@ -553,8 +555,7 @@ export default function CustomerSharesClient({
   }
 
   const summary = data.metricsSummary;
-  const inr = (val: string | number) =>
-    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(val || 0));
+  const { amount: inr } = useWorkspaceFormats();
   const metrics: MetricItem[] = summary
     ? [
         { id: 'allotted-shares', label: copy.memberOnboarding.allottedSharesMetric, value: numbers.format(summary.allottedShares), icon: 'pie_chart', onClick: () => setActiveTab('holdings') },
@@ -612,7 +613,7 @@ export default function CustomerSharesClient({
       ),
     },
     { key: 'shares', label: copy.customerShareCountLabel, align: 'right', sortValue: (a) => a.shareCount, render: (a) => numbers.format(a.shareCount) },
-    { key: 'amount', label: copy.netPayable, align: 'right', render: (a) => a.totalAmount },
+    { key: 'amount', label: copy.netPayable, align: 'right', render: (a) => displayFormat.value(a.totalAmount) },
     {
       key: 'status',
       label: copy.statusLabel,
@@ -653,7 +654,7 @@ export default function CustomerSharesClient({
                 <select name="settlementLineId" className="form-control" required defaultValue={app.matchedBankLine?.id ?? ''}>
                   <option value="" disabled>{copy.customerBankLineLabel}</option>
                   {creditBankLines.map((l) => (
-                    <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({l.amount})</option>
+                    <option key={l.id} value={l.id}>{l.reference || l.id.slice(0, 10)} ({displayFormat.value(l.amount)})</option>
                   ))}
                 </select>
                 <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !ready}>
@@ -817,7 +818,7 @@ export default function CustomerSharesClient({
 
   const dividendColumns: DataColumn<SharesData['dividends'][number]>[] = [
     { key: 'entitlement', label: copy.dividendEntitlement, render: (d) => `${d.fyCode} · ${d.resolutionRef}` },
-    { key: 'gross', label: copy.dividendGross, align: 'right', render: (d) => d.totalGross },
+    { key: 'gross', label: copy.dividendGross, align: 'right', render: (d) => displayFormat.value(d.totalGross) },
     { key: 'status', label: copy.statusLabel, render: (d) => <StatusBadge status={d.status} /> },
   ];
 
@@ -901,7 +902,7 @@ export default function CustomerSharesClient({
                   { key: 'status', label: copy.statusLabel, render: (row) => <StatusBadge status={row.status} /> },
                   { key: 'revision', label: 'Rev', align: 'right', render: (row) => row.revision },
                   { key: 'recordDate', label: copy.opsValueDate, render: (row) => row.recordDate ?? row.effectiveDate ?? '—' },
-                  { key: 'createdAt', label: copy.uiAsOfLabel, render: (row) => row.createdAt },
+                  { key: 'createdAt', label: copy.uiAsOfLabel, render: (row) => displayFormat.eventTime(row.createdAt) },
                 ]}
                 emptyTitle={copy.customerNone}
               />
@@ -1054,7 +1055,7 @@ export default function CustomerSharesClient({
                   { key: 'ref', label: copy.dividendEntitlement, render: (row) => `${row.fyCode} · ${row.resolutionRef}` },
                   { key: 'declared', label: copy.dividendGross, align: 'right', render: (row) => row.declaredGross },
                   { key: 'settled', label: copy.statusLabel, align: 'right', render: (row) => row.settledGross },
-                  { key: 'outstanding', label: copy.caDividendOutstandingLabel, align: 'right', render: (row) => row.outstandingGross },
+                  { key: 'outstanding', label: copy.caDividendOutstandingLabel, align: 'right', render: (row) => displayFormat.value(row.outstandingGross) },
                   { key: 'milestone', label: copy.caDividendAgingLabel, render: (row) => <StatusBadge status={row.candidateMilestone === 'SETTLED' ? 'ACTIVE' : 'REVIEW_REQUIRED'} label={`${row.daysSinceDeclaration}d · ${row.candidateMilestone}`} /> },
                 ]}
                 emptyTitle={copy.dividendNoEntitlements}
@@ -1201,7 +1202,7 @@ export default function CustomerSharesClient({
                         {data.pendingShareTerms.map((term) => (
                           <tr key={term.id}>
                             <td>#{term.revisionNumber}</td>
-                            <td>{term.nominalValue}</td>
+                            <td>{displayFormat.value(term.nominalValue)}</td>
                             <td>{term.minimumAge}</td>
                             <td>{term.minimumAdmissionShares}</td>
                             <td>{term.minimumFdShares}</td>
@@ -1257,7 +1258,7 @@ export default function CustomerSharesClient({
                       <option value="">{copy.customerNone}</option>
                       {data.pendingShareTerms.map((t) => (
                         <option key={t.id} value={t.id}>
-                          #{t.revisionNumber} · {t.nominalValue} (Adm {t.minimumAdmissionShares} / FD {t.minimumFdShares} / RD {t.minimumRdShares} / Sav {t.minimumSavingsShares})
+                          #{t.revisionNumber} · {displayFormat.value(t.nominalValue)} (Adm {t.minimumAdmissionShares} / FD {t.minimumFdShares} / RD {t.minimumRdShares} / Sav {t.minimumSavingsShares})
                         </option>
                       ))}
                     </select>
@@ -1380,7 +1381,7 @@ export default function CustomerSharesClient({
                               label={rev.status}
                             />
                           </td>
-                          <td>{rev.nominalValue}</td>
+                          <td>{displayFormat.value(rev.nominalValue)}</td>
                           <td>{rev.minimumAge}</td>
                           <td>{rev.minimumAdmissionShares}</td>
                           <td>{rev.minimumFdShares}</td>
@@ -1910,7 +1911,7 @@ export default function CustomerSharesClient({
           <h3 id="customer-request-shares-title" className="sr-only">{copy.customerRequestSharesTitle}</h3>
           {data.shareTerms && (
             <dl className="workspace-kv-list workspace-subtable">
-              <div><dt>{copy.customerShareNominalValue}</dt><dd>{data.shareTerms.nominalValue}</dd></div>
+              <div><dt>{copy.customerShareNominalValue}</dt><dd>{displayFormat.value(data.shareTerms.nominalValue)}</dd></div>
               <div><dt>{copy.customerMinFdShares}</dt><dd>{data.shareTerms.minimumFdShares}</dd></div>
               <div><dt>{copy.customerMinRdShares}</dt><dd>{data.shareTerms.minimumRdShares}</dd></div>
             </dl>

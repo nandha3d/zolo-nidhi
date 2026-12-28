@@ -8874,3 +8874,72 @@
   }
 }
 
+
+/* Company settings */
+.nidhi-settings-grid, .nidhi-settings-fields {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  margin-block: 1rem;
+}
+.nidhi-settings-grid > *, .nidhi-settings-fields > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nidhi-settings-fields label {
+  display: grid;
+  gap: .45rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.nidhi-settings-fields input, .nidhi-settings-fields select {
+  width: 100%;
+  min-width: 0;
+}
+.nidhi-settings-fields input[type=color] {
+  min-height: 2.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+}
+.nidhi-settings-sample, .nidhi-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+  margin-block: 1rem;
+}
+.nidhi-settings-sample {
+  padding: 1rem;
+  border-radius: .85rem;
+  border: 1px solid var(--primary-border);
+  background: linear-gradient(120deg, var(--primary-tint), var(--surface));
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.workspace-brand-logo {
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: contain;
+}
+
+.nidhi-settings-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+}
+.nidhi-settings-preview span {
+  padding: .7rem 1rem;
+  border-radius: .65rem;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  box-shadow: inset 0 -0.18rem var(--accent);
+}
+.nidhi-settings-preview span:last-child {
+  background: var(--primary-dark);
+  color: var(--primary-light);
+  box-shadow: inset 0 -0.18rem var(--primary);
+}

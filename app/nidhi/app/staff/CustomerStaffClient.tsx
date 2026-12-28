@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -92,7 +93,6 @@ const subscribeToHydration = () => () => {};
 export default function CustomerStaffClient({
   copy,
   roleLabels,
-  language,
   currentUserId,
   activeBranchId,
   branches,
@@ -228,8 +228,8 @@ export default function CustomerStaffClient({
   const eligibleAuthorityStaff = staff.filter((s) => s.status === 'active' && s.id !== currentUserId);
   const handoverRecipients = staff.filter((s) =>
     s.id !== selectedStaff?.id && s.branchId === activeBranchId && s.status === 'active' && s.reviewerTag === 'maker');
-  const numbers = new Intl.NumberFormat('en-IN');
-  const dateFmt = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const numbers = useWorkspaceFormats().numbers;
+  const dateFmt = useWorkspaceFormats().timestamps;
   const activeStaffCount = staff.filter((s) => s.status === 'active').length;
   const activeGrantsCount = authorityGrants.filter((g) => g.active).length;
 

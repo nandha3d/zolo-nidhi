@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { SidebarFrame, TopbarFrame } from './WorkspaceFrames';
@@ -35,8 +36,9 @@ function getPhaseParam(href: string): string | null {
   return new URLSearchParams(href.slice(idx + 1)).get('phase');
 }
 
-export default function WorkspaceShell({ brand, home, title, navigation, activeHref, controls, footerSlot, children, labels }: {
+export default function WorkspaceShell({ brand, logo, home, title, navigation, activeHref, controls, footerSlot, children, labels }: {
   brand: string;
+  logo?: string | null;
   home: string;
   title: string;
   navigation: Navigation;
@@ -114,7 +116,8 @@ export default function WorkspaceShell({ brand, home, title, navigation, activeH
       <SidebarFrame isOpen={drawerOpen}>
         <div className="sidebar-brand">
           <Link href={home} aria-label={brand} onClick={closeDrawer}>
-            <span aria-hidden="true" className="material-icons-outlined">account_balance</span>
+            {logo ? <Image className="workspace-brand-logo" src={logo} alt="" width={96} height={96} unoptimized /> :
+              <span aria-hidden="true" className="material-icons-outlined">account_balance</span>}
             <span className="workspace-nav-label">{brand}</span>
           </Link>
           <button ref={close} type="button" className="btn btn-ghost workspace-mobile-menu" aria-label={labels.close} onClick={closeDrawer}>

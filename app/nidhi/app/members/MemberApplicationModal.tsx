@@ -1,6 +1,7 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActionButton,
   ActionLink,
@@ -28,7 +29,6 @@ export default function MemberApplicationModal({
   onClose,
   caseId,
   copy,
-  language,
   branch,
   scope,
   access,
@@ -75,7 +75,7 @@ export default function MemberApplicationModal({
     };
   }, [open, caseId, branch, copy.readError]);
 
-  const dates = useMemo(() => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }), [language]);
+  const dates = useWorkspaceFormats().timestamps;
   const fullHref = caseData
     ? membersHref(scope, {
         view: caseData.reviewer || (access === 'checker' && caseData.stage !== 'ADMITTED') ? 'review' : 'case',

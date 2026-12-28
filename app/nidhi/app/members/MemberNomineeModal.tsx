@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -150,7 +151,6 @@ export default function MemberNomineeModal({
   onClose,
   member,
   copy,
-  language,
   branch,
   scope,
   access,
@@ -252,7 +252,7 @@ export default function MemberNomineeModal({
     };
   }, [open, member, loadWorkspace, copy.readError]);
 
-  const dates = useMemo(() => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }), [language]);
+  const dates = useWorkspaceFormats().timestamps;
   const totalAllocation = useMemo(
     () => rows.reduce((sum, r) => sum + (Number.parseFloat(r.sharePct) || 0), 0),
     [rows],

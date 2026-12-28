@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -111,7 +112,7 @@ export default function MemberExitModal({
   }
 
   const m = copy.memberOnboarding;
-  const nums = new Intl.NumberFormat('en-IN');
+  const nums = useWorkspaceFormats().numbers;
 
   return (
     <ModalDialog

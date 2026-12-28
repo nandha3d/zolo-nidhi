@@ -1,4 +1,5 @@
 'use client';
+import { useWorkspaceFormats } from '@/components/nidhi/WorkspaceFormats';
 
 import { useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import Link from 'next/link';
@@ -357,6 +358,7 @@ export default function CustomerComplianceClient({
   reportUrl: string | null;
   data: ComplianceData;
 }) {
+  const displayFormat = useWorkspaceFormats();
   const router = useRouter();
   const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const searchParams = useSearchParams();
@@ -425,7 +427,7 @@ export default function CustomerComplianceClient({
   const [decisionConsumedFilter, setDecisionConsumedFilter] = useState('ALL');
   const [selectedDecisionId, setSelectedDecisionId] = useState<string | null>(null);
 
-  const numbers = useMemo(() => new Intl.NumberFormat('en-IN'), []);
+  const numbers = useWorkspaceFormats().numbers;
 
   function workspaceHref(basePath: string) {
     const params = new URLSearchParams({ branch: activeBranchId, lang: language, theme: themeKey });
@@ -1567,7 +1569,7 @@ export default function CustomerComplianceClient({
                   ) : data.statutoryInputs.map((item) => (
                     <tr key={item.id}>
                       <td>
-                        <div>{item.asOfDate}</div>
+                        <div>{displayFormat.calendarValue(item.asOfDate)}</div>
                         <div className="workspace-cell-secondary">
                           {item.makerUnknown ? copy.wp28UnknownLegacyActor : (item.makerName ?? copy.customerNone)}
                         </div>
@@ -2197,7 +2199,7 @@ export default function CustomerComplianceClient({
                   )}
                   {selectedPolicy.configuredParameters.shareTerms && (
                     <dl className="nidhi-modal-kv-grid">
-                      <div><dt>{copy.policyParamShareNominalLabel}</dt><dd>{selectedPolicy.configuredParameters.shareTerms.nominalValue}</dd></div>
+                      <div><dt>{copy.policyParamShareNominalLabel}</dt><dd>{displayFormat.value(selectedPolicy.configuredParameters.shareTerms.nominalValue)}</dd></div>
                       <div><dt>{copy.policyParamShareMinLabel}</dt><dd>{selectedPolicy.configuredParameters.shareTerms.minimumFdShares} / {selectedPolicy.configuredParameters.shareTerms.minimumRdShares}</dd></div>
                     </dl>
                   )}
@@ -2488,7 +2490,7 @@ export default function CustomerComplianceClient({
               <h3>{copy.policyLinkedEventLabel}</h3>
               {selectedDecision.financialEvent ? (
                 <dl className="nidhi-modal-kv-grid">
-                  <div><dt>{copy.opsValueDate}</dt><dd>{selectedDecision.financialEvent.businessDate}</dd></div>
+                  <div><dt>{copy.opsValueDate}</dt><dd>{displayFormat.calendarValue(selectedDecision.financialEvent.businessDate)}</dd></div>
                 </dl>
               ) : (
                 <p className="workspace-muted">{copy.policyNoLinkedEvent}</p>
