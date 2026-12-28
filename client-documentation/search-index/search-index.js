@@ -49,27 +49,27 @@ window.NIDHICORE_SEARCH_INDEX = [
   },
   {
     "id": "fixed-deposits",
-    "title": "Chapter 7: Fixed Deposit (FD) Management",
+    "title": "Chapter 7: Fixed Deposit (FD V2) Management",
     "category": "Module Guide",
     "url": "guides/fixed-deposits/index.html",
-    "keywords": "Chapter 7 Maker, Checker, Teller, Accountant, Branch Manager, Admin, Member (view) Member FD Scheme Principal Amount (₹) Tenure (Months) Payout Frequency Nominee Closure Reason Draft → Submitted / Pending Approval → Active → Matured → Renewed OR Closed (Maturity / Premature).",
-    "snippet": "Configure and open Fixed Deposits, calculate monthly or cumulative interest accurately, issue certificates, and manage renewals, maturities, and Rule 13(6) premature closures. Fixed Deposits allow members to invest a lump sum for a fixed tenure at a fixed interest rate. All calculations run strictly on the server using approved scheme versions and Rule 13(6) premature closure controls. Monthly payout rounding adjusts"
+    "keywords": "FD V2 DEPOSIT_V2 Rule 13(6) RULE_13_6_PRECLOSURE_SLAB_CHART CLIENT_CUSTOM_SLAB previewInternalFd Company Policy Manager FD_LIEN Rule 8(4) two-stage payout death claim NIDHI-52",
+    "snippet": "Complete end-to-end FD V2 guide: Company Policy Manager, immutable draft/clone, Rule 13(6) vs 4-override custom slabs, previewInternalFd, bank funding, accruals, death claims, FD-lien non-setoff, and two-stage payout."
   },
   {
     "id": "recurring-deposits",
-    "title": "Chapter 8: Recurring Deposit (RD) Management",
+    "title": "Chapter 8: Recurring Deposit (RD V2) Management",
     "category": "Module Guide",
     "url": "guides/recurring-deposits/index.html",
-    "keywords": "Chapter 8 Maker, Checker, Teller, Collection Agent, Accountant, Branch Manager, Member (view) Member RD Scheme Monthly Instalment (₹) Tenure (Months) Instalment Payment Amount Value Date / Payment Mode Draft → Pending Approval → Active (Current / In Arrears) → Matured → Closed / Prematurely Closed.",
-    "snippet": "Open monthly recurring deposit plans, post normal/late/partial instalments, monitor arrears ageing, accrue interest, and process maturity or premature closures. Recurring Deposits help members save a fixed amount every month toward a maturity goal. The RD workspace inside /nidhi/app/deposits tracks every instalment due date, payment history, arrears ageing, interest accrual, and closure. Confirm your company’s approv"
+    "keywords": "RD V2 DEPOSIT_V2 actual receipt accrual NIDHI-13 NIDHI-15 compensating correction Rule 13(6) RD-T02 Flexible RD Funding pending",
+    "snippet": "Complete end-to-end RD V2 guide: actual-receipt accrual, Company Policy ceiling, comparator parity, compensating accrual corrections, Rule 13(6) closure (₹1,032.05 E2E), and RD-T02 scope disclosure."
   },
   {
     "id": "loans",
-    "title": "Chapter 9: Loan Management",
+    "title": "Chapter 9: Loan Management (LOAN_V2 Only Cutover)",
     "category": "Module Guide",
     "url": "guides/loans/index.html",
-    "keywords": "Chapter 9 Maker, Checker, Branch Manager, Accountant, Collection Agent, Admin, Member (view) Member / Borrower Loan Scheme Requested Principal (₹) Tenure (Months) Linked Collateral Repayment Amount (₹) Closure / Foreclosure Reason Draft → Quoted → Pending Approval → Sanctioned → Disbursed (Active / Overdue / NPA) → Settled / Foreclosed / Closed / Cancelled / Reversed.",
-    "snippet": "Manage the complete secured loan lifecycle: scheme selection, eligibility, quotation, application, sanction, disbursement, repayment allocation, foreclosure, closure, and reversals. NidhiCore Lending (/nidhi/app/lending) manages secured member loans end to end. Every loan must link to an eligible active member, an approved loan scheme, and verified collateral meeting Loan-to-Value (LTV) limits. Repayment allocation a"
+    "keywords": "LOAN_V2 NIDHI-53 NIDHI-53A LoanV2SanctionModal LoanSchemeV2Modal INTEREST_ONLY CALENDAR_MONTH ACTUAL_365_FIXED RULE_16_LOAN_STEPPED_RATE_SLAB allowMultiTranche top-up NidhiPaymentIntent accrual basis penalties channel flags Exposure Report",
+    "snippet": "Permanent V2-only loan origination cutover (NIDHI-53A), GOLD/PROPERTY/FD_LIEN, INTEREST_ONLY, CALENDAR_MONTH, stepped slabs, multi-tranche top-ups, payment intents, accrual matrix, channel controls & 56/56 E2E proof."
   },
   {
     "id": "collateral",
@@ -390,5 +390,165 @@ window.NIDHICORE_SEARCH_INDEX = [
     "url": "screenshots/index.html",
     "keywords": "screenshots gallery images original annotated screens ui",
     "snippet": "Complete gallery of 64 original and annotated NidhiCore screenshots."
+  },
+  {
+    "id": "v2-handbook",
+    "title": "FD, RD & Loan V2 Complete Upgrade Handbook (PDF/HTML)",
+    "category": "Printable Manual",
+    "url": "downloads/fd-rd-loan-v2-upgrade-guide.html",
+    "keywords": "FD V2 RD V2 Loan V2 printable PDF summary handbook NIDHI-53A E2E",
+    "snippet": "Single print-ready handbook summarizing FD V2, RD V2, Loan V2 cutover, slabs, multi-tranche, accounting matrix, channels, and 56/56 E2E verification."
+  },
+  {
+    "id": "prod-ops-handbook",
+    "title": "Production Operations & Manual-Bank Runbook (HTML/PDF)",
+    "category": "Printable Manual",
+    "url": "downloads/production-operations-handbook.html",
+    "keywords": "manual bank Ed25519 release gate NIDHI-52K NIDHI-52L production operations",
+    "snippet": "Bundled offline copy of docs/PRODUCTION_OPERATIONS.html: dual-signed release manifest, 4-override FD mapping, env vars, and recovery steps."
+  },
+  {
+    "id": "ex-16-fd-v2-slab",
+    "title": "Example 16: FD 12M 10.25% — 3.00% Custom Slab Closure (₹10,036.99)",
+    "category": "Worked Example",
+    "url": "financial-examples/index.html#ex-16-fd-v2-slab",
+    "keywords": "FD-202611-C2E4145D 3.00% 45 days 36.99 10036.99 OVR-SLAB-PWCLI-01",
+    "snippet": "Verified E2E premature FD closure after 45 days under 3.00% custom slab override = ₹10,036.99 PAID."
+  },
+  {
+    "id": "ex-17-rd-v2-preclose",
+    "title": "Example 17: RD Premature Closure Rule 13(6) (₹1,032.05)",
+    "category": "Worked Example",
+    "url": "financial-examples/index.html#ex-17-rd-v2-preclose",
+    "keywords": "RD-202606-5F266F6E 6.00% 195 days 32.05 1032.05",
+    "snippet": "Verified E2E RD closure at 6 completed months: 8% − 2% = 6% net p.a. = ₹1,032.05 PAID."
+  },
+  {
+    "id": "ex-18-loan-v2-gold",
+    "title": "Example 18: Gold Loan V2 Full E2E (LN-E2E-GOLD-01)",
+    "category": "Worked Example",
+    "url": "financial-examples/index.html#ex-18-loan-v2-gold",
+    "keywords": "LN-E2E-GOLD-01 GLD-E2E-JANANI-01 50000 161.29 40161.29 90.69 40251.98",
+    "snippet": "₹50,000 gold loan → 10d interest ₹161.29 → ₹10,000 partial → 7d interest ₹90.69 → ₹40,251.98 foreclosure → RELEASED Verified."
+  },
+  {
+    "id": "ex-19-fd-lien",
+    "title": "Example 19: FD-Lien V2 Security & Non-Setoff (LN-E2E-FD-01)",
+    "category": "Worked Example",
+    "url": "financial-examples/index.html#ex-19-fd-lien",
+    "keywords": "LN-E2E-FD-01 FD-TRIAL-001 100000 214400 no automatic setoff",
+    "snippet": "FD-backed V2 loan where pledged FD principal remains untouched during active loan."
+  },
+  {
+    "id": "ex-20-stepped-slab",
+    "title": "Example 20: Calendar-Month & Stepped Overdue-Rate Slabs",
+    "category": "Worked Example",
+    "url": "financial-examples/index.html#ex-20-stepped-slab",
+    "keywords": "CALENDAR_MONTH ACTUAL_365_FIXED RULE_16_LOAN_STEPPED_RATE_SLAB 14.75 15.25 16 18",
+    "snippet": "Actual days / 36,500 rounding without compounding and prospective overdue-tier pricing."
+  },
+  {
+    "id": "ex-21-accrual-receipt",
+    "title": "Example 21: Accrual-Basis Loan Receipt (₹0 Duplicate Income)",
+    "category": "Worked Example",
+    "url": "financial-examples/index.html#ex-21-accrual-receipt",
+    "keywords": "11000 10000 1000 accrual zero duplicate income Loan Interest Receivable",
+    "snippet": "₹11,000 receipt clears ₹10,000 principal + ₹1,000 accrued receivable with ₹0.00 incremental receipt income."
+  },
+  {
+    "id": "ex-22-multi-tranche",
+    "title": "Example 22: Loan V2 Multi-Tranche Top-Up",
+    "category": "Worked Example",
+    "url": "financial-examples/index.html#ex-22-multi-tranche",
+    "keywords": "allowMultiTranche LoanV2TrancheModal loan_funded seq 2",
+    "snippet": "Top-up disbursement appended as loan_funded seq ≥ 2 without mutating immutable v2_contract."
+  },
+  {
+    "id": "wt-fd-v2-slabs",
+    "title": "Walkthrough 17: FD V2 4-Override Custom Slab & Two-Stage Closure",
+    "category": "Walkthrough",
+    "url": "workflows/index.html#wt-fd-v2-slabs",
+    "keywords": "walkthrough FD V2 custom slab override payout",
+    "snippet": "6-step walkthrough from RULE_13_6_PRECLOSURE_SLAB_CHART creation through matched bank payout."
+  },
+  {
+    "id": "wt-rd-v2-e2e",
+    "title": "Walkthrough 18: RD V2 Opening, Receipt & Rule 13(6) Preclosure",
+    "category": "Walkthrough",
+    "url": "workflows/index.html#wt-rd-v2-e2e",
+    "keywords": "walkthrough RD V2 receipt preclosure",
+    "snippet": "4-step walkthrough covering Funding pending, ₹1,000 receipt, 6.00% quote, and PAID settlement."
+  },
+  {
+    "id": "wt-loan-v2-e2e",
+    "title": "Walkthrough 19: Loan V2 Gold No-FD Complete Lifecycle",
+    "category": "Walkthrough",
+    "url": "workflows/index.html#wt-loan-v2-e2e",
+    "keywords": "walkthrough Loan V2 Gold foreclosure release",
+    "snippet": "6-step walkthrough from retiring legacy scheme to SECURITY_VERIFIED, active loan, repayment, foreclosure, and atomic release."
+  },
+  {
+    "id": "ts-19",
+    "title": "Error: NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED (403)",
+    "category": "Troubleshooting",
+    "url": "troubleshooting/index.html#ts-19",
+    "keywords": "403 NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED NIDHI-53A",
+    "snippet": "Legacy origination disabled; use LoanV2SanctionModal."
+  },
+  {
+    "id": "ts-21",
+    "title": "Error: NIDHI_FD_EVIDENCE_REQUIRED",
+    "category": "Troubleshooting",
+    "url": "troubleshooting/index.html#ts-21",
+    "keywords": "NIDHI_FD_EVIDENCE_REQUIRED FD_LIEN quote",
+    "snippet": "Select a funded, active, unexpired FD maturing on or after loan maturity."
+  },
+  {
+    "id": "ts-22",
+    "title": "Error: NIDHI_LENDING_TERMS_ALREADY_EXIST (409)",
+    "category": "Troubleshooting",
+    "url": "troubleshooting/index.html#ts-22",
+    "keywords": "409 duplicate lending terms",
+    "snippet": "Duplicate collateral-class terms; revise existing policy version."
+  },
+  {
+    "id": "ts-23",
+    "title": "Error: NIDHI_CLOSURE_SLAB_OVERLAP / NIDHI_LOAN_RATE_SLAB_OVERLAP",
+    "category": "Troubleshooting",
+    "url": "troubleshooting/index.html#ts-23",
+    "keywords": "slab overlap FD RD Loan",
+    "snippet": "Fix overlapping ranges inside custom preclosure or stepped-rate slab chart."
+  },
+  {
+    "id": "ts-25",
+    "title": "Error: UNBALANCED_JOURNAL (400)",
+    "category": "Troubleshooting",
+    "url": "troubleshooting/index.html#ts-25",
+    "keywords": "400 UNBALANCED_JOURNAL DEF-P8-AC02",
+    "snippet": "Ensure Sum(Dr) equals Sum(Cr) to 2 decimal places."
+  },
+  {
+    "id": "v2-captures",
+    "title": "32 New V2 E2E Screenshots (FD, RD, Loan V2, Policy)",
+    "category": "Gallery",
+    "url": "screenshots/index.html#v2-captures",
+    "keywords": "screenshots gallery E2E captures v2-upgrade",
+    "snippet": "Real Playwright CLI captures covering overrides, Company Policy Manager, FD/RD closures, Gold/FD-Lien loans, and Trial Balance."
+  },
+  {
+    "id": "fd-rd-loan-e2e",
+    "title": "FD, RD & Loan V2 — Role Ownership, How-To & E2E Verification Playbook",
+    "category": "Role Playbook",
+    "url": "role-playbooks/fd-rd-loan-e2e.html",
+    "keywords": "user role matrix Maker Checker CA CS Legal Management Branch Manager Teller Agent Accountant Auditor verification checklist sign-off FD-01 RD-01 LN-01 AU-01",
+    "snippet": "13-role ownership table, 36 step-by-step FD/RD/Loan V2 How-To & verification checkpoints, blocked actions, GL/bank proof, and printable sign-off sheet."
+  },
+  {
+    "id": "fd-rd-loan-e2e-pdf",
+    "title": "Printable: FD, RD & Loan V2 Role & E2E Verification Checklist (A4 PDF)",
+    "category": "Printable Manual",
+    "url": "downloads/fd-rd-loan-e2e-role-verification-guide.html",
+    "keywords": "printable PDF landscape UAT checklist signature sign-off FD RD Loan roles",
+    "snippet": "Offline printable A4 landscape checklist covering all 13 roles, FD-01..12, RD-01..10, LN-01..14, AU-01..10, and sign-off block."
   }
 ];

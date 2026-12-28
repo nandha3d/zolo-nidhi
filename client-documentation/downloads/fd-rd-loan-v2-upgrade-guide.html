@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FD, RD &amp; Loan V2 Complete Upgrade Guide — NidhiCore Finance</title>
+  <style>
+    :root { --ink:#1c1930; --sub:#4e4a66; --brand:#4c1d95; --accent:#6d28d9; --tint:#f3eeff; --border:#d8d2e8; --ok:#047857; --ok-bg:#ecfdf5; --warn:#b45309; --warn-bg:#fffbeb; --bad:#b91c1c; --bad-bg:#fef2f2; }
+    * { box-sizing:border-box; }
+    body { font-family:"Segoe UI",system-ui,Arial,sans-serif; color:var(--ink); line-height:1.5; max-width:960px; margin:0 auto; padding:26px 32px; background:#fff; }
+    .no-print { display:flex; gap:12px; align-items:center; margin-bottom:18px; flex-wrap:wrap; }
+    .btn-print { padding:8px 16px; background:var(--accent); color:#fff; border:none; border-radius:6px; cursor:pointer; font-weight:600; font-size:0.9rem; }
+    .print-head { border-bottom:3px solid var(--brand); padding-bottom:14px; margin-bottom:20px; }
+    .print-head h1 { margin:0 0 6px; color:var(--brand); font-size:1.85rem; }
+    .meta { font-size:0.84rem; color:var(--sub); }
+    .notice { background:var(--warn-bg); border:1px solid #fde68a; border-radius:8px; padding:12px 14px; margin:14px 0; font-size:0.88rem; color:var(--warn); }
+    .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:14px 0 20px; }
+    .kpi { border:1px solid var(--border); border-radius:8px; padding:10px 12px; background:var(--tint); }
+    .kpi span { display:block; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.04em; color:var(--sub); font-weight:700; }
+    .kpi strong { font-size:1.1rem; color:var(--brand); }
+    section { margin-bottom:22px; page-break-inside:avoid; border-bottom:1px solid var(--border); padding-bottom:16px; }
+    h2 { color:var(--brand); font-size:1.22rem; margin:0 0 8px; }
+    h3 { color:var(--accent); font-size:1.0rem; margin:12px 0 6px; }
+    p, li { font-size:0.9rem; margin:0 0 6px; }
+    table { width:100%; border-collapse:collapse; font-size:0.82rem; margin:8px 0; }
+    th, td { border:1px solid var(--border); padding:6px 8px; text-align:left; vertical-align:top; }
+    th { background:var(--tint); color:var(--brand); }
+    .num { text-align:right; font-variant-numeric:tabular-nums; }
+    code { background:#f4f2fa; padding:1px 4px; border-radius:4px; font-size:0.82em; color:var(--brand); }
+    .pill-ok { background:var(--ok-bg); color:var(--ok); padding:1px 7px; border-radius:999px; font-weight:700; font-size:0.75rem; }
+    .pill-off { background:var(--bad-bg); color:var(--bad); padding:1px 7px; border-radius:999px; font-weight:700; font-size:0.75rem; }
+    .pill-warn { background:var(--warn-bg); color:var(--warn); padding:1px 7px; border-radius:999px; font-weight:700; font-size:0.75rem; }
+    @media print { .no-print { display:none!important; } body { padding:0; max-width:none; } section { page-break-inside:avoid; } h2, h3 { break-after:avoid; } }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <button class="btn-print" onclick="window.print()">Print / Save as PDF</button>
+    <a href="index.html">← Back to Downloads</a>
+    <a href="../index.html">Documentation Home</a>
+    <a href="production-operations-handbook.html">Production Ops Runbook</a>
+  </div>
+  <div class="print-head">
+    <h1>FD V2, RD V2 &amp; Loan V2 — Complete Upgrade Handbook</h1>
+    <div class="meta">NidhiCore Finance · Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Updated: 2026-12-28 · DEMO / NOT FOR FINANCIAL USE</div>
+  </div>
+
+  <div class="notice"><strong>Legal &amp; Release Boundary:</strong> Production financial execution remains DISABLED in sandbox/demo environments. Rule 13(6) of Nidhi Rules, 2014 remains the mandatory default for FD/RD premature exit. All 7 new Loan V2 channel/accounting/penalty flags default <strong>OFF</strong>. Internal Checker approval alone never creates legal eligibility (<code>COMPANY_EXCEPTION</code> stays <code>NON_COMPLIANT_DEVIATION</code>). Local training mode (<code>NIDHI_INTERNAL_PRODUCTS_BRANCH</code>) is hard-blocked in production.</div>
+
+  <div class="kpis">
+    <div class="kpi"><span>FD V2 Preclosure</span><strong>₹10,036.99</strong><span>45d @ 3.00% override · PAID</span></div>
+    <div class="kpi"><span>RD V2 Preclosure</span><strong>₹1,032.05</strong><span>6m @ 6.00% Rule 13(6) · PAID</span></div>
+    <div class="kpi"><span>Loan V2 E2E</span><strong>56 / 56 PASS</strong><span>Gold No-FD + FD-Lien · 6 fixes</span></div>
+    <div class="kpi"><span>Loan Origination</span><strong>V2 Only</strong><span>NIDHI-53A permanent cutover</span></div>
+  </div>
+
+  <section>
+    <h2>1. Governance Foundations — Company Policy Manager &amp; 6-Step Certification</h2>
+    <ul>
+      <li><strong>Company Policy Manager (<code>/company-policies</code>):</strong> Branch-level FD, RD, and Loan maximum annual rate &amp; contractual tenure envelopes (minimum contractual term ≠ premature lock-in). Requires explicit <strong>Maker → Management Authority → Checker</strong> grants (even for superadmins!). Enabled via <code>nidhi_company_product_policies=1</code> + <code>NIDHI_POLICY_ADMIN_TENANT_ID</code>.</li>
+      <li><strong>6-Step CS/CA/Legal Certification Guide (<code>/nidhi/app/compliance?tab=certificationGuide</code>):</strong> Full backend + UI coverage: (1) Staff designation + inline PDF uploader, (2) Regulatory Library PDF archive, (3) Layer 1 Clauses &amp; Bundles (<code>ClausesAndBundlesPanel.tsx</code>), (4) Phase 1 applicability (<code>P1-S07</code>) &amp; NOF/Rule 14 (<code>P1-S10</code>) certifications, (5) Statutory Overrides with inline PDF uploaders, (6) Policy/Scheme approval.</li>
+      <li><strong>Rule 8(4) Share Restriction Snapshot:</strong> Captured immutably under entity lock on FD funding, first RD receipt, renewal, savings activation, and secured loan origination.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>2. Fixed Deposits (FD V2) End-to-End Summary</h2>
+    <p>Supports both historical V1 and <code>DEPOSIT_V2</code> (separate version &amp; hash domain; exposes server-computed gross maturity payout outside hashed payload per <code>NIDHI-51G</code>). Only <code>DRAFT</code> and <code>RETURNED</code> schemes edit in place; submitted/approved schemes use <strong>Clone as new draft</strong>. Read-only <code>previewInternalFd</code> tests Actual/365 sample outputs without granting regulatory authority.</p>
+    <table>
+      <thead><tr><th>Completed Months</th><th>V2 Half-Open</th><th>Inclusive Exception</th><th>E2E Sample Rate</th><th>Client 10.25% Ref</th><th>Ordinary if −1%</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>Locked</td><td>None</td><td>Blocked</td><td>Blocked</td><td>—</td></tr>
+        <tr><td>1, 2</td><td><code>[1, 3)</code></td><td>1–2m</td><td><strong>3.00% p.a.</strong></td><td>2.55% p.a.</td><td>3.55% / 4.00%</td></tr>
+        <tr><td>3, 4, 5</td><td><code>[3, 6)</code></td><td>3–5m</td><td><strong>5.25% p.a.</strong></td><td>5.10% p.a.</td><td>6.10% / 6.25%</td></tr>
+        <tr><td>6, 7, 8</td><td><code>[6, 9)</code></td><td>6–8m</td><td><strong>7.75% p.a.</strong></td><td>7.65% p.a.</td><td>8.65% / 8.75%</td></tr>
+        <tr><td>9, 10, 11</td><td><code>[9, 12)</code></td><td>9–11m</td><td><strong>8.50% p.a.</strong></td><td>8.25% p.a.</td><td>9.25% / 9.50%</td></tr>
+        <tr><td>12</td><td>Maturity</td><td>None</td><td>10.25% p.a.</td><td>10.25% p.a.</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Two-Stage Premature Closure (<code>NIDHI-52C/D</code>):</strong> Stage 1 posts Settlement Payable liability (requiring Branch Manager / Management <code>signOffClosureLimit</code> if over threshold + independent Checker). Stage 2 pays out once against an exact unmatched bank debit reference. Verified E2E: <code>FD-202611-C2E4145D</code> (₹10,000, 45d @ 3.00% = ₹36.99 → <strong>₹10,036.99 PAID</strong>). Cash FD opening is blocked. Active <code>FD_LIEN</code> blocks withdrawal &amp; preclosure (no automatic setoff!).</p>
+  </section>
+
+  <section>
+    <h2>3. Recurring Deposits (RD V2) End-to-End Summary</h2>
+    <ul>
+      <li><strong>Actual-Receipt Accrual (<code>NIDHI-13</code> &amp; <code>NIDHI-51Y</code>):</strong> Accrues strictly on effective, non-reversed receipts in 100-account keyset pages — never forecast-only!</li>
+      <li><strong>Compensating Accrual Corrections (<code>NIDHI-15</code>):</strong> Required before reversing any receipt that alters already-accrued principal (immutable child correction + revision rows).</li>
+      <li><strong>Comparator Parity:</strong> <code>EQUAL_MONTHS</code> (₹1,000×12 @ 9% = ₹12,585.00), <code>ACTUAL_365</code> (≈ ₹12,587.34), and compounded variants differ materially — always confirm CA-approved basis.</li>
+      <li><strong>Verified E2E Closure:</strong> <code>RD-202606-5F266F6E</code> (₹1,000 paid 2026-06-14, 195d / 6m completed): Rule 13(6) <code>8.00% − 2.00% = 6.00%</code> → ₹32.05 interest → <strong>₹1,032.05 PAID</strong>. Status badge fix resolves clipping on <em>Funding pending</em>.</li>
+      <li><strong>Honest Scope Disclosure:</strong> Flexible RD (<code>RD-T02</code>) is <strong>not implemented</strong> (<code>DEF-P4-001</code>). RD cannot secure loans (<code>NIDHI-52Q</code>).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>4. Loan Management — Permanent <code>LOAN_V2</code> Cutover (<code>NIDHI-53</code> &amp; <code>NIDHI-53A</code>)</h2>
+    <p><strong>Origination Cutover:</strong> Legacy origination UI, inline <code>proposeLoanScheme</code>, separate <em>Secured Loan Quotation</em> button, and legacy API creation routes are retired/redirected (HTTP <code>403 NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED</code>). <strong><code>LoanV2SanctionModal</code></strong> is the single workflow for quoting, LTV/exposure verification, Maker draft save, and sanctioning. Scheme configuration uses modal-first <strong><code>LoanSchemeV2Modal</code></strong> inside <code>/nidhi/app/lending?tab=terms</code> with Checker <em>Approve / Return / Retire</em>.</p>
+    <table>
+      <thead><tr><th>Upgrade Feature</th><th>Rule / Module</th><th>Status</th><th>Key Behaviour</th></tr></thead>
+      <tbody>
+        <tr><td>Executable <code>INTEREST_ONLY</code></td><td><code>NIDHI-51Z</code></td><td><span class="pill-ok">Live in V2</span></td><td>0.00 principal before maturity, full principal at final instalment, <code>regularEmi = null</code>.</td></tr>
+        <tr><td><code>CALENDAR_MONTH</code> + <code>ACTUAL_365_FIXED</code></td><td><code>NIDHI-52N/O</code></td><td><span class="pill-ok">Live in V2</span></td><td>Actual days / 36,500 rounded once/bill; no compounding; base rate restores when overdue clears.</td></tr>
+        <tr><td>Stepped-Rate Overdue Slabs</td><td><code>NIDHI-52M</code></td><td><span class="pill-warn">Flag OFF</span></td><td><code>RULE_16_LOAN_STEPPED_RATE_SLAB</code> (CS/Legal + CA + Mgmt + Checker); every tier ≤ Company Policy ceiling.</td></tr>
+        <tr><td>Multi-Tranche Top-Ups</td><td><code>NIDHI-52M</code></td><td><span class="pill-ok">Opt-In Scheme</span></td><td><code>allowMultiTranche: true</code> appends bank-debit <code>loan_funded</code> seq ≥ 2 without mutating <code>v2_contract</code>.</td></tr>
+        <tr><td>Collateral &amp; Silver Fineness</td><td><code>NIDHI-52P/Q</code></td><td><span class="pill-ok">Enforced</span></td><td>GOLD (incl. silver fineness), PROPERTY, FD_LIEN only; Valuation ID + dual custody + encrypted PDF + <code>SECURITY_VERIFIED</code> + atomic release.</td></tr>
+        <tr><td>Exposure Report (Phase 0)</td><td><code>NIDHI-53</code></td><td><span class="pill-ok">Read-Only</span></td><td>Branch counts by generation, pending sanctions, liens, reversals, unmatched bank lines.</td></tr>
+        <tr><td>Payment Intents &amp; Evidence (Phase 2)</td><td><code>NIDHI-53</code></td><td><span class="pill-ok">Schema + Lib</span></td><td>Separate <code>approvalState</code> / <code>settlementState</code> / <code>evidenceState</code>; 12 MySQL triggers; cross-channel dedup.</td></tr>
+        <tr><td>Accrual-Basis Accounting (Phase 3)</td><td><code>NIDHI-53</code></td><td><span class="pill-off">Flag OFF</span></td><td>₹11k receipt = ₹10k P + ₹1k accrued → ₹0 receipt income. Keys: <code>penalty_receivable</code>, <code>loan_provision_expense</code>, <code>loan_loss_provision</code>.</td></tr>
+        <tr><td>Penalties &amp; Waivers (Phase 4)</td><td><code>NIDHI-53</code></td><td><span class="pill-off">Flag OFF</span></td><td>Single basis, caps, separate waiver approval, foreclosure blocks unpaid penalties.</td></tr>
+        <tr><td>UPI / Cash / Cheque / Portal / Adapter</td><td><code>NIDHI-53</code></td><td><span class="pill-off">All Default OFF</span></td><td>Roll out one channel at a time; dynamic cash policy reservations; timeout → <code>UNKNOWN</code> → lookup (never blind resend).</td></tr>
+      </tbody>
+    </table>
+    <h3>Verified E2E Lending Results (56/56 PASS, <code>qa-runs/e2e-lending-20261227</code>)</h3>
+    <table>
+      <thead><tr><th>Loan / Date</th><th>Event</th><th class="num">Disbursed</th><th class="num">Paid</th><th class="num">Interest</th><th class="num">Balance</th><th>Final State</th></tr></thead>
+      <tbody>
+        <tr><td><code>LN-E2E-GOLD-01</code> · Dec 10</td><td>Disburse (<code>utrgold01disb</code>)</td><td class="num">₹50,000.00</td><td class="num">—</td><td class="num">—</td><td class="num">₹50,000.00</td><td>ACTIVE</td></tr>
+        <tr><td><code>LN-E2E-GOLD-01</code> · Dec 20</td><td>10d Int + Partial (<code>utrgold01rep1</code>)</td><td class="num">—</td><td class="num">₹10,000.00</td><td class="num">₹161.29</td><td class="num">₹40,161.29</td><td>PAID</td></tr>
+        <tr><td><code>LN-E2E-GOLD-01</code> · Dec 27</td><td>7d Int + Foreclose (<code>utrgold01foreclose</code>)</td><td class="num">—</td><td class="num">₹40,251.98</td><td class="num">₹90.69</td><td class="num"><strong>₹0.00</strong></td><td>CLOSED · RELEASED Verified</td></tr>
+        <tr><td><code>LN-E2E-FD-01</code> · Dec 27</td><td>FD-Lien Fund (<code>utrfd01disb</code>, 3m)</td><td class="num">₹1,00,000.00</td><td class="num">—</td><td class="num">₹0.00</td><td class="num">₹1,00,000.00</td><td>ACTIVE (<code>FD-TRIAL-001</code> locked)</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Double-Entry Matrix &amp; Key HTTP Error Codes</h2>
+    <table>
+      <thead><tr><th>Event</th><th>Debit (Dr)</th><th>Credit (Cr)</th></tr></thead>
+      <tbody>
+        <tr><td>FD Opening (Bank Only) / RD Instalment</td><td>Verified Bank (or RD Branch Cash)</td><td>FD / RD Liability</td></tr>
+        <tr><td>Deposit Interest Accrual / Maturity Transfer</td><td>Interest Expense / FD+Payable</td><td>Interest Payable / Matured Payable</td></tr>
+        <tr><td>Loan Funding / Top-Up Tranche</td><td>Loan Receivable</td><td>Verified House Bank (matched debit)</td></tr>
+        <tr><td>Loan Receipt (Accrual Basis)</td><td>Bank / Cash</td><td>Loan Receivable + Loan Interest Receivable (₹0 Income)</td></tr>
+        <tr><td>Loan Receipt (Direct-Income Basis)</td><td>Verified Bank</td><td>Loan Receivable + Loan Interest Income</td></tr>
+        <tr><td>Agent Handover</td><td>Receiving Cash</td><td>Agent Cash (never reduces loan twice!)</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Key HTTP Mappings:</strong> <code>403 NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED</code> · <code>409 NIDHI_LENDING_TERMS_ALREADY_EXIST</code> · <code>404 NIDHI_LOAN_NOT_FOUND</code> · <code>400 UNBALANCED_JOURNAL</code> · <code>400 NIDHI_FD_EVIDENCE_REQUIRED</code> · <code>400 NIDHI_CLOSURE_SLAB_OVERLAP</code> · <code>400 NIDHI_LOAN_RATE_SLAB_OVERLAP</code> · <code>400 NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED</code>.</p>
+    <p><strong>6 E2E Defects Fixed (<code>BUG-1..6</code>):</strong> PanelCard table overflow, false servicing warning, uppercase <code>nidhiUpperRef</code> codes, modal-scoped error notices, Checker funding auto-date from <code>signedStartDate</code>, and auto-synced bank debit <code>sourceRef</code>.</p>
+  </section>
+</body>
+</html>

@@ -160,3 +160,4 @@ NIDHI_LOCAL_CREDENTIALS.txt
 /.next-nidhi-*/
 
 !docs/PRODUCTION_OPERATIONS.html
+!client-documentation/**/*.html

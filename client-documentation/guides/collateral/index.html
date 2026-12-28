@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Collateral &amp; Secured Lending — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Register pledged assets, record appraised valuations and Loan-to-Value (LTV) limits, enforce dual-control custody, release cleared pledges, and run overdue loan disposal." />
+  <link rel="stylesheet" href="../../assets/css/portal.css" />
+</head>
+<body data-base="../../" data-page-id="collateral" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link active" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a><span class="sep">/</span><a href="../../index.html#by-module">Guides</a><span class="sep">/</span><span>Collateral &amp; Secured Lending</span></nav>
+        
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span class="badge badge-primary">Chapter 10</span>
+        <span class="badge badge-neutral">Audience: Maker, Checker, Branch Manager, Compliance Officer, Auditor</span>
+        <span class="badge badge-info">DEMO / SANDBOX VERIFIED</span>
+      </div>
+      <h1>Collateral &amp; Secured Lending</h1>
+      <p class="lead">Register pledged assets, record appraised valuations and Loan-to-Value (LTV) limits, enforce dual-control custody, release cleared pledges, and run overdue loan disposal.</p>
+      <div class="article-toolbar">
+        <button type="button" class="btn btn-secondary btn-sm" id="bookmarkBtn">Bookmark</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="completeBtn">Mark Complete</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Guide</button>
+      </div>
+    </header>
+    <section class="guide-section" id="sec-1"><h2><span class="section-num">1</span>Feature Name</h2><p><strong>Collateral &amp; Secured Lending</strong> (Chapter 10)</p></section><section class="guide-section" id="sec-2"><h2><span class="section-num">2</span>Overview</h2><p>Every secured loan relies on properly valued, safely stored collateral. Inside Lending (/nidhi/app/lending), the Collateral workflow tracks registration, valuation, LTV eligibility, vault custody, linkage to loans, release after closure, and overdue disposal.</p></section><section class="guide-section" id="sec-3"><h2><span class="section-num">3</span>Business Purpose</h2><p>Protect member deposits by ensuring loans remain backed by verified assets held under dual control and disposed of strictly under approved notices and accounting rules.</p></section><section class="guide-section" id="sec-4"><h2><span class="section-num">4</span>Who Can Use This Feature</h2><p>Makers register assets and prepare valuation/disposal proposals; independent Checkers verify physical custody, approve releases, and authorize disposals; Compliance monitors notice requirements.</p></section><section class="guide-section" id="sec-5"><h2><span class="section-num">5</span>Required Permissions</h2><p>Lending module access; custody lock, release, and disposal require independent Checker approval.</p></section><section class="guide-section" id="sec-6"><h2><span class="section-num">6</span>Prerequisites</h2><p>Active member, approved secured loan scheme specifying LTV cap, physical asset inspection and valuation evidence.</p></section><section class="guide-section" id="sec-7"><h2><span class="section-num">7</span>Navigation Path</h2><p><strong>Sidebar → Main → Lending (/nidhi/app/lending) → Collateral / Valuation / Custody tabs.</strong></p></section><section class="guide-section" id="sec-8"><h2><span class="section-num">8</span>Step-by-Step Instructions</h2><ol class="step-list"><li>Open Lending (/nidhi/app/lending) and start a Collateral Registration for the eligible member.</li><li>Enter asset description, quantity/weight (for gold), purity/details, and appraised valuation.</li><li>Review the server-calculated maximum eligible loan based on the approved Loan-to-Value (LTV) ceiling.</li><li>Route the packet to an independent Checker for physical Custody Verification and vault lock reference.</li><li>Link the verified collateral to the loan application prior to disbursement.</li><li>Upon full loan repayment and Closed status, submit a Collateral Release request for Checker approval and capture signed member acknowledgement.</li><li>If a secured loan becomes overdue beyond the recovery threshold: document required borrower notices, submit Disposal Proposal (Maker), obtain independent Checker approval, record approved auction/disposal proceeds, allocate to charges/interest/principal, and settle any surplus (payable to member) or shortfall (tracked receivable).</li></ol></section><section class="guide-section" id="sec-9"><h2><span class="section-num">9</span>Actual Application Screenshots</h2><div class="shot-grid">
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Collateral &amp; Custody — Gold / Silver Intake (Part 1 of 2)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/42a-collateral-gold-intake-part1.png" data-orig="../../screenshots/original/42a-collateral-gold-intake-part1.png" data-annot="../../screenshots/annotated/42a-collateral-gold-intake-part1.png" data-current="annot" data-zoomable data-title="Collateral &amp; Custody — Gold / Silver Intake (Part 1 of 2)" data-caption="Live top view: Secured Lending KPIs, active Collateral &amp; Custody tab, and Gold/Silver valuation form." alt="Collateral &amp; Custody — Gold / Silver Intake (Part 1 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Live top view: Secured Lending KPIs, active Collateral &amp; Custody tab, and Gold/Silver valuation form. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Collateral &amp; Custody — Property &amp; Foreclosure (Part 2 of 2)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/42b-collateral-property-table-part2.png" data-orig="../../screenshots/original/42b-collateral-property-table-part2.png" data-annot="../../screenshots/annotated/42b-collateral-property-table-part2.png" data-current="annot" data-zoomable data-title="Collateral &amp; Custody — Property &amp; Foreclosure (Part 2 of 2)" data-caption="Live bottom view: Property intake form, in-custody collateral register table, and Foreclosure Quote panel." alt="Collateral &amp; Custody — Property &amp; Foreclosure (Part 2 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Live bottom view: Property intake form, in-custody collateral register table, and Foreclosure Quote panel. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Collateral Custody Verification (Checker)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/43-collateral-custody.png" data-orig="../../screenshots/original/43-collateral-custody.png" data-annot="../../screenshots/annotated/43-collateral-custody.png" data-current="annot" data-zoomable data-title="Collateral Custody Verification (Checker)" data-caption="Independent Checker confirms physical vault packet custody before loan disbursement." alt="Collateral Custody Verification (Checker)" loading="lazy" />
+    <figcaption class="shot-caption">Independent Checker confirms physical vault packet custody before loan disbursement. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Loans &amp; Secured Lending Workspace</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/41-lending-workspace.png" data-orig="../../screenshots/original/41-lending-workspace.png" data-annot="../../screenshots/annotated/41-lending-workspace.png" data-current="annot" data-zoomable data-title="Loans &amp; Secured Lending Workspace" data-caption="Manage loan schemes, quotations, applications, sanctions, disbursements, repayments, and closures." alt="Loans &amp; Secured Lending Workspace" loading="lazy" />
+    <figcaption class="shot-caption">Manage loan schemes, quotations, applications, sanctions, disbursements, repayments, and closures. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Approvals Queue (Checker Review View)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/54-approvals-checker.png" data-orig="../../screenshots/original/54-approvals-checker.png" data-annot="../../screenshots/annotated/54-approvals-checker.png" data-current="annot" data-zoomable data-title="Approvals Queue (Checker Review View)" data-caption="Authorized Checker reviews pending items submitted by other users and records decisions." alt="Approvals Queue (Checker Review View)" loading="lazy" />
+    <figcaption class="shot-caption">Authorized Checker reviews pending items submitted by other users and records decisions. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure></div></section><section class="guide-section" id="sec-10"><h2><span class="section-num">10</span>Field-by-Field Explanation (11-Column Reference)</h2><div class="table-wrap"><table><thead><tr><th>Field Name</th><th>Description</th><th>Mandatory / Optional</th><th>Data Type</th><th>Accepted Values</th><th>Default Value</th><th>Validation Rules</th><th>Example Value</th><th>Editable?</th><th>Role Restrictions</th><th>Financial Impact</th></tr></thead><tbody><tr><td>Asset Category</td><td>Type of pledged collateral</td><td>Mandatory</td><td>Dropdown</td><td>Gold / Deposit Lien / Approved Asset</td><td>None</td><td>Per product policy</td><td>Gold Ornaments</td><td>Valuation modal</td><td>Maker/Checker</td><td>Sets LTV ceiling</td></tr><tr><td>Description &amp; Weight</td><td>Detailed item count and net/gross weight</td><td>Mandatory</td><td>Text + Number</td><td>Positive numeric weight</td><td>Blank</td><td>Net weight ≤ gross weight</td><td>2 bangles · 24.50g net</td><td>Valuation modal</td><td>Maker/Checker</td><td>Custody verification</td></tr><tr><td>Appraised Value (₹)</td><td>Verified valuation amount</td><td>Mandatory</td><td>Currency (INR)</td><td>&gt; 0.00</td><td>Blank</td><td>Independent appraiser ref recommended</td><td>₹80,000.00</td><td>Valuation modal</td><td>Maker/Checker</td><td>Drives max loan</td></tr><tr><td>LTV Ceiling (%)</td><td>Max permitted loan percentage</td><td>Read-only</td><td>Percentage</td><td>From approved loan scheme</td><td>Scheme value</td><td>Not editable by Maker</td><td>75%</td><td>No</td><td>System-enforced</td><td>Caps loan principal</td></tr><tr><td>Vault / Packet Reference</td><td>Physical storage location ID</td><td>Mandatory</td><td>Text</td><td>Unique packet label</td><td>Blank</td><td>Confirmed by Checker</td><td>VAULT-HO-P104</td><td>Custody modal</td><td>Checker</td><td>Dual-control trace</td></tr><tr><td>Notice &amp; Disposal Evidence</td><td>Proof of required borrower notices</td><td>Conditional</td><td>File / Text</td><td>Valid notice dates &amp; ref</td><td>None</td><td>Mandatory before disposal</td><td>notice-overdue-01.pdf</td><td>Disposal modal</td><td>Maker/Checker/Compliance</td><td>Legal protection</td></tr><tr><td>Disposal Proceeds (₹)</td><td>Actual approved sale/auction sum</td><td>Conditional</td><td>Currency (INR)</td><td>&gt; 0.00</td><td>Blank</td><td>Drives surplus/shortfall math</td><td>₹64,000.00</td><td>Disposal modal</td><td>Maker/Checker</td><td>Settles loan dues</td></tr></tbody></table></div></section><section class="guide-section" id="sec-11"><h2><span class="section-num">11</span>Mandatory &amp; Optional Fields</h2><p>Asset description, valuation, vault packet ID, and Checker custody verification are mandatory before loan disbursement. Overdue disposal strictly requires documented notices and Checker approval.</p></section><section class="guide-section" id="sec-12"><h2><span class="section-num">12</span>Validation Rules</h2><p>Loans exceeding LTV cap are blocked. Releasing collateral linked to an open (non-closed) loan is strictly denied. Disposal without Checker approval or notice evidence is blocked.</p></section><section class="guide-section" id="sec-13"><h2><span class="section-num">13</span>Business Rules</h2><p>Never bypass dual-control custody or borrower notice rules during overdue disposal. Disposal surplus belongs to the borrower; shortfall remains a tracked receivable.</p></section><section class="guide-section" id="sec-14"><h2><span class="section-num">14</span>Approval Requirements</h2><p>Valuation acceptance, custody lock, release, and overdue disposal all require independent Checker approval.</p></section><section class="guide-section" id="sec-15"><h2><span class="section-num">15</span>Financial Impact</h2><p>Custody/release has no GL balance effect (tracked in Gold Custody &amp; Valuation Register). Disposal posts proceeds against Charges → Interest → Principal, plus Surplus Payable or Shortfall Receivable.</p></section><section class="guide-section" id="sec-16"><h2><span class="section-num">16</span>Expected Outcome</h2><p>Collateral status transitions transparently from Registered → Under Custody → Released (normal) or Disposed (overdue settlement).</p></section><section class="guide-section" id="sec-17"><h2><span class="section-num">17</span>Status Changes</h2><div class="callout callout-info"><span class="callout-title">Lifecycle Transitions</span>Draft → Valued → Under Custody (Linked) → Released OR Disposed.</div></section><section class="guide-section" id="sec-18"><h2><span class="section-num">18</span>Generated Documents</h2><p>Gold Custody &amp; Valuation Register, Pledge Receipt, Release Acknowledgement, Disposal Settlement Statement.</p></section><section class="guide-section" id="sec-19"><h2><span class="section-num">19</span>Common Mistakes</h2><div class="callout callout-warning"><span class="callout-title">Watch Out For</span>Entering gross weight as net weight; attempting release while small interest/penalty balance remains; skipping borrower notice documentation before disposal.</div></section><section class="guide-section" id="sec-20"><h2><span class="section-num">20</span>Error Handling &amp; Recovery</h2><p>If disposal approval is blocked, confirm overdue status, notice attachments, and distinct Checker authority.</p></section><section class="guide-section" id="sec-21"><h2><span class="section-num">21</span>Reversal or Correction Procedure</h2><p>Released or disposed packets cannot be erased from history; any erroneous status entry requires escalated Compliance/Admin audit correction.</p></section><section class="guide-section" id="sec-22"><h2><span class="section-num">22</span>Frequently Asked Questions</h2><p>Q: Can one packet secure two active loans? A: Only where policy explicitly permits shared collateral within total LTV cap. Q: Where does surplus auction money go? A: Credited/marked payable to the borrower in the settlement statement.</p></section><section class="guide-section" id="sec-23"><h2><span class="section-num">23</span>Related Features</h2><p>9. Loan Management, Worked Example #14, 15. Approvals &amp; Governance.</p></section>
+<section class="guide-section v2-shot-section" id="v2-update-collateral">
+  <div class="v2-upgrade-banner">
+    <div class="v2-upgrade-banner__head">
+      <h2 class="v2-upgrade-banner__title">v1.2.0 Upgrade — Verified Security, Silver Fineness &amp; Atomic Release (NIDHI-52P/Q)</h2>
+      <span class="v2-pill v2-pill-ok">E2E Verified</span>
+    </div>
+    <ul>
+      <li><strong>Strict Permitted Classes:</strong> Only <code>GOLD</code> (including silver with explicit <em>millesimal fineness</em> and a pure-silver rate), <code>PROPERTY</code>, and <code>FD_LIEN</code> are supported. NSC, government securities, insurance policies, and RD liens remain <strong>unavailable</strong>.</li>
+      <li><strong>Packet Barcode vs Valuation ID:</strong> The packet barcode identifies the retained document, while the <strong>scoped Valuation ID</strong> links the quote, sanction decision, and loan security row (supports uppercase refs like <code>GLD-E2E-JANANI-01</code> via <code>nidhiUpperRef</code>).</li>
+      <li><strong>Dual Custody Alone ≠ Pledge:</strong> Newly linked packets require ALL of: (1) scoped valuation ID, (2) approved member, (3) independent dual-custody acceptance (<code>IN_CUSTODY</code>), (4) encrypted appraisal/pledge PDF upload, and (5) independent Checker download/decrypt + <code>SECURITY_VERIFIED</code> event.</li>
+      <li><strong>Atomic Release &amp; Overdue Checks:</strong> Member overdue/NPA/written-off/positive-DPD checks run before quote, sanction, funding, and top-up draws. Releasing a closed loan atomically marks the matching collateral packet <strong><code>RELEASED Verified</code></strong>.</li>
+      <li><strong>FD-Lien Rules:</strong> Only funded, active, unexpired FDs owned by the borrower qualify; loan maturity must fit within FD maturity; zero automatic setoff against FD principal.</li>
+    </ul>
+  </div>
+  <div class="shot-grid">
+    
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Gold / Silver Intake Valuation Modal</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-21-gold-intake-modal.png" data-orig="../../screenshots/v2-upgrade/v2-21-gold-intake-modal.png" data-annot="../../screenshots/v2-upgrade/v2-21-gold-intake-modal.png" data-current="annot" data-zoomable data-title="Gold / Silver Intake Valuation Modal" data-caption="GLD-E2E-JANANI-01 appraised at 22K, 24g net, ₹1,80,000 valuation (max ₹1,44,000 eligible)." alt="Gold / Silver Intake Valuation Modal" loading="lazy" />
+    <figcaption class="shot-caption">GLD-E2E-JANANI-01 appraised at 22K, 24g net, ₹1,80,000 valuation (max ₹1,44,000 eligible). <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+    
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Dual-Custody Vault Acceptance</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-22-gold-dual-custody-accept.png" data-orig="../../screenshots/v2-upgrade/v2-22-gold-dual-custody-accept.png" data-annot="../../screenshots/v2-upgrade/v2-22-gold-dual-custody-accept.png" data-current="annot" data-zoomable data-title="Dual-Custody Vault Acceptance" data-caption="Independent Checker accepts physical vault packet into IN_CUSTODY." alt="Dual-Custody Vault Acceptance" loading="lazy" />
+    <figcaption class="shot-caption">Independent Checker accepts physical vault packet into IN_CUSTODY. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+    
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Encrypted PDF Verified (SECURITY_VERIFIED)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-23-gold-proof-verified.png" data-orig="../../screenshots/v2-upgrade/v2-23-gold-proof-verified.png" data-annot="../../screenshots/v2-upgrade/v2-23-gold-proof-verified.png" data-current="annot" data-zoomable data-title="Encrypted PDF Verified (SECURITY_VERIFIED)" data-caption="Checker downloads, decrypts, and records SECURITY_VERIFIED before sanction." alt="Encrypted PDF Verified (SECURITY_VERIFIED)" loading="lazy" />
+    <figcaption class="shot-caption">Checker downloads, decrypts, and records SECURITY_VERIFIED before sanction. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+    
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Atomic Collateral Release (RELEASED Verified)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span><span class="v2-pill v2-pill-ok">Live E2E Capture</span></span>
+    </div>
+    <img src="../../screenshots/v2-upgrade/v2-30-gold-custody-released.png" data-orig="../../screenshots/v2-upgrade/v2-30-gold-custody-released.png" data-annot="../../screenshots/v2-upgrade/v2-30-gold-custody-released.png" data-current="annot" data-zoomable data-title="Atomic Collateral Release (RELEASED Verified)" data-caption="After LN-E2E-GOLD-01 closed at ₹0.00, packet GLD-E2E-JANANI-01 released cleanly." alt="Atomic Collateral Release (RELEASED Verified)" loading="lazy" />
+    <figcaption class="shot-caption">After LN-E2E-GOLD-01 closed at ₹0.00, packet GLD-E2E-JANANI-01 released cleanly. <em>(Click image to zoom full-screen.)</em></figcaption>
+  </figure>
+  </div>
+</section>
+<section class="guide-section" id="sec-24"><h2><span class="section-num">24</span>Next Recommended Activity</h2><p>Proceed to Chapter 11 (Collections Management).</p></section>
+  
+        <div class="article-pager">
+        <a class="pager-card" href="../../guides/loans/index.html"><div class="pager-label">← Previous</div><div class="pager-title">Chapter 9 — Loan Management</div></a>
+        <a class="pager-card" style="text-align:right" href="../../guides/collections/index.html"><div class="pager-label">Next →</div><div class="pager-title">Chapter 11 — Collections Management</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#sec-1">1. Feature Name</a></li><li><a href="#sec-2">2. Overview</a></li><li><a href="#sec-3">3. Business Purpose</a></li><li><a href="#sec-4">4. Who Can Use This Feature</a></li><li><a href="#sec-5">5. Required Permissions</a></li><li><a href="#sec-6">6. Prerequisites</a></li><li><a href="#sec-7">7. Navigation Path</a></li><li><a href="#sec-8">8. Step-by-Step Instructions</a></li><li><a href="#sec-9">9. Actual Application Screenshots</a></li><li><a href="#sec-10">10. Field-by-Field Explanation (11-Column Reference)</a></li><li><a href="#sec-11">11. Mandatory &amp; Optional Fields</a></li><li><a href="#sec-12">12. Validation Rules</a></li><li><a href="#sec-13">13. Business Rules</a></li><li><a href="#sec-14">14. Approval Requirements</a></li><li><a href="#sec-15">15. Financial Impact</a></li><li><a href="#sec-16">16. Expected Outcome</a></li><li><a href="#sec-17">17. Status Changes</a></li><li><a href="#sec-18">18. Generated Documents</a></li><li><a href="#sec-19">19. Common Mistakes</a></li><li><a href="#sec-20">20. Error Handling &amp; Recovery</a></li><li><a href="#sec-21">21. Reversal or Correction Procedure</a></li><li><a href="#sec-22">22. Frequently Asked Questions</a></li><li><a href="#sec-23">23. Related Features</a></li><li><a href="#v2-update-collateral">★ V2 Upgrade Notes</a></li><li><a href="#sec-24">24. Next Recommended Activity</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../../search-index/search-index.js"></script>
+  <script src="../../assets/js/portal.js"></script>
+  
+</body>
+</html>

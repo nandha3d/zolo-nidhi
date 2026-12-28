@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Troubleshooting Knowledge Base — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Searchable troubleshooting guide covering 16 common operational issues and safe recovery actions." />
+  <link rel="stylesheet" href="../assets/css/portal.css" />
+</head>
+<body data-base="../" data-page-id="troubleshooting" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link active" data-id="troubleshooting" data-roles="all" href="../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a><span class="sep">/</span><span>Troubleshooting KB</span></nav>
+        
+      <header class="article-header">
+        <div class="article-eyebrow"><span class="badge badge-primary">Chapter 19</span><span class="badge badge-warning">16 Common Scenarios</span></div>
+        <h1>Troubleshooting Knowledge Base</h1>
+        <p class="lead">Find safe corrective steps for common errors, pending states, permission denials, cheque delays, and session issues.</p>
+      </header>
+      <input type="search" class="kb-search" placeholder="Filter issues (e.g., login, cheque, pending, balance, upload)..." data-filter-input=".kb-card" />
+      
+    <section class="guide-section kb-card" id="ts-0">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Unable to log in / Invalid credentials</h3>
+        <span class="badge badge-info">Authentication</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Wrong username/password, Caps Lock enabled, wrong portal (staff vs member), or deactivated account.</td></tr>
+        <tr><th>User Checks</th><td>Confirm URL (/nidhi/login for staff; /nidhi/member/login for members). Check Caps Lock.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Use Forgot Password if unsure, or ask your Organisation Admin to confirm account status.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not repeatedly guess passwords or use another colleague’s login.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Account locked or still failing after reset.</td></tr>
+        <tr><th>Info for Support</th><td>Username, portal URL, timestamp, exact message.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-1">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Forgotten password / Reset link expired</h3>
+        <span class="badge badge-info">Authentication</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Password reset links are time-limited and single-use.</td></tr>
+        <tr><th>User Checks</th><td>Check spam/junk folder and verify you clicked the most recent email.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Submit a fresh request on /nidhi/forgot-password and complete the reset promptly.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not reuse an old reset link or forward it to anyone.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Email does not arrive within 15 minutes.</td></tr>
+        <tr><th>Info for Support</th><td>Registered email address and request time.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-2">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Access Denied / Missing permissions</h3>
+        <span class="badge badge-info">Authorization</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Your role or branch does not grant access to that screen or action (e.g., pure Teller cannot open Governance/Setup).</td></tr>
+        <tr><th>User Checks</th><td>Confirm the active branch selector matches your assigned branch.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Request the appropriate role/authority grant from your Organisation Admin with business justification.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not ask another user to share credentials to bypass permissions.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Legitimate assigned task blocked after role verification.</td></tr>
+        <tr><th>Info for Support</th><td>Username, assigned branch, screen URL, action attempted.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-3">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Member not found in search</h3>
+        <span class="badge badge-info">Members</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Member is in another branch, typo in name/code, or still in Draft/Pending status.</td></tr>
+        <tr><th>User Checks</th><td>Check branch filter and try partial name or mobile/member code.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Review Pending Approvals queue or confirm with Maker whether onboarding was submitted.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not create a duplicate member profile before verifying.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Approved member missing across all permitted searches.</td></tr>
+        <tr><th>Info for Support</th><td>Member name, approximate admission date, branch.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-4">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Duplicate member blocked</h3>
+        <span class="badge badge-info">Members</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Existing member shares the same identity number, phone, or key demographic details.</td></tr>
+        <tr><th>User Checks</th><td>Open the duplicate comparison screen to inspect the matched record.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Reuse the existing approved member profile or ask Checker to document why it is distinct.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not alter ID digits to force a duplicate record through.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Two genuinely different people share matching metadata.</td></tr>
+        <tr><th>Info for Support</th><td>New application ref, matched member code.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-5">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Invalid KYC document / Upload rejected</h3>
+        <span class="badge badge-info">Members / Setup</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Unsupported file format, oversized file, or unreadable/missing mandatory document.</td></tr>
+        <tr><th>User Checks</th><td>Confirm file format (PDF/PNG/JPG) and size limits shown in the upload dialog.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Re-scan clearly in a supported format and upload again.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not upload blank, cropped, or password-protected files.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Valid PDF/image repeatedly rejected.</td></tr>
+        <tr><th>Info for Support</th><td>File format, file size, exact upload error.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-6">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Transaction stuck in Pending status</h3>
+        <span class="badge badge-info">Deposits / Loans / Approvals</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Awaiting independent Checker approval or bank/cheque clearing confirmation.</td></tr>
+        <tr><th>User Checks</th><td>Open Approvals Queue or Transaction History to inspect current owner.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Notify the assigned Checker (or await bank clearing confirmation).</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">NEVER submit a duplicate transaction while the first is Pending.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Pending status unchanged beyond expected SLA with no owner.</td></tr>
+        <tr><th>Info for Support</th><td>Transaction reference, date, amount, module.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-7">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Payment failed during posting</h3>
+        <span class="badge badge-info">Collections / Sandbox</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Network drop, validation error, or simulated payment gateway failure in sandbox.</td></tr>
+        <tr><th>User Checks</th><td>Check account balance and transaction history first to confirm nothing posted.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Only after confirming status is Failed/Not Posted, correct inputs and retry once.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Never blindly double-click Submit or retry without checking history.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Balance changed despite failure message.</td></tr>
+        <tr><th>Info for Support</th><td>Member code, amount, time, screenshot of message.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-8">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Payment status unknown / timeout</h3>
+        <span class="badge badge-info">Integrations / Payments</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Browser or network interrupted before confirmation returned.</td></tr>
+        <tr><th>User Checks</th><td>Refresh history/ledger and check the Approvals/Sandbox Webhook log.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Wait for status reconciliation or ask Accountant to verify ledger/bank statement.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do NOT re-initiate payment — risk of duplicate debit.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Status remains ambiguous after ledger refresh.</td></tr>
+        <tr><th>Info for Support</th><td>Reference ID, amount, timestamp, payment mode.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-9">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Approval button unavailable / hidden</h3>
+        <span class="badge badge-info">Approvals</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>You are the Maker who submitted the record, lack Checker authority, or the record is already decided.</td></tr>
+        <tr><th>User Checks</th><td>Verify Requested By vs your username and check your active role badge.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Route the pending item to a separate authorized Checker user.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Never attempt to approve your own submission.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Zero authorized Checkers available at the branch.</td></tr>
+        <tr><th>Info for Support</th><td>Request ID, Maker name, branch.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-10">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Incorrect balance displayed</h3>
+        <span class="badge badge-info">Deposits / Loans / Teller</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Unapproved pending transaction, uncleared cheque, wrong branch selected, or wrong as-of date.</td></tr>
+        <tr><th>User Checks</th><td>Switch to the correct branch/date and inspect Pending vs Posted items.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Confirm uncleared cheques are excluded until cleared; request reversal only if a posted entry is genuinely wrong.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Never manually overwrite balances or delete records.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Posted ledger debits and credits disagree.</td></tr>
+        <tr><th>Info for Support</th><td>Account number, expected vs displayed amount, statement screenshot.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-11">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Cheque still Pending after deposit</h3>
+        <span class="badge badge-info">Cheques</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Clearing confirmation has not yet been recorded and Checker-approved.</td></tr>
+        <tr><th>User Checks</th><td>Open Teller → Cheques tab and inspect cheque status and deposit date.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Once bank confirms realization, update clearing status and obtain Checker approval.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not credit the member via a separate cash deposit to compensate.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Bank statement shows cleared but system rejects update.</td></tr>
+        <tr><th>Info for Support</th><td>Cheque number, bank name, deposit date, clearing date.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-12">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Report not generated / Empty report</h3>
+        <span class="badge badge-info">Reports / Compliance</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Selected date is in the future, branch has no transactions in range, or user lacks Company-level report rights.</td></tr>
+        <tr><th>User Checks</th><td>Verify as-of date (must be ≤ business date) and active branch.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Adjust date range or ask an authorized superadmin Checker for Company-wide reports.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not assume empty means data loss before checking filters.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Populated branch returns error on valid date.</td></tr>
+        <tr><th>Info for Support</th><td>Report name, branch, date range, role.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-13">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Unable to print receipt or manual</h3>
+        <span class="badge badge-info">Receipts / Browser</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Pop-up blocker enabled, print preview disabled, or printer offline.</td></tr>
+        <tr><th>User Checks</th><td>Allow pop-ups for the NidhiCore domain or use Ctrl+P.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Download PDF where available and print from your PDF viewer.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not re-post the transaction just to get another receipt.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Receipt PDF/page fails to load.</td></tr>
+        <tr><th>Info for Support</th><td>Browser name/version, receipt number.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-14">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Unable to download export file</h3>
+        <span class="badge badge-info">Reports / Exports</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Browser download block, expired session, or missing export permission.</td></tr>
+        <tr><th>User Checks</th><td>Confirm session is active and browser allows downloads from this site.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Refresh, re-authenticate if needed, and retry the export.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not share exported spreadsheets containing member PII over unencrypted chat.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Download fails across browsers.</td></tr>
+        <tr><th>Info for Support</th><td>Report type, filter values, browser error.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-15">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Session expired message</h3>
+        <span class="badge badge-info">Authentication</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Idle timeout or logout in another tab/window.</td></tr>
+        <tr><th>User Checks</th><td>Check whether unsaved form changes exist before refreshing.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Sign in again on /nidhi/login and verify whether your draft saved before continuing.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not leave shared counter terminals logged in unattended.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Logged out immediately within seconds of signing in.</td></tr>
+        <tr><th>Info for Support</th><td>Browser, approximate time, action before expiry.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-16">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">Statutory conflict warning in Closure Policy</h3>
+        <span class="badge badge-info">Phase 3 / Compliance</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Proposed lock-in (&lt; 3m), 0% interest window (&lt; 6m), penalty (&lt; 2%), overlapping slab, or rate exceeds Rule 13(6) / Rule 13(5) defaults.</td></tr>
+        <tr><th>User Checks</th><td>Review the exact rule codes listed inside the warning notice.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Either adjust values back inside statutory bounds OR click &quot;Initiate Statutory Override&quot; to follow the controlled override workflow.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Never try to bypass the warning through ordinary Checker approval.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Statutory amendment awaiting product update.</td></tr>
+        <tr><th>Info for Support</th><td>Conflicting rule code, original vs proposed value, supporting circular.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-17">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">NIDHI_SETTLEMENT_BLOCKED_NON_COMPLIANT_OVERRIDE</h3>
+        <span class="badge badge-info">Statutory Overrides / Closure</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Referenced override is a COMPANY_EXCEPTION without legal exemption, unverified, expired, or revoked.</td></tr>
+        <tr><th>User Checks</th><td>Open Compliance → Statutory Overrides and inspect Compliance Status and Live Settlement badges.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Use the standard statutory rule or obtain a verified statutory exemption/amendment override with full approvals.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Do not assume internal approval confers legal settlement eligibility.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Legally recognized order not yet uploaded/verified.</td></tr>
+        <tr><th>Info for Support</th><td>Override code, compliance status, business date.</td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="guide-section kb-card" id="ts-18">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <h3 style="margin:0;">NIDHI_GOVERNANCE_PERMISSION_DENIED</h3>
+        <span class="badge badge-info">RBAC / Governance</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th style="width:180px">Possible Cause</th><td>Active user lacks the required granular permission (e.g., System Admin attempting to approve/activate an override, or CA attempting activation).</td></tr>
+        <tr><th>User Checks</th><td>Verify your role grants and professional designations in Staff &amp; Authority (/nidhi/app/staff).</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Hand off the action to the properly designated Maker, CA/CS/Legal Reviewer, Authorized Management, or independent Checker.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong style="color:var(--danger)">Never grant overlapping Maker + Checker roles to the same user.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Staff grant missing for an appointed officer.</td></tr>
+        <tr><th>Info for Support</th><td>Username, attempted command, required permission code.</td></tr>
+      </tbody></table></div>
+    </section>
+    
+        
+    <section class="guide-section kb-card" id="ts-19">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">NIDHI_LOAN_V2_ONLY_ORIGINATION_REQUIRED (HTTP 403)</h3>
+        <span class="badge badge-info">Loan V2 Cutover (NIDHI-53A)</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Legacy loan draft, sanction, or API creation attempted after permanent V2-only cutover.</td></tr>
+        <tr><th>User Checks</th><td>Confirm caller submits schemeVersionId / LOAN_V2.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Use LoanV2SanctionModal (&quot;Sanction a V2 Loan&quot;) at /nidhi/app/lending.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Never re-enable legacy origination routes.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Automated integration hitting old POST /api/v1/loans payload.</td></tr>
+        <tr><th>Info for Support</th><td>Endpoint, HTTP status, payload generation.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-20">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">NIDHI_LOAN_V2_CHANNEL_DISABLED</h3>
+        <span class="badge badge-info">Loan V2 Channels (NIDHI-53)</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Requested UPI, Cash, Cheque, or Portal channel flag defaults OFF.</td></tr>
+        <tr><th>User Checks</th><td>Check tenant AppSetting flags in Settings / admin scripts.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Use matched Bank Transfer, or complete finance review before enabling that single channel flag.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Never enable all flags simultaneously without reconciliation close.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Enabled flag still rejected.</td></tr>
+        <tr><th>Info for Support</th><td>Tenant ID, channel name, flag value.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-21">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">NIDHI_FD_EVIDENCE_REQUIRED</h3>
+        <span class="badge badge-info">FD-Lien Quote</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Member selected FD_LIEN collateral class without picking a funded, active, unexpired FD.</td></tr>
+        <tr><th>User Checks</th><td>Check whether the member has an active FD maturing on or after loan maturity.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Select a qualifying FD inside LoanV2SanctionModal before quoting.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Do not expect an unfunded or expired FD to appear.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Active qualifying FD missing from picker.</td></tr>
+        <tr><th>Info for Support</th><td>Member code, FD code, loan maturity date.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-22">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">NIDHI_LENDING_TERMS_ALREADY_EXIST (HTTP 409)</h3>
+        <span class="badge badge-info">Lending Terms (?tab=terms)</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Duplicate collateral-class terms submitted for same tenant/app/policy/class (fixed HTTP 409 in e7793b10).</td></tr>
+        <tr><th>User Checks</th><td>Open Approved Lending Terms table to inspect existing active terms.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Revise the existing policy version instead of duplicating.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Never overwrite approved rows directly.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Needed revision blocked unexpectedly.</td></tr>
+        <tr><th>Info for Support</th><td>Collateral class, policy version ID.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-23">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">NIDHI_CLOSURE_SLAB_OVERLAP / NIDHI_LOAN_RATE_SLAB_OVERLAP</h3>
+        <span class="badge badge-info">FD/RD &amp; Loan Slabs</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Overlapping month/day ranges inside a custom preclosure or stepped overdue-rate slab chart.</td></tr>
+        <tr><th>User Checks</th><td>Review from/to bounds in the same trigger group.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Fix ranges so interiors never overlap (touching edges allowed on FD INCLUSIVE_LOWER_FIRST only).</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Never subtract penalty twice on FINAL_ANNUAL_PCT charts.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Valid touching boundary rejected.</td></tr>
+        <tr><th>Info for Support</th><td>Rule code, JSON slab rows.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-24">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">NIDHI_LEDGER_BANK_EVIDENCE_REQUIRED</h3>
+        <span class="badge badge-info">Bank Match / Funding</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Selected bank statement line reference, amount, direction, or value date does not match exactly.</td></tr>
+        <tr><th>User Checks</th><td>Open Accounting → Bank &amp; Settlement (Unmatched lines appear first).</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Select the exact unmatched bank line ref (auto-synced in Checker funding after BUG-6 fix).</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Never reuse an already-matched UTR/ref.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Valid unmatched ref rejected.</td></tr>
+        <tr><th>Info for Support</th><td>Bank line ref, date, amount, direction.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-25">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">UNBALANCED_JOURNAL (HTTP 400)</h3>
+        <span class="badge badge-info">Accounting (DEF-P8-AC02)</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Manual journal debits do not equal credits (now cleanly returns HTTP 400 instead of 500).</td></tr>
+        <tr><th>User Checks</th><td>Sum all Debit and Credit lines to 2 decimal places.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Adjust voucher lines until Sum(Dr) === Sum(Cr) exactly.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Never bypass balancing checks.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Balanced lines still rejected.</td></tr>
+        <tr><th>Info for Support</th><td>Line items, rounding digits.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-26">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">NIDHI_LOAN_NOT_FOUND (HTTP 404)</h3>
+        <span class="badge badge-info">Foreclosure / Servicing</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Loan ID does not exist in active tenant/branch/module (now returns HTTP 404 instead of 500).</td></tr>
+        <tr><th>User Checks</th><td>Verify active branch switcher and uppercase loan code.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Switch to the owning branch and open the loan from /nidhi/app/lending.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Never widen branch filters.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Loan visible in list but 404 on action.</td></tr>
+        <tr><th>Info for Support</th><td>Loan code, active branch ID, action name.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-27">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">NIDHI_LOAN_V2_ACCRUAL_DISABLED / PENALTIES_DISABLED</h3>
+        <span class="badge badge-info">Phase 3 / Phase 4</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Optional accrual-basis accounting or penalty/waiver workflow flag is OFF.</td></tr>
+        <tr><th>User Checks</th><td>Confirm tenant policy readiness for accrual vs direct-income basis.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Keep standard direct-income flow, or enable only after finance review and GL mapping.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Never mix direct-income and accrual basis on one loan.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Flag enabled but posting fails.</td></tr>
+        <tr><th>Info for Support</th><td>GL code 4100/penalty_receivable status.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="guide-section kb-card" id="ts-28">
+      <div class="v2-inline-row">
+        <h3 class="v2-h3-flush">Missing &quot;Secured Loan Quotation&quot; button or uppercase code error</h3>
+        <span class="badge badge-info">Lending UI (BUG-3 / NIDHI-53A)</span>
+      </div>
+      <div class="table-wrap"><table><tbody>
+        <tr><th class="v2-th-sm">Possible Cause</th><td>Quote button merged into LoanV2SanctionModal; uppercase GLD-*/LN-* codes fixed via nidhiUpperRef.</td></tr>
+        <tr><th>User Checks</th><td>Hard-refresh browser after rebuild; click &quot;Sanction a V2 Loan&quot;.</td></tr>
+        <tr><th>Safe Corrective Action</th><td>Quote, save draft, and sanction inside the single V2 modal.</td></tr>
+        <tr><th>Actions to Avoid</th><td><strong class="v2-text-danger">Do not use retired /nidhi/loans URLs.</strong></td></tr>
+        <tr><th>Escalation Criteria</th><td>Modal error invisible behind backdrop.</td></tr>
+        <tr><th>Info for Support</th><td>Browser screenshot + console error (BUG-4 fixed).</td></tr>
+      </tbody></table></div>
+    </section>
+        <div class="article-pager">
+        <a class="pager-card" href="../daily-operations/index.html"><div class="pager-label">← Previous</div><div class="pager-title">18. Daily Operations</div></a>
+        <a class="pager-card" style="text-align:right" href="../faq/index.html"><div class="pager-label">Next →</div><div class="pager-title">20. Frequently Asked Questions</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      
+    </div>
+  </div>
+
+  <script src="../search-index/search-index.js"></script>
+  <script src="../assets/js/portal.js"></script>
+  
+</body>
+</html>

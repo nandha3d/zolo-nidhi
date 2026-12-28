@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Training &amp; Practice Centre — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Role-based learning paths, practice exercises, bookmarks, progress tracking, and knowledge-check quiz." />
+  <link rel="stylesheet" href="../assets/css/portal.css" />
+</head>
+<body data-base="../" data-page-id="training" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link active" data-id="training" data-roles="all" href="../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a><span class="sep">/</span><span>Training &amp; Practice Centre</span></nav>
+        
+      <header class="article-header">
+        <div class="article-eyebrow"><span class="badge badge-primary">Chapter 22</span><span class="badge badge-success">Synthetic Practice Only</span></div>
+        <h1>Training &amp; Practice Centre</h1>
+        <p class="lead">Follow structured role-based learning paths, track completed modules locally in your browser, save bookmarks, and test your knowledge with instant answer explanations.</p>
+        <div class="article-toolbar">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Training Summary</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="resetTrainingBtn">Reset Local Progress</button>
+        </div>
+      </header>
+      <section class="guide-section" id="progress">
+        <h2>My Learning Progress &amp; Saved Bookmarks</h2>
+        <p id="trainingProgressText" style="font-weight:600;">0 of 16 modules completed (0%)</p>
+        <div class="progress-bar-outer"><div class="progress-bar-inner" id="trainingProgressBar" data-total="16" style="width:0%"></div></div>
+        <h3 style="margin-top:18px;">Saved Bookmarks</h3>
+        <div id="savedBookmarksList"></div>
+      </section>
+      
+    <section class="guide-section" id="path-admin">
+      <h2>Organisation Admin / Owner</h2>
+      <p><strong>Prerequisites:</strong> Basic understanding of Nidhi company governance and branch structure.</p>
+      <p><strong>Learning Objectives:</strong></p><ul><li>Complete Phase 1–5 company setup sequence</li><li>Create branches and grant Maker/Checker authorities safely</li><li>Audit company-level compliance and reports</li></ul>
+      <p><strong>Modules to Study:</strong> 1–2. Getting Started · 3. Organisation Setup (P1–P5) · 15. Approvals &amp; Governance · 16. Reports &amp; Dashboards</p>
+      <div class="callout callout-info"><span class="callout-title">Practice Exercise (Synthetic Sandbox Accounts Only)</span>In Sandbox: create a synthetic branch draft, assign separate Maker and Checker roles, and verify Maker cannot approve their own submission.</div>
+      <p><strong>Expected Outcome:</strong> Phase 1–2 setup statuses clearly distinguish Draft, Pending Review, and Approved snapshots.</p>
+    </section>
+    <section class="guide-section" id="path-branch">
+      <h2>Branch Manager / Checker</h2>
+      <p><strong>Prerequisites:</strong> Assigned Checker authority on a synthetic training branch.</p>
+      <p><strong>Learning Objectives:</strong></p><ul><li>Evaluate submitted KYC, deposits, loans, and collateral with evidence</li><li>Return incomplete submissions with clear notes</li><li>Approve Teller day-end closing sessions</li></ul>
+      <p><strong>Modules to Study:</strong> 4. Members &amp; KYC · 7. Fixed Deposits · 9. Loans · 10. Collateral · 15. Approvals &amp; Governance</p>
+      <div class="callout callout-info"><span class="callout-title">Practice Exercise (Synthetic Sandbox Accounts Only)</span>In Sandbox: open a pending member application, return it once with a reason, then inspect and approve the corrected resubmission.</div>
+      <p><strong>Expected Outcome:</strong> Audit history preserves both the return note and final distinct Checker approval.</p>
+    </section>
+    <section class="guide-section" id="path-teller">
+      <h2>Teller / Cashier</h2>
+      <p><strong>Prerequisites:</strong> Teller role assigned to a training branch.</p>
+      <p><strong>Learning Objectives:</strong></p><ul><li>Open and close a cash drawer session accurately</li><li>Post counter deposits/withdrawals and receive cheques safely</li><li>Document shortages or excesses transparently</li></ul>
+      <p><strong>Modules to Study:</strong> 6. Savings Accounts · 12. Teller &amp; Cash Operations · 13. Cheque Management · 18. Daily Operations</p>
+      <div class="callout callout-info"><span class="callout-title">Practice Exercise (Synthetic Sandbox Accounts Only)</span>In Sandbox: open a session with ₹10,000 opening cash, record a ₹2,500 deposit and a pending cheque, confirm balance updates correctly, and submit day-end close.</div>
+      <p><strong>Expected Outcome:</strong> Expected cash equals ₹12,500; pending cheque does not inflate available cash or member balance.</p>
+    </section>
+    <section class="guide-section" id="path-accountant">
+      <h2>Accountant &amp; Auditor</h2>
+      <p><strong>Prerequisites:</strong> Familiarity with double-entry bookkeeping.</p>
+      <p><strong>Learning Objectives:</strong></p><ul><li>Verify Trial Balance (Dr = Cr) and subledger reconciliation</li><li>Execute an audit-safe transaction reversal</li><li>Inspect compliance snapshots and reserve headroom</li></ul>
+      <p><strong>Modules to Study:</strong> 14. Accounting &amp; Ledger · Worked Financial Examples · 16. Reports &amp; Dashboards · 17. External Integrations</p>
+      <div class="callout callout-info"><span class="callout-title">Practice Exercise (Synthetic Sandbox Accounts Only)</span>In Sandbox: inspect an approved reversal entry and verify the original entry remains visible while net member balance equals ₹0.00.</div>
+      <p><strong>Expected Outcome:</strong> Zero unexplained variance between subledgers and GL control accounts.</p>
+    </section>
+    <section class="guide-section" id="path-agent">
+      <h2>Collection Agent</h2>
+      <p><strong>Prerequisites:</strong> Collection Agent role assigned to a training branch.</p>
+      <p><strong>Learning Objectives:</strong></p><ul><li>Look up member dues accurately</li><li>Record cash/cheque/digital receipts without duplicate posting</li><li>Reconcile and hand over daily collections</li></ul>
+      <p><strong>Modules to Study:</strong> 4. Members (Search) · 8. Recurring Deposits · 11. Collections Management · 19. Troubleshooting</p>
+      <div class="callout callout-info"><span class="callout-title">Practice Exercise (Synthetic Sandbox Accounts Only)</span>In Sandbox: record a ₹1,500 partial loan repayment, verify allocation order (Penalty → Interest → Principal), and review the generated receipt.</div>
+      <p><strong>Expected Outcome:</strong> Single receipt generated; arrears updated accurately.</p>
+    </section>
+      <section class="guide-section quiz-container" id="quiz" data-quiz-id="core-ops-quiz">
+        <h2>Knowledge-Check Quiz (12 Questions)</h2>
+        <p>Select your answers below and click <strong>Submit Quiz</strong> to see your score and detailed explanations. Passing mark: 80%.</p>
+        
+    <div class="quiz-item" data-answer="B">
+      <div class="quiz-q">1. Who is allowed to approve a financial record prepared by a Maker?</div>
+      <label class="quiz-opt"><input type="radio" name="q1" value="A" /><span>A. The same Maker after waiting 5 minutes</span></label><label class="quiz-opt"><input type="radio" name="q1" value="B" /><span>B. A separate, authorized Checker user</span></label><label class="quiz-opt"><input type="radio" name="q1" value="C" /><span>C. Any Teller on shift</span></label><label class="quiz-opt"><input type="radio" name="q1" value="D" /><span>D. No approval is required in NidhiCore</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Maker-Checker segregation enforces that two distinct authorized users participate: one prepares (Maker) and a separate user reviews and approves (Checker).</div>
+    </div>
+    <div class="quiz-item" data-answer="C">
+      <div class="quiz-q">2. When does a received member cheque update the member’s available deposit balance?</div>
+      <label class="quiz-opt"><input type="radio" name="q2" value="A" /><span>A. Immediately when handed to the Teller</span></label><label class="quiz-opt"><input type="radio" name="q2" value="B" /><span>B. At midnight automatically</span></label><label class="quiz-opt"><input type="radio" name="q2" value="C" /><span>C. Only after bank clearing confirmation and approval</span></label><label class="quiz-opt"><input type="radio" name="q2" value="D" /><span>D. When the member uploads a photo of the cheque</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Cheques remain in Pending status upon receipt and never credit member balances until bank clearing is confirmed and approved.</div>
+    </div>
+    <div class="quiz-item" data-answer="B">
+      <div class="quiz-q">3. A payment attempt timed out and shows &quot;Pending / Unknown Status&quot;. What should you do first?</div>
+      <label class="quiz-opt"><input type="radio" name="q3" value="A" /><span>A. Immediately submit the payment again</span></label><label class="quiz-opt"><input type="radio" name="q3" value="B" /><span>B. Check the transaction status, history, and ledger first</span></label><label class="quiz-opt"><input type="radio" name="q3" value="C" /><span>C. Ask the member to pay in cash immediately</span></label><label class="quiz-opt"><input type="radio" name="q3" value="D" /><span>D. Delete the pending row</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Never retry a financial transaction blindly. Always verify its current status and ledger/bank state to avoid duplicate debits.</div>
+    </div>
+    <div class="quiz-item" data-answer="C">
+      <div class="quiz-q">4. How should a deposit posted to the wrong member account be corrected?</div>
+      <label class="quiz-opt"><input type="radio" name="q4" value="A" /><span>A. Edit the posted record to change the member ID</span></label><label class="quiz-opt"><input type="radio" name="q4" value="B" /><span>B. Delete the entry from the database</span></label><label class="quiz-opt"><input type="radio" name="q4" value="C" /><span>C. Submit a Checker-approved reversal entry, then post a new correct deposit</span></label><label class="quiz-opt"><input type="radio" name="q4" value="D" /><span>D. Reduce the balance manually tomorrow</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Posted ledger entries are immutable for audit integrity. Corrections always use a balanced reversal entry plus a fresh correct entry.</div>
+    </div>
+    <div class="quiz-item" data-answer="B">
+      <div class="quiz-q">5. Under Rule 13(6)(a), what happens if a member requests premature closure of an FD after 2 months?</div>
+      <label class="quiz-opt"><input type="radio" name="q5" value="A" /><span>A. Paid full maturity interest</span></label><label class="quiz-opt"><input type="radio" name="q5" value="B" /><span>B. Blocked by the 3-month lock-in rule</span></label><label class="quiz-opt"><input type="radio" name="q5" value="C" /><span>C. Paid at 4% interest</span></label><label class="quiz-opt"><input type="radio" name="q5" value="D" /><span>D. Converted automatically to shares</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Deposits under 3 months are blocked from premature closure under the lock-in rule. Between 3 and 6 months, principal only is returned with 0% interest.</div>
+    </div>
+    <div class="quiz-item" data-answer="C">
+      <div class="quiz-q">6. In the standard loan repayment allocation order, which component is paid FIRST?</div>
+      <label class="quiz-opt"><input type="radio" name="q6" value="A" /><span>A. Principal</span></label><label class="quiz-opt"><input type="radio" name="q6" value="B" /><span>B. Future instalments</span></label><label class="quiz-opt"><input type="radio" name="q6" value="C" /><span>C. Fees and Penalties</span></label><label class="quiz-opt"><input type="radio" name="q6" value="D" /><span>D. Share capital</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Standard allocation applies payments to (1) Fees/Penalties, (2) Accrued Interest, and (3) Principal.</div>
+    </div>
+    <div class="quiz-item" data-answer="C">
+      <div class="quiz-q">7. What is the mandatory Rule 14 liquidity reserve percentage for unencumbered term deposits?</div>
+      <label class="quiz-opt"><input type="radio" name="q7" value="A" /><span>A. 2%</span></label><label class="quiz-opt"><input type="radio" name="q7" value="B" /><span>B. 5%</span></label><label class="quiz-opt"><input type="radio" name="q7" value="C" /><span>C. 10%</span></label><label class="quiz-opt"><input type="radio" name="q7" value="D" /><span>D. 25%</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Nidhi Companies must hold at least 10% of reference deposits in unencumbered term deposits or approved securities.</div>
+    </div>
+    <div class="quiz-item" data-answer="B">
+      <div class="quiz-q">8. Which menus are intentionally hidden from a pure Teller account?</div>
+      <label class="quiz-opt"><input type="radio" name="q8" value="A" /><span>A. Deposits and Collections</span></label><label class="quiz-opt"><input type="radio" name="q8" value="B" /><span>B. Governance, Compliance, Setup Wizards, Company, Staff, and Sandbox</span></label><label class="quiz-opt"><input type="radio" name="q8" value="C" /><span>C. Dashboard and Profile</span></label><label class="quiz-opt"><input type="radio" name="q8" value="D" /><span>D. Teller and Cash Drawer</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Least-privilege access hides Governance, Setup, Company settings, Staff management, and Sandbox screens from pure Teller accounts.</div>
+    </div>
+        
+    <div class="quiz-item" data-answer="B">
+      <div class="quiz-q">9. How do you change an FD or RD scheme that is already Submitted or Approved?</div>
+      <label class="quiz-opt"><input type="radio" name="q9" value="A" /><span>A. Edit the approved row directly in MySQL</span></label>
+      <label class="quiz-opt"><input type="radio" name="q9" value="B" /><span>B. Click "Clone as new draft" and submit the new draft for Checker approval</span></label>
+      <label class="quiz-opt"><input type="radio" name="q9" value="C" /><span>C. Delete the scheme and recreate it with the same ID</span></label>
+      <label class="quiz-opt"><input type="radio" name="q9" value="D" /><span>D. Ask the Teller to override the rate manually</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Submitted and approved deposit schemes are immutable — only DRAFT and RETURNED versions save in place.</div>
+    </div>
+    <div class="quiz-item" data-answer="A">
+      <div class="quiz-q">10. Under permanent LOAN_V2 cutover (NIDHI-53A), where do you quote and sanction a new secured loan?</div>
+      <label class="quiz-opt"><input type="radio" name="q10" value="A" /><span>A. Inside the single "Sanction a V2 Loan" modal (LoanV2SanctionModal) at /nidhi/app/lending</span></label>
+      <label class="quiz-opt"><input type="radio" name="q10" value="B" /><span>B. On the retired /nidhi/loans legacy form</span></label>
+      <label class="quiz-opt"><input type="radio" name="q10" value="C" /><span>C. Via the removed inline proposeLoanScheme panel</span></label>
+      <label class="quiz-opt"><input type="radio" name="q10" value="D" /><span>D. Directly inside Teller cash drawer</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Legacy origination is permanently disabled (HTTP 403) and merged into LoanV2SanctionModal.</div>
+    </div>
+    <div class="quiz-item" data-answer="D">
+      <div class="quiz-q">11. Under accrual-basis loan accounting, a borrower pays ₹11,000 (₹10,000 principal + ₹1,000 already accrued). How much NEW interest income is recorded at receipt?</div>
+      <label class="quiz-opt"><input type="radio" name="q11" value="A" /><span>A. ₹11,000.00</span></label>
+      <label class="quiz-opt"><input type="radio" name="q11" value="B" /><span>B. ₹10,000.00</span></label>
+      <label class="quiz-opt"><input type="radio" name="q11" value="C" /><span>C. ₹1,000.00</span></label>
+      <label class="quiz-opt"><input type="radio" name="q11" value="D" /><span>D. ₹0.00 (it clears Loan Interest Receivable)</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Income was already recognized at accrual; the receipt credits Loan Receivable (₹10,000) and Loan Interest Receivable (₹1,000) with zero duplicate income.</div>
+    </div>
+    <div class="quiz-item" data-answer="C">
+      <div class="quiz-q">12. Which statement is TRUE about a COMPANY_EXCEPTION FD custom preclosure slab approved only by an internal Checker?</div>
+      <label class="quiz-opt"><input type="radio" name="q12" value="A" /><span>A. It immediately overrides Rule 13(6) for live payouts</span></label>
+      <label class="quiz-opt"><input type="radio" name="q12" value="B" /><span>B. It skips CA and CS review permanently</span></label>
+      <label class="quiz-opt"><input type="radio" name="q12" value="C" /><span>C. It remains NON_COMPLIANT_DEVIATION and live settlement stays blocked</span></label>
+      <label class="quiz-opt"><input type="radio" name="q12" value="D" /><span>D. It automatically submits an MCA exemption</span></label>
+      <div class="quiz-exp"><strong>Explanation:</strong> Internal approval cannot waive statutory rules; live eligibility requires verified applicable statutory basis, CS/Legal + CA review, Management resolution, and signed release controls.</div>
+    </div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;">
+          <button type="button" class="btn btn-primary quiz-submit-btn">Submit Quiz &amp; Show Explanations</button>
+          <strong class="quiz-score-out" id="quizScoreSummary">Not yet submitted</strong>
+        </div>
+      </section>
+    
+        <div class="article-pager">
+        <a class="pager-card" href="../glossary/index.html"><div class="pager-label">← Previous</div><div class="pager-title">21. Glossary (A–Z)</div></a>
+        <a class="pager-card" style="text-align:right" href="../downloads/index.html"><div class="pager-label">Next →</div><div class="pager-title">Printable Guides &amp; PDFs</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#progress">My Progress &amp; Bookmarks</a></li><li><a href="#path-admin">Organisation Admin / Owner</a></li><li><a href="#path-branch">Branch Manager / Checker</a></li><li><a href="#path-teller">Teller / Cashier</a></li><li><a href="#path-accountant">Accountant &amp; Auditor</a></li><li><a href="#path-agent">Collection Agent</a></li><li><a href="#quiz">Knowledge-Check Quiz</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../search-index/search-index.js"></script>
+  <script src="../assets/js/portal.js"></script>
+  
+</body>
+</html>

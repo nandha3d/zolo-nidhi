@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NidhiCore | Company policy and manual bank operations</title>
+<style>
+:root{--ink:#162839;--paper:#fbfaf5;--brand:#125751;--warn:#824210;--rule:#bdd2cb;--sub:#446160}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1.05rem/1.62 system-ui,sans-serif}
+header{background:var(--ink);color:var(--paper);padding:3rem 0}main,header div,nav{width:min(62rem,91%);margin:auto}
+h1,h2{font-family:Georgia,serif;line-height:1.12;font-weight:500;text-wrap:balance}h1{font-size:clamp(2.1rem,6vw,4rem);max-width:20ch;margin:.5em 0}
+h2{font-size:2rem;color:var(--brand);margin:.5em 0}h3{margin-top:1.8em}small{letter-spacing:.11em;text-transform:uppercase}
+nav{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;padding:1rem 0}a{color:var(--brand);text-underline-offset:.2em}
+section{border-top:1px solid var(--rule);padding:1.4rem 0}p,li{max-width:85ch}li{margin-bottom:.65em}
+code,pre{font: .93em/1.56 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}code{color:var(--brand)}pre{background:var(--ink);color:var(--paper);padding:1.2em;white-space:pre-wrap;border-radius:.5rem}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:.65em;text-align:left;border-bottom:1px solid var(--rule);overflow-wrap:anywhere;vertical-align:top}th{color:var(--brand)}
+aside{background:#f7e9d6;padding:1em;color:var(--warn);border-radius:.5rem}summary{color:var(--brand);cursor:pointer;font-weight:650}details{padding:.8em 0}
+@media(max-width:40rem){td,th{padding:.35rem;font-size:.86rem}ol,ul{padding-left:1.3em}}
+@media print{nav,.no-print{display:none!important}header,pre,aside{background:white;color:black}header{padding:0}tr,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}body{font-size:10pt}a{color:inherit}}
+</style></head>
+<body><div style="background:#f3eeff;border-bottom:1px solid #d8c8fb;padding:10px 20px;font:600 13px/1.4 system-ui,sans-serif;display:flex;gap:16px;flex-wrap:wrap;align-items:center;" class="no-print"><a href="index.html" style="color:#4c1d95;text-decoration:none;">← Back to Downloads</a><a href="../index.html" style="color:#4c1d95;text-decoration:none;">Documentation Home</a><a href="fd-rd-loan-v2-upgrade-guide.html" style="color:#4c1d95;text-decoration:none;">FD/RD/Loan V2 Upgrade Handbook</a><span style="color:#6e6a87;margin-left:auto;">Bundled offline copy of docs/PRODUCTION_OPERATIONS.html · Manual v1.2.0</span></div><header><div><small>NidhiCore Finance &nbsp; / &nbsp; Operations handbook</small>
+<h1>Company policies and manual bank settlement</h1>
+<p>FD &amp; RD publication · Secured loans · Independent review · Reconciliation</p>
+<p>For the release owner, company secretary, branch Maker, Management Authority and Checker. This offline guide has no connection to a bank or live database.</p></div></header>
+<nav><a href="#gate">Eligibility</a><a href="#chart">Client rates</a><a href="#install">Install</a><a href="#release">Release</a><a href="#api">API</a><a href="#publish">Publish</a><a href="#bank">Bank</a><a href="#deposit">FD &amp; RD</a><a href="#loan">Loans</a><a href="#checks">Checks</a></nav>
+<main>
+<section id="gate"><small>01 / Before accepting money</small><h2>Decide whether the scheme can proceed</h2>
+<aside><strong>Hold the client scheme until authority is established.</strong> No applicable exemption for this company has been established here. The screenshot identifies training evidence and an unverified source. An internal approval, a software flag or a CS opinion alone cannot establish an exemption.</aside>
+<p>Read <a href="https://thc.nic.in/Central%20Governmental%20Rules/Nidhi%20Rules%2C2014.pdf#page=6">Nidhi Rules, 2014, Rule 13(6)</a> and have counsel verify the current text, amendments and applicability on the intended dates. The published rule restricts ordinary repayment in the first three months, provides for no interest in the following period up to six months and prescribes a two percentage point reduction against the applicable duration rate for later premature repayment. The death provision has a separate purpose.</p>
+<ol><li>Obtain a signed opinion identifying the company, registration, branch, FD scheme and version, member scope, effective dates, and the professional's registration, capacity, signature and date. Require a citation to the operative provision, notification, exemption or order, its issuer, date, permitted scope and conditions. Archive the original bytes and independent review.</li>
+<li>Have the opinion address repayment after one completed calendar month, positive interest from that anniversary, the one percentage point reduction and its ordinary rate basis, and <em>every final slab</em>. Confirm that the first two slabs can legally pay positive interest. Address month ends, rounding, tax, earlier paid interest, disclosures, maturity, death claims and how withdrawal or expiry affects existing deposits.</li>
+<li>Obtain the actual resolution and delegation. Require separate initiator, company authority and Checker identities and a current, positive CS or legal review on each exception. Check the four records below in the professional register. An older approved revision or a demo registration cannot stand in for the production records.</li>
+<li>Reuse the archived source, reviewed clauses and opinion while their applicability, digests and validity remain unchanged. The service checks local records during operations. This does not submit an MCA application. If no legal basis exists, keep the standard terms or obtain a revised client proposal.</li></ol></section>
+<section id="chart"><small>02 / Contract worksheet</small><h2>12-month FD at 10.25% per year</h2>
+<p>Assumption to confirm in writing: simple annual interest, actual days over 365, paid at maturity. The spreadsheet says “Monthly Interest” while the builder shows “At Maturity”. Confirm payout timing before publication. Keep the contractual tenure at 12 months. The one-month value controls early exit only.</p>
+<table><thead><tr><th>Completed months</th><th>V2 range</th><th>Inclusive exception</th><th>Final p.a.</th><th>Ordinary p.a. if reduced by 1 point</th></tr></thead><tbody>
+<tr><td>0</td><td>Locked</td><td>None</td><td>—</td><td>—</td></tr>
+<tr><td>1, 2</td><td>[1, 3)</td><td>1–2</td><td>2.55%</td><td>3.55%</td></tr>
+<tr><td>3, 4, 5</td><td>[3, 6)</td><td>3–5</td><td>5.10%</td><td>6.10%</td></tr>
+<tr><td>6, 7, 8</td><td>[6, 9)</td><td>6–8</td><td>7.65%</td><td>8.65%</td></tr>
+<tr><td>9, 10, 11</td><td>[9, 12)</td><td>9–11</td><td>8.25%</td><td>9.25%</td></tr>
+<tr><td>12</td><td>Maturity</td><td>None</td><td>10.25%</td><td>—</td></tr></tbody></table>
+<p>The last column is a consistency check. It requires independent support from the approved ordinary rate schedule. Do not create a rate history to match it. The final rates already include the reduction. The 12–36 month scheme in the screenshot has uncovered months. Create a distinct 12-month version.</p>
+<ol><li><code>RULE_13_6_MIN_LOCK_IN</code> changes <code>minLockInMonths</code> from 3 to 1.</li>
+<li><code>RULE_13_6_ZERO_INTEREST_PERIOD</code> changes <code>noInterestBeforeMonths</code> from 6 to 1.</li>
+<li><code>RULE_13_6_RATE_REDUCTION</code> changes <code>penaltyRateReductionPct</code> from 2.00 to 1.00.</li>
+<li><code>RULE_13_6_PRECLOSURE_SLAB_CHART</code> requires the reviewed chart below. Inclusive shared endpoints would place months 3, 6 and 9 in the earlier band. If the approved record uses shared endpoints, obtain a new reviewed revision. Use company or applicable branch scope that also resolves before a product is selected. Limit the authorized category to FD.</li></ol>
+<pre>{
+  "rateInterpretation":"FINAL_ANNUAL_PCT",
+  "boundaryConvention":"INCLUSIVE_LOWER_FIRST",
+  "slabs":[
+    {"fromMonths":1,"toMonths":2,"annualRatePct":"2.55"},
+    {"fromMonths":3,"toMonths":5,"annualRatePct":"5.10"},
+    {"fromMonths":6,"toMonths":8,"annualRatePct":"7.65"},
+    {"fromMonths":9,"toMonths":11,"annualRatePct":"8.25"}
+  ]
+}</pre></section>
+<section id="install"><small>03 / Release owner</small><h2>Prepare the regular web host</h2>
+<ol><li>Use an isolated staging environment first. Review the exact diff, back up MySQL and test restore. Use the repository lockfile. Keep production stopped while building and provisioning. Check the pending migrations and their trigger requirements before applying them. The company policy migration is <code>20261226180000_nidhi_company_product_policy</code>.</li></ol>
+<pre>npm ci
+npx prisma generate
+npx tsc --noEmit
+npm run test:calc
+npx tsx --test tests/nidhiManualBank.test.ts tests/nidhiCompanyProductPolicy.test.ts tests/nidhiFinancialProductV2Integration.test.ts
+npm run build
+npx prisma migrate status
+# Only after reviewing the target and all pending migrations
+npx prisma migrate deploy
+npx prisma migrate status</pre>
+<p>Never run the disposable database lifecycle suite against a production schema. Keep the sandbox manifest triggers intact. The existing <code>NIDHI_CORE</code> edition and its guided tour are isolated from this service.</p>
+<ol start="2"><li>On the regular host configure authentication, HTTPS, encryption and scanning, active premium accounting, open accounting period, current branch, active subscription and <code>microlending</code> module. Set <code>NIDHI_POLICY_ADMIN_TENANT_ID</code>. Use distinct active staff with home-branch grants for Maker, Management Authority and Checker. Operations require admin or superadmin accounts with explicit grants.</li>
+<li>Provision approved company and branch records through existing governance procedures. Confirm a non-training operating profile, professional policy, published professional bundle, verified source archive, external deposit cap and dates, D07/D09/D10 for deposits, E06 for lending, deposit limits, lending terms, branch capacity, bank GL, approved tax and disclosure revisions, business calendar, KYC, shares, collateral and member records. The operations API does not bootstrap these records.</li>
+<li>Review the tenant-wide impact. Run the following from the repository with the intended secure database environment. Repeat for <code>nidhi_fd_v2_verified_closure_overrides</code> only for authorized exceptions, and <code>nidhi_v2_loan_origination</code> for lending. Check the tenant in each dry run.</li></ol>
+<pre>$env:TENANT = '&lt;verified tenant id&gt;'
+$env:KEY = 'nidhi_company_product_policies'
+$env:VALUE = '1'
+$env:DRY_RUN = '1'
+node scripts/set-tenant-flag.js
+# After independently confirming the target
+$env:DRY_RUN = '0'
+node scripts/set-tenant-flag.js</pre>
+<p>Refresh the service cache. For loan receipts set <code>nidhi_v2_loan_interest_income</code> through accounting administration to a distinct, active income ledger code. This is a code, not a Boolean flag.</p>
+<ol start="5"><li>Visit <code>/company-policies</code>. Maker selects <b>New Policy Revision</b>, product, tenure limits, maximum annual rate and reason. Submit separate FD, RD and loan policies. Management checks the evidence and endorses. A different Checker approves. Confirm the active revision for the branch and product. These are limits on new business. The four FD rates belong in the closure revision and contract.</li></ol></section>
+<section id="release"><small>04 / Independent release control</small><h2>Authorize one branch and one build</h2>
+<p>The server reads a separate signed release file for each command. Only a release owner with genuine test, accounting, professional and hosting records can prepare it. Keep the two signing keys under independent custody. A missing prerequisite is a stop condition. No production release file or keys ship with this code.</p>
+<ol><li>Export the approved matrix as <code>matrix.json</code> containing <code>version</code> and <code>accounts</code>, mapping posting keys to distinct GL codes. Use <code>lib/accounting/nidhiPostingPlan.ts</code> for the required account keys and event rules. Verify the bank GL against the actual bank account. Compute the matrix digest with the exact release build.</li></ol>
+<pre>npx tsx scripts/nidhi-manual-release.ts matrix matrix.json</pre>
+<ol start="2"><li>Prepare <code>row.json</code> from the approved release record using the strict <code>releaseFile</code> schema in <code>lib/nidhi/execution/manualBank.ts</code>. Use only the following fields. All times are ISO 8601 UTC strings ending in Z. Hashes use lowercase SHA-256 hexadecimal.</li></ol>
+<table><tr><th>Fields</th><th>Required contents</th></tr>
+<tr><td>id, tenantId, appType, branchId, manifestCode, revision</td><td>Unique release ID and code, actual tenant and branch, microlending, positive integer revision. Never reuse a release ID for changed scope.</td></tr>
+<tr><td>environment, status, productionAuthorized, hostedParityStatus</td><td>PRODUCTION, APPROVED_SCOPED, true, VERIFIED only after those decisions are documented.</td></tr>
+<tr><td>buildSha, migrationVersion</td><td>Exact deployed build and last applied migration.</td></tr>
+<tr><td>submittedById, approvedById, submittedAt, approvedAt, expiresAt, createdAt, updatedAt</td><td>Two distinct release staff and the real review timeline. Set revokedById, revokedAt and revokedReason to null only for an unrevoked record.</td></tr>
+<tr><td>enabledScopeJson</td><td>Object with channel MANUAL_BANK, commands (array of individually authorized command names), matrix (the approved object), matrixHash and overrideInstruments. Each exceptional FD needs four entries with overrideId, overrideDigest (canonicalDigest), instrumentId (reviewed source artifact), instrumentDigest and opinionDigest (encrypted professional evidence checksum). Use an empty list only for scope without exceptions.</td></tr>
+<tr><td>excludedScopeJson</td><td>Array of excluded command names. Exclusions win. Include status for verification in the enabled list only.</td></tr>
+<tr><td>upstreamSnapshotsJson</td><td>Object with authorizationHash, the hash of the release token's exact UTF-8 bytes. Keep the token in a server secret manager.</td></tr>
+<tr><td>qaSummaryJson</td><td>Require openCriticalDefects equal to zero, mandatoryCriteriaPassed, exactBuildAccepted and manualBankCertified all true, and evidenceHash of the QA record.</td></tr>
+<tr><td>reconciliationSummaryJson</td><td>Require reconciliationReady and accountingConfigured true plus evidenceHash of the independently approved reconciliation report.</td></tr></table>
+<ol start="3"><li>Compute the digest. The tool normalizes the row and omits digest, createdAt and updatedAt from the hash. Insert the result into <code>row.digest</code>. Both signers independently check the row, evidence and digest. Each signs the 64 UTF-8 hexadecimal characters directly with Ed25519, without a newline. Store the signatures as base64, submitter first. Keep private keys off the application host.</li></ol>
+<pre>npx tsx scripts/nidhi-manual-release.ts digest row.json</pre>
+<p>Mount a UTF-8 JSON file outside the web root, read-only to the service. Its shape is <code>{"row":{…},"signatures":["…","…"]}</code>. Set the following values through the deployment secret manager. Angle brackets denote required substitutions.</p>
+<pre>NODE_ENV=production
+DEPLOYMENT_EDITION=ZOLOFUND
+NIDHI_ENVIRONMENT=production
+NIDHI_POLICY_ADMIN_TENANT_ID=&lt;tenant id&gt;
+NIDHI_MANUAL_ORIGIN=https://&lt;exact host including any nonstandard port&gt;
+DATABASE_URL=&lt;production MySQL URL&gt;
+NIDHI_PROD_DATABASE_URL=&lt;identical production MySQL URL&gt;
+NIDHI_BUILD_SHA=&lt;approved build&gt;
+NIDHI_MIGRATION_VERSION=&lt;approved migration&gt;
+NIDHI_MANUAL_RELEASE_FILE=&lt;absolute read-only file path&gt;
+NIDHI_MANUAL_RELEASE_ID=&lt;row id&gt;
+NIDHI_MANUAL_RELEASE_DIGEST=&lt;approved row digest&gt;
+NIDHI_RELEASE_SUBMITTER_KEY=&lt;base64 SPKI DER public key&gt;
+NIDHI_RELEASE_APPROVER_KEY=&lt;distinct base64 SPKI DER public key&gt;
+NIDHI_RELEASE_AUTHORIZATION_TOKEN=&lt;secret matching authorizationHash&gt;
+NIDHI_MANUAL_BANK_OPERATIONS=true
+NIDHI_EMERGENCY_FINANCIAL_STOP=true</pre>
+<p>Leave demo, internal-product, sandbox matrix, sandbox role IDs, customer workspace, NIDHI_ORIGIN, NIDHI_TENANT_ID and online payment credentials unset. Configure encrypted evidence storage, a working malware scanner and <code>NIDHI_CLAMD_REQUIRED=1</code>. The manual service rejects sandbox, test, demo and training database names.</p>
+<ol start="4"><li>Check signatures and scope offline. Repeat for each authorized command. The CLI does not check DB permissions, legal validity or actual bank activity.</li></ol>
+<pre>npx tsx scripts/nidhi-manual-release.ts verify &lt;release-file&gt; status</pre>
+<ol start="5"><li>After release approval only, set <code>NIDHI_RELEASE_APPROVED=true</code>, <code>NIDHI_PRODUCTION_FINANCIAL_EXECUTION=true</code> and <code>NIDHI_EMERGENCY_FINANCIAL_STOP=false</code> together. Restart the approved instance with the reviewed configuration. Validate status for each operational identity before permitting financial requests. Each instance pins one branch release. Route other branches to separately authorized instances.</li></ol>
+</section>
+<section id="api"><small>05 / Using the service</small><h2>Submit and review each instruction</h2>
+<p>The production publisher and ledger commands are API-only. Use a reviewed same-origin staff integration signed into the regular host. Send JSON via <code>POST /api/company-policies/operations</code> with <code>Content-Type: application/json</code>. The browser must send the exact HTTPS Origin and Host. Keep each user's session private. This local HTML file cannot submit commands.</p>
+<pre>{"command":"status"}</pre>
+<p>Compare releaseId, policyId, branchId, reviewer, channel and India business date with the approved release. Stop on any discrepancy. Use today’s returned date for financial dates. Amounts are INR decimal strings. Use lowercase letters, digits, periods, underscores and hyphens for reference keys. Every request below needs its command listed in the release.</p>
+<ol><li>Maker uploads the real signed document. Use the policy code as subject for closure, scheme code for a product, and bank account ID for statements. Retain evidenceId and checksumSha256. Use the evidence ID for workflow attachments and the checksum for fields called evidenceHash.</li></ol>
+<pre>{"command":"attachEvidence","input":{
+  "subjectRef":"&lt;subject&gt;","mimeType":"application/pdf","fileBase64":"&lt;PDF bytes in base64&gt;"
+}}</pre>
+<ol start="2"><li>Whenever a step says <b>authorize</b>, Maker submits a separate workflow with the specified target. Use a unique idempotency key per business instruction. Save the returned request ID and revision. This example authorizes opening an account.</li></ol>
+<pre>{"command":"submitWorkflow","input":{
+  "target":{"kind":"openDeposit","accountId":"&lt;account id&gt;"},
+  "subjectLabel":"&lt;account and action&gt;","reason":"&lt;specific business reason&gt;",
+  "idempotencyKey":"&lt;stable unique key&gt;","evidenceArtifactIds":["&lt;evidence id&gt;"]
+}}</pre>
+<ol start="3"><li>Checker inspects the stored payload, documents, statutory results and revision. If the closure control requires a higher mandate, the authorized independent manager inspects and sends <code>signOffClosure</code> with input requestId, expectedQuoteHash, amount and expectedRevision. Inspect again for the latest revision. Hold when authority or documents are missing.</li></ol>
+<pre>{"command":"inspectWorkflow","input":{"requestId":"&lt;id&gt;"}}
+{"command":"reviewWorkflow","input":{
+  "requestId":"&lt;id&gt;","expectedRevision":1,"action":"APPROVE","notes":"&lt;review basis&gt;"
+}}</pre>
+<p>Use the actual revision in place of 1. Choose RETURN or REJECT for discrepancies. Continue only at AUTHORIZED. Keep both the workflow request ID and policyDecisionId. The Checker then executes the matching command. A changed quote requires a fresh review. Never retry a transfer just because an HTTP response was lost.</p></section>
+<section id="publish"><small>06 / Product team</small><h2>Publish a new FD or RD version</h2>
+<aside>These are request templates. Replace all angle-bracket fields, including typed numbers and arrays. The chart assumes the client confirms the terms in section 2. Verify the ordinary schedule independently. Do not copy sandbox IDs or substitute a statutory-default scheme.</aside>
+<ol><li>Maker attaches the closure document using the new policy code. Check all four exception records show ACTIVE, VERIFIED_STATUTORY_EXCEPTION and live eligibility. Check the original source, branch, company, archived instrument and professional opinion against the release. Dates must cover the revision. Use an effective revision today, with enough coverage through servicing. Check the death and unclaimed policies against the company's approved values before using defaults.</li>
+<li>Submit the following closure policy. The schedule uses inclusive ordinary rates. The proposal uses final rates with an exclusive upper bound. Replace the cutoff with an unquoted integer.</li></ol>
+<pre>{
+  "command": "submitClosurePolicy",
+  "input": {
+    "policyCode": "&lt;new policy code&gt;",
+    "depositKind": "FD",
+    "effectiveFrom": "&lt;today&gt;",
+    "effectiveTo": "&lt;exclusive end&gt;",
+    "sourceClauseRef": "WP29-CLAUSE-D-10",
+    "monthConvention": "EXACT_CALENDAR_MONTH",
+    "minLockInMonths": 1,
+    "noInterestBeforeMonths": 1,
+    "penaltyRateReductionPct": "1.00",
+    "elapsedRateSchedule": [
+      {
+        "fromMonths": 1,
+        "toMonths": 2,
+        "annualRate": "3.55"
+      },
+      {
+        "fromMonths": 3,
+        "toMonths": 5,
+        "annualRate": "6.10"
+      },
+      {
+        "fromMonths": 6,
+        "toMonths": 8,
+        "annualRate": "8.65"
+      },
+      {
+        "fromMonths": 9,
+        "toMonths": 11,
+        "annualRate": "9.25"
+      }
+    ],
+    "proposalChart": {
+      "sourceLabel": "Monthly Interest",
+      "sourceRatePct": "10.25",
+      "rateInterpretation": "NOMINAL_ANNUAL_PCT",
+      "slabMode": "FINAL_ANNUAL_RATE",
+      "boundaryConvention": "LOWER_INCLUSIVE_UPPER_EXCLUSIVE",
+      "rows": [
+        {
+          "sourceLabel": "1 to 3 Months",
+          "fromMonths": 1,
+          "toMonths": 3,
+          "ratePct": "2.55"
+        },
+        {
+          "sourceLabel": "3 to 6 Months",
+          "fromMonths": 3,
+          "toMonths": 6,
+          "ratePct": "5.10"
+        },
+        {
+          "sourceLabel": "6 to 9 Months",
+          "fromMonths": 6,
+          "toMonths": 9,
+          "ratePct": "7.65"
+        },
+        {
+          "sourceLabel": "9 to 12 Months",
+          "fromMonths": 9,
+          "toMonths": 12,
+          "ratePct": "8.25"
+        }
+      ]
+    },
+    "maturityPolicy": {
+      "allowedInstructions": [
+        "PAYOUT_TO_BANK"
+      ],
+      "requireExplicitMemberConsentOnRenewal": true,
+      "unclaimedCutoffDays": "&lt;approved integer&gt;"
+    },
+    "evidenceHash": "&lt;closure document checksum&gt;"
+  }
+}</pre>
+<p>Checker reads the returned terms and compares the signed source. Approve using the returned revision ID. Confirm ACTIVE. A future revision must become effective before use.</p>
+<pre>{"command":"reviewClosurePolicy","input":{
+  "closurePolicyId":"&lt;revision id&gt;","action":"APPROVE","businessDate":"&lt;today&gt;"
+}}</pre>
+<p>Maker attaches the scheme document under the new product code. Enter approved amounts, rounding (HALF_UP or HALF_EVEN), real calendar dates and numeric weekday indices. Verify the month-end and holiday conventions. Use the closure evidence checksum inside settlementPolicy. Supply the separate scheme checksum outside terms. Check that the sale window lies within the closure revision.</p>
+<pre>{
+  "command": "saveSchemeDraft",
+  "draft": {
+    "code": "&lt;new product code&gt;",
+    "name": "FD 12M Simple",
+    "kind": "FD",
+    "versionCode": "&lt;unused version code&gt;",
+    "effectiveFrom": "&lt;today&gt;",
+    "effectiveThrough": "&lt;inclusive last sale date&gt;",
+    "strictEvidenceRefs": true,
+    "evidenceHash": "&lt;scheme document checksum&gt;",
+    "terms": {
+      "kind": "FD",
+      "currency": "INR",
+      "minimumMonths": 12,
+      "maximumMonths": 12,
+      "allowedTenures": [
+        12
+      ],
+      "minimumAmount": "&lt;minimum&gt;",
+      "maximumAmount": "&lt;maximum&gt;",
+      "rateBands": [
+        {
+          "minMonths": 12,
+          "maxMonths": 12,
+          "minAmount": "&lt;minimum&gt;",
+          "maxAmount": "&lt;maximum&gt;",
+          "annualRate": "10.25"
+        }
+      ],
+      "calculation": "DEPOSIT_V2",
+      "calculationEngineVersion": "DEPOSIT_V2",
+      "rateBasis": "NOMINAL_ANNUAL_PCT",
+      "interestMethod": "SIMPLE",
+      "dayCountConvention": "ACTUAL_365",
+      "compoundingFrequency": "NONE",
+      "payoutFrequency": "MATURITY",
+      "rounding": "&lt;approved rounding&gt;",
+      "monthEnd": "CLAMP",
+      "contributionFrequency": "LUMP_SUM",
+      "firstContribution": "OPENING",
+      "calendar": {
+        "version": "&lt;calendar ref&gt;",
+        "holidays": [
+          "&lt;approved dates&gt;"
+        ],
+        "nonWorkingWeekdays": [
+          "&lt;weekday numbers&gt;"
+        ],
+        "maturityShift": "NEXT_WORKING_DAY",
+        "contributionHolidays": "INCLUDE"
+      },
+      "partialContributions": false,
+      "earlyContributions": false,
+      "lateContributions": false,
+      "maturityInstructionDefault": "PAYOUT_TO_BANK",
+      "autoRenewOptIn": false,
+      "closurePolicyRef": "&lt;approved revision id&gt;",
+      "taxPolicyRef": "&lt;approved tax id&gt;",
+      "disclosureVersionRef": "&lt;approved disclosure id&gt;",
+      "settlementPolicy": {
+        "taxTreatment": "APPROVED_WITHHOLDING_POLICY",
+        "evidenceHash": "&lt;closure document checksum&gt;",
+        "prematureClosure": {
+          "policyMode": "CLIENT_CUSTOM_SLAB",
+          "minLockInMonths": 1,
+          "noInterestBeforeMonths": 1,
+          "penaltyRateReductionPct": "1.00",
+          "elapsedRates": [
+            {
+              "fromMonths": 1,
+              "toMonths": 3,
+              "annualRate": "2.55"
+            },
+            {
+              "fromMonths": 3,
+              "toMonths": 6,
+              "annualRate": "5.10"
+            },
+            {
+              "fromMonths": 6,
+              "toMonths": 9,
+              "annualRate": "7.65"
+            },
+            {
+              "fromMonths": 9,
+              "toMonths": 12,
+              "annualRate": "8.25"
+            }
+          ]
+        }
+      },
+      "closureChartDraft": {
+        "sourceLabel": "Monthly Interest",
+        "sourceRatePct": "10.25",
+        "rateInterpretation": "NOMINAL_ANNUAL_PCT",
+        "slabMode": "FINAL_ANNUAL_RATE",
+        "boundaryConvention": "LOWER_INCLUSIVE_UPPER_EXCLUSIVE",
+        "rows": [
+          {
+            "sourceLabel": "1 to 3 Months",
+            "fromMonths": 1,
+            "toMonths": 3,
+            "ratePct": "2.55"
+          },
+          {
+            "sourceLabel": "3 to 6 Months",
+            "fromMonths": 3,
+            "toMonths": 6,
+            "ratePct": "5.10"
+          },
+          {
+            "sourceLabel": "6 to 9 Months",
+            "fromMonths": 6,
+            "toMonths": 9,
+            "ratePct": "7.65"
+          },
+          {
+            "sourceLabel": "9 to 12 Months",
+            "fromMonths": 9,
+            "toMonths": 12,
+            "ratePct": "8.25"
+          }
+        ]
+      }
+    }
+  }
+}</pre>
+<p>Submit the returned version ID as Maker. Checker compares the saved version, rate limits, evidence, effective dates and disclosure, then publishes.</p>
+<pre>{"command":"submitSchemeVersion","versionId":"&lt;id&gt;"}
+{"command":"reviewSchemeVersion","versionId":"&lt;id&gt;",
+ "action":"APPROVE_AND_PUBLISH","businessDate":"&lt;today&gt;","reason":"&lt;review basis&gt;"}</pre>
+<p>Retain the approval and verify the version returned by quoteDeposit. If a submitted version needs correction, the Checker uses RETURN with a reason. Use an unused version code and nonoverlapping dates for replacements. Never edit an approved version.</p>
+<h3>RD publication</h3><p>Repeat with the RD company policy and a separate RD closure revision. Omit proposalChart and closureChartDraft. Use depositKind and kind RD, approved ordinary elapsed rates, STATUTORY_RULE_13_6, and the reviewed ordinary lock, zero-interest and penalty parameters. Use an approved recurring frequency (MONTHLY or DAILY), first contribution (OPENING or NEXT_DUE), contribution rules, grace period, charges and maturity payout. Match every allowed tenure and amount to a rate band and cover all premature months. FD exceptions cannot authorize RD terms.</p></section>
+<section id="bank"><small>07 / Treasury and branch</small><h2>Reconcile an externally confirmed transfer</h2>
+<aside>This service cannot send money or query the bank. Use your independently controlled bank process for actual transfers. A PDF checksum establishes file identity. The Checker must independently compare the bank record, beneficiary and every entered line with the original statement.</aside>
+<ol><li>Before transferring, confirm the approved obligation, beneficiary, bank account, amount, dates and exact reference. Verify the bank preserves that reference. For FD funding use <code>fd-fund-&lt;accountId&gt;</code>. For maturity or premature payout use <code>settle-pay-&lt;settlementId&gt;</code> limited to 128 characters. Loan funding uses the approved sourceRef. Never change a bank reference to force a match.</li>
+<li>Maker obtains the actual bank PDF for today and uploads it via attachEvidence with the bank account ID as subjectRef. Transcribe the complete daily statement in order. Include only one positive side per row and use two decimal places. Posting and value dates must both be today. Use the actual opening and closing balances.</li></ol>
+<pre>{"command":"importStatement","input":{
+  "bankAccountId":"&lt;bank account id&gt;","evidenceId":"&lt;PDF evidence id&gt;",
+  "fileName":"&lt;actual filename&gt;","openingBalance":"&lt;opening&gt;",
+  "closingBalance":"&lt;closing&gt;","rows":[{
+    "postingDate":"&lt;today&gt;","valueDate":"&lt;today&gt;",
+    "reference":"&lt;bank reference&gt;","description":"&lt;actual narration&gt;",
+    "debit":"&lt;bank debit&gt;","credit":"&lt;bank credit&gt;"
+  }]
+}}</pre>
+<p>Only one nonoverlapping import per account per day, up to 500 rows. Plan all daily transfers before importing. Late or split files, repeated references, mixed dates or unsupported formats require reconciliation outside this path. Stop if your bank cannot meet these constraints.</p>
+<ol start="3"><li>Checker calls <code>{"command":"bankLines"}</code>, independently confirms the line and uses its ID as settlementLineId. An importer cannot post their own bank line. Check that the journal and source event consume the line exactly once. Reconcile the account after posting. Never count a pending instruction as cleared cash.</li></ol></section>
+<section id="deposit"><small>08 / Branch operations</small><h2>Open, fund and close deposits</h2>
+<h3>Opening</h3><ol><li>Confirm KYC, shares, eligible member ID, approved product, available capacity, tax and member consent. Maker requests a quote, checks version, gross maturity projection and expiry, and attaches the signed application. Send each JSON object separately.</li></ol>
+<pre>{"command":"quoteDeposit","productCode":"&lt;code&gt;","openedOn":"&lt;today&gt;",
+ "tenureMonths":12,"amount":"&lt;amount&gt;"}
+{"command":"applyDeposit","memberId":"&lt;member&gt;","productCode":"&lt;code&gt;",
+ "openedOn":"&lt;today&gt;","tenureMonths":12,"amount":"&lt;amount&gt;",
+ "requestKey":"&lt;application key&gt;","quoteHash":"&lt;returned hash&gt;",
+ "evidenceArtifactId":"&lt;signed application id&gt;"}</pre>
+<ol start="2"><li>Authorize openDeposit with the application accountId as in section 5. Checker sends <code>approveDeposit</code> with accountId and workflowRequestId. Record the account number, maturity date and status. Use the approved RD tenure for recurring deposits.</li>
+<li><b>FD.</b> Confirm funding_pending. Receive the exact contracted amount externally, then follow section 7. Authorize target <code>{"kind":"fundFixedDeposit","accountId":"&lt;id&gt;"}</code>. Checker posts <code>fundFixedDeposit</code> with accountId, workflowRequestId and settlementLineId. Confirm active status, contribution and balanced event.</li>
+<li><b>RD.</b> Check <code>getRdScheduleStatus</code> with accountId and businessDate. Use an authorized branch cash receipt with a real teller record. Maker calls <code>quoteRdReceipt</code> with accountId, requestKey, valueDate and amount. Authorize <code>postRdReceipt</code> with those same fields in the target. Checker sends <code>postRdReceipt</code> with the four fields and workflowRequestId. Reconcile cash, principal allocation and next due date. Repeat per actual contribution. Bank collection of RD instalments is outside this path.</li>
+<li><b>Accrual.</b> On a due day authorize <code>{"kind":"depositAccrual","accountId":"&lt;id&gt;","through":"&lt;today&gt;"}</code>. Checker sends <code>{"command":"postAccrual","input":{"accountId":"&lt;id&gt;","workflowRequestId":"&lt;id&gt;"}}</code>. Reconcile interest payable through maturity. If no accrual is due, do not force a zero journal.</li></ol>
+<h3>Premature closure or maturity</h3>
+<ol><li>Maker verifies the member, unencumbered account and signed instruction. Use PREMATURE_CLOSURE before maturity or MATURITY at maturity. Obtain policyVersionId from status.</li></ol>
+<pre>{"command":"quoteSettlement","accountId":"&lt;account&gt;",
+ "requestKey":"&lt;closure key&gt;","settlementType":"PREMATURE_CLOSURE",
+ "requestedDate":"&lt;today&gt;","businessDate":"&lt;today&gt;",
+ "policyVersionId":"&lt;policy id&gt;","evidenceArtifactId":"&lt;instruction id&gt;"}</pre>
+<ol start="2"><li>Require QUOTED. Inspect elapsedMonths, eligibleRate, fundedPrincipal, grossEarnedInterest, interestAlreadyPaid, taxWithheld, excessInterestRecovery and netPayable. Check the four exception IDs, control and quoteHash for the client FD. Stop on a hold or mismatch. Preserve the comparison and approval evidence.</li>
+<li>Authorize two separate targets. Apply any required Management sign-off to the first workflow. Keep the first request ID and the second policyDecisionId.</li></ol>
+<pre>{"kind":"approveSettlement","settlementId":"&lt;id&gt;","businessDate":"&lt;today&gt;"}
+{"kind":"settlementLiability","settlementId":"&lt;id&gt;",
+ "businessDate":"&lt;today&gt;","postingKind":"matured"}</pre>
+<p>Checker records the liability. The API uses approvalDecisionId for the second decision even on premature closure.</p>
+<pre>{"command":"executeSettlement","settlementId":"&lt;id&gt;",
+ "expectedQuoteHash":"&lt;quote hash&gt;","businessDate":"&lt;today&gt;",
+ "workflowRequestId":"&lt;first request id&gt;",
+ "approvalDecisionId":"&lt;second policy decision id&gt;"}</pre>
+<ol start="4"><li>Confirm PAYMENT_PENDING and the exact liability. Follow the independent bank authorization and reconciliation process in section 7. After the bank confirms the debit, authorize the first object below and have the Checker send the second. Keep the same settlement and line IDs.</li></ol>
+<pre>{"kind":"maturityPayout","settlementId":"&lt;id&gt;",
+ "businessDate":"&lt;today&gt;","settlementLineId":"&lt;line&gt;"}
+{"command":"settleMaturityPayout","settlementId":"&lt;id&gt;",
+ "businessDate":"&lt;today&gt;","settlementLineId":"&lt;line&gt;",
+ "workflowRequestId":"&lt;payout request&gt;"}</pre>
+<p>Confirm the bank match, payout event, closed account, liability clearance, tax ledger and member statement. A pending liability is not proof of payment.</p></section>
+<section id="loan"><small>09 / Secured lending</small><h2>Publish, sanction, fund and service a loan</h2>
+<ol><li>Prepare the approved lendingTermsId, active LOAN company policy, disclosure and pledged collateral. Check valuation, custody, LTV, exposure, branch controls and reviewed interest-spread evidence. Upload signed scheme evidence using the scheme code.</li>
+<li>Send <code>saveCanonicalLoanSchemeDraft</code> with a <code>scheme</code> object containing schemeCode, name, lendingTermsId, collateralClass (GOLD, PROPERTY or FD_LIEN), effectiveFrom, effectiveTo, minPrincipal, maxPrincipal, minTenureMonths, maxTenureMonths, annualRatePct as decimal text, maxLtvPct, repaymentFrequency, allocationOrder, disclosureTemplateId and evidenceHash. Set pricingMethod to REDUCING_BALANCE_V2 and supply the approved calculationTerms including servicing. Use <code>canonicalLoanSchemeDraftSchema</code> in <code>lib/nidhi/loanSchemes.ts</code> for the full contract. No customer-specific loan economics have been assumed.</li>
+<li>Maker sends <code>reviewCanonicalLoanScheme</code> with schemeVersionId and decision SUBMIT. Independent Checker repeats with APPROVE after review. Confirm ACTIVE.</li>
+<li>Send <code>quoteLoan</code> with customerId, collateralClass, collateralId, requestedPrincipal, tenureMonths, schemeVersionId and startDate today. Keep the exact quoted rate, schedule and quote hash. Obtain signed acceptance before sanction.</li>
+<li>Authorize a sanctionLoan target as below. Checker sends the identical fields replacing kind with command and adding workflowRequestId. Use a numeric quoted annualRatePct and integer tenureMonths in place of the quoted placeholders.</li></ol>
+<pre>{"kind":"sanctionLoan","loanCode":"&lt;code&gt;","customerId":"&lt;customer&gt;",
+ "collateralClass":"&lt;class&gt;","collateralId":"&lt;pledge&gt;",
+ "requestedPrincipal":"&lt;principal&gt;","tenureMonths":"&lt;integer&gt;",
+ "annualRatePct":"&lt;number&gt;","startDate":"&lt;today&gt;",
+ "lendingTermsId":"&lt;terms&gt;","policyVersionId":"&lt;policy&gt;",
+ "v2":{"schemeVersionId":"&lt;scheme&gt;","expectedQuoteHash":"&lt;quote hash&gt;"}}</pre>
+<ol start="6"><li>Confirm the sanctioned loan ID, bank beneficiary, authorized disbursement and principal. Carry out the separately approved bank disbursement and obtain the matched debit as in section 7. Authorize fundLoanApproval with loanId, settlementLineId and businessDate, then fundLoanLedger with loanId, sourceRef, positive sequence and businessDate. Post with the corresponding two request IDs and actual sequence.</li></ol>
+<pre>{"command":"fundLoan","loanId":"&lt;loan&gt;","businessDate":"&lt;today&gt;",
+ "sourceRef":"&lt;bank reference&gt;","sequence":1,"settlementLineId":"&lt;line&gt;",
+ "fundingWorkflowRequestId":"&lt;approval request&gt;",
+ "ledgerWorkflowRequestId":"&lt;ledger request&gt;"}</pre>
+<ol start="7"><li>For a receipt, call <code>quoteV2LoanPayment</code> with input containing loanId, requestKey, businessDate, operation REPAYMENT and amount. For FORECLOSURE omit amount. Verify the bank credit, re-quote with settlementLineId at the top level, and inspect principal, interest, other allocations, mandate and payoff.</li>
+<li>Authorize <code>loanV2BankPayment</code> with quote (the exact input), expectedQuoteHash and settlementLineId. Obtain any required sign-off. Checker sends <code>executeV2LoanPayment</code> with workflowRequestId and input containing those three fields. Confirm a single posted event and updated balance.</li>
+<li>Only after a cleared payoff and completion of custody checks, authorize <code>settleLoan</code> with loanId and releasedById. The designated Checker sends <code>settleLoan</code> with loanId and workflowRequestId. Verify security release and retain the receipt.</li></ol></section>
+<section id="checks"><small>10 / Acceptance and recovery</small><h2>What to verify before opening the branch</h2>
+<ul><li>Rehearse in isolation using approved test controls. Verify the actual deployed build, signed manifest, role separation, each bank reference format, statement closing balance, loan income mapping, tax and daily accounting close. Keep the new path disabled until an end-to-end acceptance test has passed.</li>
+<li>Test one day before and exactly at each anniversary, including month ends. Verify refusal before month 1, changes at 3, 6 and 9, and maturity at 12. Verify unchanged RD terms and a full loan payoff. Check revocation, stale evidence, duplicated statements, repeated posts, expired approval, wrong branch, mismatched amount, emergency stop and recovery.</li>
+<li>At day end reconcile the signed bank statement, unmatched lines, journals, interest, withholding, loan schedules, cash, member balances and trial balance. Require an independent bank close, current reconciliation report and no unresolved payment instructions. Refresh evidence when postings change.</li></ul>
+<table><tr><th>Symptom</th><th>Action</th></tr>
+<tr><td>VERSION_IMMUTABLE</td><td>Return the submission for correction or create a new nonoverlapping version. Do not reuse the approved sandbox revision.</td></tr>
+<tr><td>CLOSURE_RATE_INVALID or legal review required</td><td>Compare policy mode, chart endpoints, ordinary rates, approved IDs, coverage, external cap, dates and hashes. Check the fourth exception.</td></tr>
+<tr><td>MANUAL_RELEASE_REQUIRED</td><td>Check scope, expiry, exclusions, exact build, digest, keys, signatures, professional context, tenant and emergency stop. Do not override a failing check.</td></tr>
+<tr><td>Bank evidence missing or timeout</td><td>Freeze retries. Check the actual bank first, then the unmatched line, event ID, journal, approval and statement PDF. Escalate ambiguous or late transfers for independent reconciliation.</td></tr></table>
+<h3>Stop or roll back</h3><p>Block new operations at the ingress, remove access to the signed file and set NIDHI_EMERGENCY_FINANCIAL_STOP=true on all instances. Restart and verify requests fail. Preserve the bank queue and reconcile in-flight items before resumption. Restore the previous reviewed build and compatible environment through change control. Remove NIDHI_ENVIRONMENT if reverting to ordinary administration without the manual channel. Preserve posted journals and approval history. Correct terms through new revisions. Never replay bank transfers or edit a posted balance directly.</p>
+<p><b>Scope of this delivery.</b> No bank connector, automatic transfer, production credential, legal exemption, externally signed release, live acceptance result or deployed scheme is included. The API assumes approved upstream records already exist. Unsupported workflows such as bank returns, claim exceptions and corrections need their own authorized process.</p>
+<a href="#gate">Back to eligibility</a></section></main></body></html>

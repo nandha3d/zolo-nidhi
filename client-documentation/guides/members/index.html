@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member &amp; Customer Management — NidhiCore Finance User Manual</title>
+  <meta name="description" content="Onboard new members with KYC documents, nominee details, duplicate screening, and Checker approval; search, update profiles, and handle suspension or exit." />
+  <link rel="stylesheet" href="../../assets/css/portal.css" />
+</head>
+<body data-base="../../" data-page-id="members" data-lang="en">
+  <header class="topbar">
+    <button type="button" class="icon-btn menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+    <a class="brand" href="../../index.html">
+      <span class="brand-mark">NC</span>
+      <span><span>NidhiCore Finance</span><span class="brand-sub">Client User Manual</span></span>
+    </a>
+    <div class="topbar-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" id="globalSearch" placeholder="Search guides, fields, errors, terms... (/)" aria-label="Search documentation" autocomplete="off" />
+    </div>
+    <div class="topbar-controls">
+      <select id="roleFilter" class="control-select hide-mobile" aria-label="Filter documentation by role"><option value="all">All Roles</option><option value="owner_admin">System Admin / Owner</option><option value="management_authority">Authorized Management (MD / Board)</option><option value="branch_manager">Branch Manager</option><option value="maker">Maker (Preparer)</option><option value="checker">Checker (Approver)</option><option value="ca_reviewer">Chartered Accountant (CA)</option><option value="cs_reviewer">Company Secretary (CS)</option><option value="legal_reviewer">Legal Reviewer</option><option value="teller">Teller / Cashier</option><option value="accountant">Accountant</option><option value="collection_agent">Collection Agent</option><option value="compliance_officer">Compliance Officer</option><option value="auditor">Auditor</option><option value="member">Member / Customer</option><option value="readonly">Read-Only Viewer</option></select>
+      <select id="langSelect" class="control-select hide-mobile" aria-label="Select documentation language">
+        <option value="en">English (EN)</option>
+        <option value="ta">தமிழ் (TA)</option>
+        <option value="hi">हिन्दी (HI)</option>
+      </select>
+      <button type="button" class="icon-btn hide-mobile" id="focusToggle" title="Toggle full-screen reading mode">Focus</button>
+      <button type="button" class="icon-btn" id="themeToggle" title="Toggle light or dark theme">Dark</button>
+    </div>
+  </header>
+  <div id="searchDropdown" class="search-results-dropdown" role="region" aria-label="Search results"></div>
+
+  <div class="shell">
+    <nav id="portalSidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="nav-group"><button type="button" class="nav-group-btn"><span>Start Here</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="home" data-roles="all" href="../../index.html"><span>Documentation Home</span></a><a class="nav-link" data-id="getting-started" data-roles="all" href="../../guides/getting-started/index.html"><span>1–2. Getting Started &amp; Layout</span></a><a class="nav-link" data-id="role-guides" data-roles="all" href="../../role-guides/index.html"><span>Role Guides &amp; Permissions</span></a><a class="nav-link" data-id="role-playbooks" data-roles="all" href="../../role-playbooks/index.html"><span>Role Step-by-Step Playbooks</span></a><a class="nav-link" data-id="fd-rd-loan-e2e" data-roles="all" href="../../role-playbooks/fd-rd-loan-e2e.html"><span>FD·RD·Loan E2E Roles &amp; Verify</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Setup &amp; Administration</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="administration" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,accountant,auditor,readonly" href="../../guides/administration/index.html"><span>3. Organisation Setup (P1–P5)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Members &amp; Deposits</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link active" data-id="members" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,compliance_officer,auditor,readonly" href="../../guides/members/index.html"><span>4. Members &amp; Customers</span></a><a class="nav-link" data-id="share-capital" data-roles="owner_admin,branch_manager,maker,checker,accountant,compliance_officer,auditor,readonly" href="../../guides/share-capital/index.html"><span>5. Share Capital</span></a><a class="nav-link" data-id="savings" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/savings/index.html"><span>6. Savings Accounts</span></a><a class="nav-link" data-id="fixed-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,member,readonly" href="../../guides/fixed-deposits/index.html"><span>7. Fixed Deposits (FD V2)</span></a><a class="nav-link" data-id="recurring-deposits" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,member,readonly" href="../../guides/recurring-deposits/index.html"><span>8. Recurring Deposits (RD V2)</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Lending &amp; Operations</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="loans" data-roles="owner_admin,branch_manager,maker,checker,accountant,collection_agent,member,readonly" href="../../guides/loans/index.html"><span>9. Loan Management (V2 Only)</span></a><a class="nav-link" data-id="collateral" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/collateral/index.html"><span>10. Collateral &amp; Secured Lending</span></a><a class="nav-link" data-id="collections" data-roles="owner_admin,branch_manager,maker,checker,teller,collection_agent,accountant,readonly" href="../../guides/collections/index.html"><span>11. Collections Management</span></a><a class="nav-link" data-id="teller" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/teller/index.html"><span>12. Teller &amp; Cash Operations</span></a><a class="nav-link" data-id="cheques" data-roles="owner_admin,branch_manager,maker,checker,teller,accountant,auditor,readonly" href="../../guides/cheques/index.html"><span>13. Cheque Management</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Finance, Governance &amp; Reports</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="accounting" data-roles="owner_admin,branch_manager,maker,checker,accountant,auditor,readonly" href="../../guides/accounting/index.html"><span>14. Accounting &amp; Ledger</span></a><a class="nav-link" data-id="approvals" data-roles="owner_admin,branch_manager,maker,checker,compliance_officer,auditor,readonly" href="../../guides/approvals/index.html"><span>15. Approvals &amp; Governance</span></a><a class="nav-link" data-id="reports" data-roles="owner_admin,branch_manager,accountant,compliance_officer,auditor,readonly" href="../../guides/reports/index.html"><span>16. Reports &amp; Dashboards</span></a><a class="nav-link" data-id="integrations" data-roles="owner_admin,accountant,compliance_officer,auditor,readonly" href="../../guides/integrations/index.html"><span>17. External Integrations</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Interactive Learning &amp; Help</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="workflows" data-roles="all" href="../../workflows/index.html"><span>Walkthroughs &amp; Diagrams (19/17)</span></a><a class="nav-link" data-id="screenshots" data-roles="all" href="../../screenshots/index.html"><span>Screenshot Gallery (96)</span></a><a class="nav-link" data-id="financial-examples" data-roles="owner_admin,branch_manager,maker,checker,accountant,teller,auditor,readonly" href="../../financial-examples/index.html"><span>Worked Financial Examples (22)</span></a><a class="nav-link" data-id="daily-operations" data-roles="all" href="../../daily-operations/index.html"><span>18. Daily / Monthly / Annual Ops</span></a><a class="nav-link" data-id="troubleshooting" data-roles="all" href="../../troubleshooting/index.html"><span>19. Troubleshooting KB</span></a><a class="nav-link" data-id="faq" data-roles="all" href="../../faq/index.html"><span>20. Frequently Asked Questions</span></a><a class="nav-link" data-id="glossary" data-roles="all" href="../../glossary/index.html"><span>21. Glossary (A–Z)</span></a><a class="nav-link" data-id="training" data-roles="all" href="../../training/index.html"><span>22. Training &amp; Practice Centre</span></a></div></div><div class="nav-group"><button type="button" class="nav-group-btn"><span>Print &amp; Release Info</span><span>▾</span></button><div class="nav-group-items"><a class="nav-link" data-id="downloads" data-roles="all" href="../../downloads/index.html"><span>Printable Guides &amp; PDFs (13)</span></a><a class="nav-link" data-id="release-notes" data-roles="all" href="../../release-notes/index.html"><span>Release Notes &amp; Maintenance</span></a></div></div>
+    </nav>
+
+    <div class="main-area">
+      <main class="content-wrap">
+        <div id="roleBanner" class="role-banner">
+          <span>Filtering view for role: <strong id="roleBannerName">All Roles</strong>. <em>(Role filtering is a documentation convenience only and does not enforce application permissions.)</em></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearRoleFilter">Show All</button>
+        </div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a><span class="sep">/</span><a href="../../index.html#by-module">Guides</a><span class="sep">/</span><span>Member &amp; Customer Management</span></nav>
+        
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span class="badge badge-primary">Chapter 4</span>
+        <span class="badge badge-neutral">Audience: Maker, Checker, Branch Manager, Compliance Officer, Admin, Teller/Agent (view)</span>
+        <span class="badge badge-info">DEMO / SANDBOX VERIFIED</span>
+      </div>
+      <h1>Member &amp; Customer Management</h1>
+      <p class="lead">Onboard new members with KYC documents, nominee details, duplicate screening, and Checker approval; search, update profiles, and handle suspension or exit.</p>
+      <div class="article-toolbar">
+        <button type="button" class="btn btn-secondary btn-sm" id="bookmarkBtn">Bookmark</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="completeBtn">Mark Complete</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Print Guide</button>
+      </div>
+    </header>
+    <section class="guide-section" id="sec-1"><h2><span class="section-num">1</span>Feature Name</h2><p><strong>Member &amp; Customer Management</strong> (Chapter 4)</p></section><section class="guide-section" id="sec-2"><h2><span class="section-num">2</span>Overview</h2><p>Nidhi Companies may accept deposits and grant loans strictly to registered members. The Members module (/nidhi/app/members) manages the entire member lifecycle from initial application to admission, profile changes, statements, suspension, and exit.</p></section><section class="guide-section" id="sec-3"><h2><span class="section-num">3</span>Business Purpose</h2><p>Ensure every member is verified with genuine identity/address proof, screened for duplicates, assigned a nominee, and admitted with dual-control approval.</p></section><section class="guide-section" id="sec-4"><h2><span class="section-num">4</span>Who Can Use This Feature</h2><p>Makers prepare onboarding and profile updates; Checkers approve admissions; Compliance Officers review KYC/duplicates; Tellers and Agents search/view member records.</p></section><section class="guide-section" id="sec-5"><h2><span class="section-num">5</span>Required Permissions</h2><p>View permission for all workspace staff; Create/Submit requires Maker; Approve/Return requires independent Checker; Member Portal (/nidhi/member) restricts members strictly to their own data.</p></section><section class="guide-section" id="sec-6"><h2><span class="section-num">6</span>Prerequisites</h2><p>Active branch, approved Phase 2 membership/share policy, member identity &amp; address proof scans, photo, bank details, and nominee details.</p></section><section class="guide-section" id="sec-7"><h2><span class="section-num">7</span>Navigation Path</h2><p><strong>Sidebar → Main → Members (/nidhi/app/members). Self-service member access: /nidhi/member/login.</strong></p></section><section class="guide-section" id="sec-8"><h2><span class="section-num">8</span>Step-by-Step Instructions</h2><ol class="step-list"><li>Always search existing members first (by name, member code, or phone) to prevent duplicate profiles.</li><li>Click Start New Member to launch the onboarding wizard.</li><li>Enter Personal Information (full legal name, date of birth, gender), Address, Contact, and Bank Account details.</li><li>Enter Nominee details (name, relationship, contact/ID proof reference).</li><li>Upload mandatory KYC documents (ID proof and Address proof) in supported image/PDF format.</li><li>Run Duplicate Screening — review any flagged matches and document justification if distinct.</li><li>Submit the application for independent Checker approval.</li><li>Checker opens the pending file, inspects uploaded documents and screening result, adds review notes, and clicks Approve (or Return with correction notes).</li><li>Upon admission, the member receives an official member code and can proceed to Share Allotment and Deposit/Loan accounts.</li></ol></section><section class="guide-section" id="sec-9"><h2><span class="section-num">9</span>Actual Application Screenshots</h2><div class="shot-grid">
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Members Directory &amp; Search</strong> <span class="badge badge-neutral">All Staff</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/26-members-directory.png" data-orig="../../screenshots/original/26-members-directory.png" data-annot="../../screenshots/annotated/26-members-directory.png" data-current="annot" data-zoomable data-title="Members Directory &amp; Search" data-caption="Search existing members before onboarding new applicants to prevent duplicates." alt="Members Directory &amp; Search" loading="lazy" />
+    <figcaption class="shot-caption">Search existing members before onboarding new applicants to prevent duplicates. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Member Onboarding — Personal Information</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/27-member-onboarding-personal.png" data-orig="../../screenshots/original/27-member-onboarding-personal.png" data-annot="../../screenshots/annotated/27-member-onboarding-personal.png" data-current="annot" data-zoomable data-title="Member Onboarding — Personal Information" data-caption="Step through structured wizard tabs capturing identity, address, contact, and nominee data." alt="Member Onboarding — Personal Information" loading="lazy" />
+    <figcaption class="shot-caption">Step through structured wizard tabs capturing identity, address, contact, and nominee data. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Member Onboarding — KYC Document Attachment</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/28-member-kyc-document.png" data-orig="../../screenshots/original/28-member-kyc-document.png" data-annot="../../screenshots/annotated/28-member-kyc-document.png" data-current="annot" data-zoomable data-title="Member Onboarding — KYC Document Attachment" data-caption="Upload and verify mandatory ID and address proofs linked to the member application." alt="Member Onboarding — KYC Document Attachment" loading="lazy" />
+    <figcaption class="shot-caption">Upload and verify mandatory ID and address proofs linked to the member application. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Member Application — Review &amp; Submit (Part 1 of 2)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/29a-member-submit-part1.png" data-orig="../../screenshots/original/29a-member-submit-part1.png" data-annot="../../screenshots/annotated/29a-member-submit-part1.png" data-current="annot" data-zoomable data-title="Member Application — Review &amp; Submit (Part 1 of 2)" data-caption="Top half: completed onboarding checklist and personal details summary." alt="Member Application — Review &amp; Submit (Part 1 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Top half: completed onboarding checklist and personal details summary. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Member Application — Review &amp; Submit (Part 2 of 2)</strong> <span class="badge badge-neutral">Maker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/29b-member-submit-part2.png" data-orig="../../screenshots/original/29b-member-submit-part2.png" data-annot="../../screenshots/annotated/29b-member-submit-part2.png" data-current="annot" data-zoomable data-title="Member Application — Review &amp; Submit (Part 2 of 2)" data-caption="Bottom half: KYC proof, duplicate screening, Submit button, status, and activity log." alt="Member Application — Review &amp; Submit (Part 2 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Bottom half: KYC proof, duplicate screening, Submit button, status, and activity log. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Member Admission Review — Lifecycle &amp; Checklist (Part 1 of 2)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/30a-member-checker-admission-part1.png" data-orig="../../screenshots/original/30a-member-checker-admission-part1.png" data-annot="../../screenshots/annotated/30a-member-checker-admission-part1.png" data-current="annot" data-zoomable data-title="Member Admission Review — Lifecycle &amp; Checklist (Part 1 of 2)" data-caption="Top half: 8-stage onboarding lifecycle, eligibility checklist, and applicant summary." alt="Member Admission Review — Lifecycle &amp; Checklist (Part 1 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Top half: 8-stage onboarding lifecycle, eligibility checklist, and applicant summary. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Member Admission Review — Decision &amp; Activity (Part 2 of 2)</strong> <span class="badge badge-neutral">Checker</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/30b-member-checker-admission-part2.png" data-orig="../../screenshots/original/30b-member-checker-admission-part2.png" data-annot="../../screenshots/annotated/30b-member-checker-admission-part2.png" data-current="annot" data-zoomable data-title="Member Admission Review — Decision &amp; Activity (Part 2 of 2)" data-caption="Bottom half: review notes, Approve/Return buttons, nominee verification, and activity history." alt="Member Admission Review — Decision &amp; Activity (Part 2 of 2)" loading="lazy" />
+    <figcaption class="shot-caption">Bottom half: review notes, Approve/Return buttons, nominee verification, and activity history. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure>
+  <figure class="shot-card">
+    <div class="shot-card-bar">
+      <span><strong>Member Self-Service Statement (Mobile)</strong> <span class="badge badge-neutral">Member</span></span>
+      <span>
+        <button type="button" class="btn btn-secondary btn-sm" data-toggle-shot>Show Original</button>
+      </span>
+    </div>
+    <img src="../../screenshots/annotated/57-member-portal-mobile.png" data-orig="../../screenshots/original/57-member-portal-mobile.png" data-annot="../../screenshots/annotated/57-member-portal-mobile.png" data-current="annot" data-zoomable data-title="Member Self-Service Statement (Mobile)" data-caption="Registered members view only their own account statements and receipts safely." alt="Member Self-Service Statement (Mobile)" loading="lazy" />
+    <figcaption class="shot-caption">Registered members view only their own account statements and receipts safely. <em>(Click image to zoom or inspect full-screen.)</em></figcaption>
+  </figure></div></section><section class="guide-section" id="sec-10"><h2><span class="section-num">10</span>Field-by-Field Explanation (11-Column Reference)</h2><div class="table-wrap"><table><thead><tr><th>Field Name</th><th>Description</th><th>Mandatory / Optional</th><th>Data Type</th><th>Accepted Values</th><th>Default Value</th><th>Validation Rules</th><th>Example Value</th><th>Editable?</th><th>Role Restrictions</th><th>Financial Impact</th></tr></thead><tbody><tr><td>Full Legal Name</td><td>Name matching official ID proof</td><td>Mandatory</td><td>Text</td><td>Alphabetic + spaces</td><td>Blank</td><td>Non-empty</td><td>Arun Kumar</td><td>Draft/Returned</td><td>Maker/Checker</td><td>Appears on certificates</td></tr><tr><td>Date of Birth</td><td>Member birth date</td><td>Mandatory</td><td>Date</td><td>Valid past date</td><td>Blank</td><td>Underage applicants blocked per policy</td><td>1990-05-14</td><td>Draft/Returned</td><td>Maker/Checker</td><td>Eligibility check</td></tr><tr><td>Mobile Number</td><td>Primary contact number</td><td>Mandatory</td><td>Phone</td><td>10-digit Indian mobile</td><td>Blank</td><td>Duplicate check applies</td><td>9876501234</td><td>Via change request</td><td>Maker/Checker</td><td>Alerts &amp; portal login</td></tr><tr><td>Residential Address &amp; PIN</td><td>Current residential address</td><td>Mandatory</td><td>Text + PIN</td><td>Full address + 6-digit PIN</td><td>Blank</td><td>Complete required fields</td><td>12 Main Rd, Erode 638001</td><td>Via change request</td><td>Maker/Checker</td><td>Statutory register</td></tr><tr><td>KYC Document Upload</td><td>ID &amp; address proof scan</td><td>Mandatory</td><td>File</td><td>PDF / PNG / JPG</td><td>None</td><td>Format &amp; size validated</td><td>kyc-id-proof.pdf</td><td>Draft/Returned</td><td>Maker/Checker</td><td>Required for approval</td></tr><tr><td>Nominee Name &amp; Relationship</td><td>Designated beneficiary</td><td>Mandatory</td><td>Text + Dropdown</td><td>Valid person &amp; relation</td><td>Blank</td><td>Mandatory before submit</td><td>Priya Kumar (Spouse)</td><td>Via change request</td><td>Maker/Checker</td><td>Settlement protection</td></tr><tr><td>Bank Account Details</td><td>Member bank for payouts</td><td>Optional/Recommended</td><td>Text</td><td>Account No. + IFSC</td><td>Blank</td><td>Format validation</td><td>XXXX1234 / SBIN0000123</td><td>Via change request</td><td>Maker/Checker</td><td>Used for payouts</td></tr></tbody></table></div></section><section class="guide-section" id="sec-11"><h2><span class="section-num">11</span>Mandatory &amp; Optional Fields</h2><p>Personal details, minimum age eligibility, valid KYC documents, nominee information, and duplicate screening check are mandatory before admission.</p></section><section class="guide-section" id="sec-12"><h2><span class="section-num">12</span>Validation Rules</h2><p>Underage applicants, missing KYC uploads, invalid PIN/phone format, and unresolved duplicate matches block submission.</p></section><section class="guide-section" id="sec-13"><h2><span class="section-num">13</span>Business Rules</h2><p>Members cannot open deposits or receive loans until status is Active AND qualifying minimum shares are allotted. Profile edits after admission go through an audited change comparison and Checker approval. Member exit/suspension preserves historical ledger records.</p></section><section class="guide-section" id="sec-14"><h2><span class="section-num">14</span>Approval Requirements</h2><p>New member admission, duplicate overrides, profile modifications, suspension, and exit all require independent Checker approval.</p></section><section class="guide-section" id="sec-15"><h2><span class="section-num">15</span>Financial Impact</h2><p>No ledger posting occurs on admission alone; share subscription and deposits create the first accounting entries.</p></section><section class="guide-section" id="sec-16"><h2><span class="section-num">16</span>Expected Outcome</h2><p>Member record status becomes Active and appears in the Member Register and eligibility panels across Shares, Deposits, and Lending.</p></section><section class="guide-section" id="sec-17"><h2><span class="section-num">17</span>Status Changes</h2><div class="callout callout-info"><span class="callout-title">Lifecycle Transitions</span>Draft → Screening → Pending Approval → Returned (Editable) OR Active → Suspended / Exited.</div></section><section class="guide-section" id="sec-18"><h2><span class="section-num">18</span>Generated Documents</h2><p>Member profile summary, Member Statement (available via staff and Member Self-Service Portal), uploaded KYC attachments.</p></section><section class="guide-section" id="sec-19"><h2><span class="section-num">19</span>Common Mistakes</h2><div class="callout callout-warning"><span class="callout-title">Watch Out For</span>Skipping duplicate search; uploading unreadable or wrong documents; forgetting nominee details; confusing staff login with member login.</div></section><section class="guide-section" id="sec-20"><h2><span class="section-num">20</span>Error Handling &amp; Recovery</h2><p>If duplicate review triggers, inspect the existing match before taking action. If a file upload fails, re-save in clean PDF/JPG/PNG format and retry.</p></section><section class="guide-section" id="sec-21"><h2><span class="section-num">21</span>Reversal or Correction Procedure</h2><p>Active members cannot be deleted. Use Suspension or Exit workflow with documented reason and Checker approval.</p></section><section class="guide-section" id="sec-22"><h2><span class="section-num">22</span>Frequently Asked Questions</h2><p>Q: How does a member exit? A: Confirm zero open loan dues, settle shares/deposits per policy, then submit Member Exit for Checker approval. Q: Can a member update their own address? A: No — contact the home branch so Maker/Checker can verify and record the change.</p></section><section class="guide-section" id="sec-23"><h2><span class="section-num">23</span>Related Features</h2><p>5. Share Capital, 6. Savings Accounts, 15. Approvals &amp; Governance.</p></section><section class="guide-section" id="sec-24"><h2><span class="section-num">24</span>Next Recommended Activity</h2><p>Proceed to Chapter 5 (Share Capital) to allot minimum qualifying shares.</p></section>
+  
+        <div class="article-pager">
+        <a class="pager-card" href="../../guides/administration/index.html"><div class="pager-label">← Previous</div><div class="pager-title">Chapter 3 — Organisation Setup &amp; Configuration (Phases 1–5)</div></a>
+        <a class="pager-card" style="text-align:right" href="../../guides/share-capital/index.html"><div class="pager-label">Next →</div><div class="pager-title">Chapter 5 — Share Capital Management</div></a>
+      </div>
+        <footer class="portal-footer">
+          <span><strong>NidhiCore Finance</strong> Client User Manual v1.2.0 (App v1.1.0) · Branch: feature/nidhi-v2-policy-governance-overrides · Commit: 865d637a · Last updated: 2026-12-28</span>
+          <span>Offline-ready · Demonstration data only (DEMO / NOT FOR FINANCIAL USE)</span>
+        </footer>
+      </main>
+      <aside class="toc-panel" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#sec-1">1. Feature Name</a></li><li><a href="#sec-2">2. Overview</a></li><li><a href="#sec-3">3. Business Purpose</a></li><li><a href="#sec-4">4. Who Can Use This Feature</a></li><li><a href="#sec-5">5. Required Permissions</a></li><li><a href="#sec-6">6. Prerequisites</a></li><li><a href="#sec-7">7. Navigation Path</a></li><li><a href="#sec-8">8. Step-by-Step Instructions</a></li><li><a href="#sec-9">9. Actual Application Screenshots</a></li><li><a href="#sec-10">10. Field-by-Field Explanation (11-Column Reference)</a></li><li><a href="#sec-11">11. Mandatory &amp; Optional Fields</a></li><li><a href="#sec-12">12. Validation Rules</a></li><li><a href="#sec-13">13. Business Rules</a></li><li><a href="#sec-14">14. Approval Requirements</a></li><li><a href="#sec-15">15. Financial Impact</a></li><li><a href="#sec-16">16. Expected Outcome</a></li><li><a href="#sec-17">17. Status Changes</a></li><li><a href="#sec-18">18. Generated Documents</a></li><li><a href="#sec-19">19. Common Mistakes</a></li><li><a href="#sec-20">20. Error Handling &amp; Recovery</a></li><li><a href="#sec-21">21. Reversal or Correction Procedure</a></li><li><a href="#sec-22">22. Frequently Asked Questions</a></li><li><a href="#sec-23">23. Related Features</a></li><li><a href="#sec-24">24. Next Recommended Activity</a></li></ul></aside>
+    </div>
+  </div>
+
+  <script src="../../search-index/search-index.js"></script>
+  <script src="../../assets/js/portal.js"></script>
+  
+</body>
+</html>

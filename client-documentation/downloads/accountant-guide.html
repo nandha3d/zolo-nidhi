@@ -1,0 +1,74 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>Accountant &amp; Reconciliation Guide</title>
+  <style>
+    body{font-family:"Segoe UI",Arial,sans-serif;color:#1c1930;line-height:1.5;max-width:920px;margin:0 auto;padding:28px 32px;}
+    .print-head{border-bottom:3px solid #4c1d95;padding-bottom:14px;margin-bottom:22px;}
+    .print-head h1{margin:0 0 6px;color:#4c1d95;font-size:1.7rem;}
+    .meta{font-size:0.84rem;color:#555;}
+    h2{color:#4c1d95;font-size:1.2rem;margin-top:20px;}
+    table{width:100%;border-collapse:collapse;font-size:0.85rem;margin-top:12px;}
+    th,td{border:1px solid #ccc;padding:7px 9px;text-align:left;vertical-align:top;}
+    th{background:#f3eeff;}
+    .no-print{margin-bottom:18px;}
+    @media print{.no-print{display:none!important;} body{padding:0;}}
+  </style></head><body>
+    <div class="no-print"><button onclick="window.print()" style="padding:8px 16px;background:#6d28d9;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;">Print / Save as PDF</button> <a href="index.html" style="margin-left:12px;">← Back to Downloads</a></div>
+    <div class="print-head"><h1>Accountant &amp; Reconciliation Guide</h1><div class="meta">NidhiCore Finance · Manual v1.2.0 · Branch: feature/nidhi-v2-policy-governance-overrides · Updated: 2026-12-28 · Commit: 865d637a · DEMO / NOT FOR FINANCIAL USE</div></div>
+    <p>Share capital, double-entry ledger, cheques, worked math, reports, and exports.</p>
+    
+      <section style="page-break-inside:avoid;margin-bottom:24px;border-bottom:1px solid #ccc;padding-bottom:16px;">
+        <h2>Chapter 5 — Share Capital Management</h2>
+        <p><strong>Overview:</strong> Shareholders are the owners/members of a Nidhi Company. The Share Capital module (/nidhi/app/shares) tracks authorized capital, qualifying shares, share purchases, allotments, certificates, transfers, surrenders, and redemptions.</p>
+        <p><strong>Who &amp; Navigation:</strong> Makers initiate share purchase/transfer/redemption requests; Checkers approve allotments and certificates; Accountants reconcile equity ledgers; Collection Agents cannot mutate shares. | <strong>Path:</strong> Sidebar → Main → Share Capital (/nidhi/app/shares).</p>
+        <p><strong>Steps:</strong></p><ol><li>Open Share Capital (/nidhi/app/shares) to inspect authorized capital headroom and member holdings.</li><li>Click New Share Purchase / Allotment (modal dialog) and choose an active approved member.</li><li>Enter the whole-number quantity of shares (e.g., 10 shares × ₹10 face value = ₹100.00) and payment mode.</li><li>Verify receipt of funds (cash/bank in sandbox) and submit the request for Checker review.</li><li>Independent Checker approves the allotment after verifying member eligibility and funds.</li><li>Open the allotted holding to view or print the Share Certificate with unique folio and certificate number.</li><li>For transfers, surrenders, or redemptions, initiate the corresponding lifecycle request and route through Checker approval.</li></ol>
+        <p><strong>Approvals:</strong> All share allotments, transfers, surrenders, and redemptions require independent Checker approval.</p>
+        <p><strong>Financial Impact:</strong> Allotment posts Dr Cash/Bank / Cr Equity Share Capital. Redemption reverses equity against Cash/Bank payout.</p>
+        <p><strong>Common Mistakes:</strong> Trying to allot shares to a Pending member; entering rupee amount instead of share quantity; approving own allotment.</p>
+      </section>
+      <section style="page-break-inside:avoid;margin-bottom:24px;border-bottom:1px solid #ccc;padding-bottom:16px;">
+        <h2>Chapter 13 — Cheque Management</h2>
+        <p><strong>Overview:</strong> Incoming cheques are managed inside Teller (/nidhi/app/teller → Cheques tab). NidhiCore strictly separates cheque receipt from financial clearing so member balances never reflect unrealized funds.</p>
+        <p><strong>Who &amp; Navigation:</strong> Tellers/Makers register incoming cheques; Checkers approve clearing, bounce, rejection, or cancellation decisions; Accountants reconcile cleared cheques against bank statements. | <strong>Path:</strong> Sidebar → Main → Teller (/nidhi/app/teller) → Cheques tab.</p>
+        <p><strong>Steps:</strong></p><ol><li>Click Receive Cheque (modal dialog) on the Cheques tab.</li><li>Enter Cheque Number, Drawer Name, Bank Name, Cheque Date, Amount, and linked member/account.</li><li>Submit — the cheque enters Pending / Received status. Confirm the member’s available balance has NOT increased yet.</li><li>Deposit the cheque into the house bank and update deposit reference/date.</li><li>When the bank confirms realization (matching the Bank Book/statement), trigger Clear Cheque and route to independent Checker approval.</li><li>Upon clearing approval, the member account and Bank Book credit EXACTLY ONCE.</li><li>If returned unpaid by the bank, select Bounce / Reject (with bank return reason) or Cancel — never delete the cheque row.</li></ol>
+        <p><strong>Approvals:</strong> Clearing confirmation, bounce/rejection, cancellation, and post-clearing reversals require Checker approval.</p>
+        <p><strong>Financial Impact:</strong> Receipt/Pending: ₹0.00 GL impact. Cleared: Dr House Bank / Cr Member Deposit or Loan due (once). Bounce after clear: balanced reversal.</p>
+        <p><strong>Common Mistakes:</strong> Promising a member cash withdrawal against a pending cheque; recording a cleared cheque a second time as a bank deposit; deleting a bounced cheque.</p>
+      </section>
+      <section style="page-break-inside:avoid;margin-bottom:24px;border-bottom:1px solid #ccc;padding-bottom:16px;">
+        <h2>Chapter 14 — Accounting &amp; Financial Management</h2>
+        <p><strong>Overview:</strong> NidhiCore uses strict double-entry accounting (/nidhi/app/accounting). Every operational transaction generates balanced Debit and Credit journal lines automatically, ensuring subledgers always reconcile with control accounts in the General Ledger.</p>
+        <p><strong>Who &amp; Navigation:</strong> Accountants manage ledgers, reconciliations, and exports; Checkers approve manual journal/opening balance/reversal entries; Auditors inspect read-only. | <strong>Path:</strong> Sidebar → Insights → Accounting (/nidhi/app/accounting).</p>
+        <p><strong>Steps:</strong></p><ol><li>Open Accounting (/nidhi/app/accounting) and select the active branch and as-of reporting date.</li><li>Review the Trial Balance summary to confirm Total Debits equal Total Credits.</li><li>Inspect system-generated journal entries from Deposits, Shares, Lending, Collections, Teller, and Cheques.</li><li>Drill into Cash Book, Bank Book, Member Subledger, Loan Subledger, and Deposit Subledger registers.</li><li>Match imported bank statement lines against Bank Book entries in Reconciliation.</li><li>For an error in a posted entry, submit a balanced Reversal Request with reason — route to independent Checker for approval, then repost correctly.</li><li>Export reports/ledgers for statutory review or external Tally import (confirm provider format before production upload).</li></ol>
+        <p><strong>Approvals:</strong> Opening balances, manual journals, reversals, and financial period locks require independent Checker approval.</p>
+        <p><strong>Financial Impact:</strong> Directly updates General Ledger, Trial Balance, Income &amp; Expense, and Balance Sheet.</p>
+        <p><strong>Common Mistakes:</strong> Trying to delete a posted voucher; mixing branch totals; importing bank statements twice without matching references; confusing sandbox export with live Tally posting.</p>
+      </section>
+      <section style="page-break-inside:avoid;margin-bottom:24px;border-bottom:1px solid #ccc;padding-bottom:16px;">
+        <h2>Chapter 16 — Reports &amp; Dashboards</h2>
+        <p><strong>Overview:</strong> NidhiCore provides role-scoped Dashboards (/nidhi/app), Accounting registers (/nidhi/app/accounting), and Compliance reports (/nidhi/app/compliance). All figures are computed on the server so displayed values reconcile directly with posted database and ledger records.</p>
+        <p><strong>Who &amp; Navigation:</strong> Branch Managers, Accountants, Compliance Officers, Auditors, and Admins use full reports; Tellers and Agents see operational dashboards and their daily handover reports. | <strong>Path:</strong> Dashboard: /nidhi/app | Accounting &amp; Registers: /nidhi/app/accounting | Compliance Snapshot: /nidhi/app/compliance.</p>
+        <p><strong>Steps:</strong></p><ol><li>Open the target reporting module (Dashboard, Accounting, or Compliance).</li><li>Select the Branch and As-Of Date / Date Range filters.</li><li>Use search, sort, or pagination controls to inspect individual rows and verify totals.</li><li>Review key KPIs: Total Members, Deposits, Loans, Pending Approvals, NOF Headroom, Reserve Surplus/Shortfall, and Trial Balance (Dr = Cr).</li><li>Use browser Print (Ctrl+P) or available CSV/Excel/PDF export buttons to download copies for review.</li><li>Always verify exported figures display DEMO / NOT FOR FINANCIAL USE when generated from sandbox/demo environments.</li></ol>
+        <p><strong>Approvals:</strong> Read-only reports require no approval; formal statutory filings require external CA/CS/Legal review outside the software.</p>
+        <p><strong>Financial Impact:</strong> None — reporting is strictly read-only.</p>
+        <p><strong>Common Mistakes:</strong> Comparing a branch-level report against a company-level total; selecting an unpopulated date; forgetting to clear search filters before concluding records are missing.</p>
+      </section>
+      <section style="page-break-inside:avoid;margin-bottom:24px;border-bottom:1px solid #ccc;padding-bottom:16px;">
+        <h2>Chapter 17 — External Integrations &amp; Safe Status Handling</h2>
+        <p><strong>Overview:</strong> NidhiCore is designed with strict execution safety boundaries. In sandbox and demo deployments, productionFinancialExecution is permanently OFF (false), and external payment/banking/notification integrations run via controlled simulators so no real money moves or unintended messages leave the system.</p>
+        <p><strong>Who &amp; Navigation:</strong> Admins and Compliance track integration readiness; Accountants reconcile exports and bank feeds; all operational staff follow the safe-status checklist when handling payments. | <strong>Path:</strong> Sidebar → Management → Sandbox (/nidhi/app/sandbox) | Bank Matching: /nidhi/app/accounting &amp; Company Setup Phase 2.</p>
+        <p><strong>Steps:</strong></p><ol><li>Before testing any external payment flow, confirm the Sandbox banner confirms production execution is DISABLED.</li><li>Use Sandbox Studio (/nidhi/app/sandbox) to rehearse payment success, failure, pending, timeout, duplicate webhook, and cheque clearing scenarios safely.</li><li>When ANY real or simulated payment displays Pending, Timed Out, or Unknown Status: STOP immediately.</li><li>Open Transaction History / Ledger / Bank Statement to verify whether the transaction actually posted.</li><li>Only if the status is definitively confirmed as Failed / Not Posted should you initiate a single controlled retry.</li><li>For Tally or banking exports, download the verified export file, inspect totals, and import into your accounting package under Accountant review.</li></ol>
+        <p><strong>Approvals:</strong> Moving any integration from Sandbox to Live Production requires separate business, security, compliance, and technical approvals.</p>
+        <p><strong>Financial Impact:</strong> Zero real-world financial impact while running in Sandbox Mode (DEMO / NOT FOR FINANCIAL USE).</p>
+        <p><strong>Common Mistakes:</strong> Assuming a sandbox webhook test equals live bank readiness; asking a member to pay twice during a network timeout; uploading unreviewed export files into live Tally.</p>
+      </section>
+  
+      <section style="page-break-inside:avoid;margin-top:20px;margin-bottom:20px;border:1px solid #d8c8fb;background:#f7f4ff;border-radius:8px;padding:14px 16px;">
+        <h2 style="margin-top:0;color:#4c1d95;">v1.2.0 Upgrade Addendum — FD V2, RD V2 &amp; Loan V2 (2026-12-28)</h2>
+        <ul>
+          <li><strong>FD V2:</strong> Immutable <code>DEPOSIT_V2</code> schemes (<em>Clone as new draft</em> to edit submitted/approved), branch ceilings via <strong>Company Policy Manager</strong> (<code>/company-policies</code>), <code>previewInternalFd</code> read-only sample preview, Rule 13(6) default vs 4-override <code>RULE_13_6_PRECLOSURE_SLAB_CHART</code> (<code>3.00%</code> E2E sample = <strong>₹10,036.99 PAID</strong>), two-stage settlement (<code>signOffClosureLimit</code> + exact bank debit), cash FD opening blocked, and no automatic setoff on <code>FD_LIEN</code>.</li>
+          <li><strong>RD V2:</strong> Actual-receipt accrual (100/page keyset), compensating accrual correction before backdated reversal (<code>NIDHI-15</code>), Rule 13(6) E2E closure (<strong>₹1,032.05 PAID</strong>), unclipped <em>Funding pending</em> badge. <em>Disclosed gap:</em> Flexible RD (<code>RD-T02</code>) is not implemented; RD-lien collateral unavailable.</li>
+          <li><strong>Loan V2 Only (<code>NIDHI-53A</code>):</strong> Permanent V2-only origination (legacy returns <code>403</code>; retired quote button &amp; forms). Single <strong><code>LoanV2SanctionModal</code></strong> + unified <code>?tab=terms</code> <code>LoanSchemeV2Modal</code>. Supports executable <code>INTEREST_ONLY</code>, <code>CALENDAR_MONTH</code> + <code>ACTUAL_365_FIXED</code>, stepped slabs (<code>RULE_16_LOAN_STEPPED_RATE_SLAB</code>), multi-tranche top-ups, <code>SECURITY_VERIFIED</code> PDF custody &amp; atomic release (<strong>56/56 E2E PASS</strong>).</li>
+          <li><strong>Accounting, Channels &amp; Flags:</strong> 7 new Loan V2 flags (accrual, penalties, UPI, cash, cheque, portal, external adapter) default <strong>OFF</strong>; accrual-basis receipts record <strong>₹0.00</strong> duplicate income; Bank &amp; Settlement tab shows unmatched lines first; HTTP 400/404/409 fixes active.</li>
+        </ul>
+        <p style="font-size:0.82rem;color:#555;margin-bottom:0;">For complete tables, diagrams, and error codes see <strong>fd-rd-loan-v2-upgrade-guide.html</strong> and <strong>production-operations-handbook.html</strong>.</p>
+      </section>
+</body></html>
